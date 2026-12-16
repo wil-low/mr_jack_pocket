@@ -101,7 +101,7 @@ static void drawTokenFace(uint8_t x, uint8_t y, uint8_t face) {
     gb.display.drawBitmap(x + 2, y + 2, icon, NOROT, NOFLIP);
 }
 
-static void drawBoard();
+static void drawBoard(bool appealShowing);
 
 // Face currently up on token slot `slot` (rules §5.1: tokenUp picks the
 // side of the fixed TOKEN_PAIRING).
@@ -147,7 +147,7 @@ static uint8_t uiTile;     // tile slot (PickTile / Tile2 first pick)
 static uint8_t uiTile2;    // tile slot (Tile2 cursor)
 static uint8_t uiTurns;    // 1-3 (PickTurns)
 
-static void drawBoard() {
+static void drawBoard(bool appealShowing) {
     // Set the color explicitly: drawAppealResult's banner leaves the
     // display WHITE, and the library clears the buffer to white every
     // frame — inheriting the caller's color would draw this black-on-
@@ -189,14 +189,18 @@ static void drawBoard() {
     // The 4 action tokens, parity-correct side up (rules §5.1), in a
     // column right of the ring. Executed tokens slide 8 px right as a
     // "spent" cue (the cursor only ever targets unconsumed tokens, so
-    // its positions stay anchored at TOKEN_X). The SELECTED token (its
-    // face confirmed, target still being picked) blinks until the move
-    // is applied — millis-based so the rate is frame-rate independent.
+    // its positions stay anchored at TOKEN_X). While the appeal's claim
+    // icon is up every token stays spent — appealForWitnesses already
+    // reset tokensUsed — so they slide back left only once the icon is
+    // dismissed. The SELECTED token (its face confirmed, target still
+    // being picked) blinks until the move is applied — millis-based so
+    // the rate is frame-rate independent.
     bool blinkOff = !((millis() >> 8) & 1u); // ~2 Hz on/off
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
         uint8_t x = TOKEN_X;
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
-        if ((gameState.tokensUsed >> i) & 1u) x += 8;
+        bool spent = appealShowing || ((gameState.tokensUsed >> i) & 1u);
+        if (spent) x += 8;
         bool selected = (uiStage != UiStage::PickToken) && (i == uiToken);
         if (selected && blinkOff) continue;
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
@@ -209,12 +213,12 @@ static void drawBoard() {
 // may add more than we see — and the turn number bottom-left.
 static void drawHud() {
     gb.display.setColor(BLACK);
-    gb.display.drawChar(2, 4, '\35', 1); // hourglass glyph
-    gb.display.drawChar(6, 4, '+', 1);
-    gb.display.drawChar(10, 4, (unsigned char)('0' + gameState.hourglassesSeen), 1);
-    gb.display.drawChar(2, 40, 'T', 1);
-    gb.display.drawChar(6, 40, ':', 1);
-    gb.display.drawChar(10, 40, (unsigned char)('0' + gameState.turn), 1);
+    gb.display.drawChar(2, 3, '\35', 1); // hourglass glyph
+    gb.display.drawChar(6, 3, '+', 1);
+    gb.display.drawChar(10, 3, (unsigned char)('0' + gameState.hourglassesSeen), 1);
+    gb.display.drawChar(2, 39, 'T', 1);
+    gb.display.drawChar(6, 39, ':', 1);
+    gb.display.drawChar(10, 39, (unsigned char)('0' + gameState.turn), 1);
 }
 
 // --- Plan step 19: manhunt input flow -------------------------------------
@@ -638,7 +642,7 @@ static void startAppeal() {
 // plus the claim icon at (4, 17) — visible.png when the Detectives see
 // Mr. Jack, invisible.png when they don't (rules §6: the claim is public).
 static void drawAppealResult() {
-    drawBoard();
+    drawBoard(true);
     gb.display.setColor(BLACK);
     gb.display.drawBitmap(4, 17,
                           appealJackVisible ? bmp_visible : bmp_invisible,
@@ -694,7 +698,7 @@ void loop() {
                 aiEnsureKeys();
                 uint8_t key = nextKey();
                 if (key) handlePick(key);
-                drawBoard();
+                drawBoard(false);
                 drawCursor();
             } else {
                 startAppeal();      // manhunt over -> Appeal for Witnesses
