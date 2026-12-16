@@ -100,6 +100,23 @@ static void ringPosXY(uint8_t pos, uint8_t k, uint8_t n, uint8_t *x,
     }
 }
 
+enum class UiStage : uint8_t {
+    PickToken,    // cursor over the unconsumed action tokens
+    PickSteps,    // MoveX: 1 or 2 clockwise steps
+    PickJoker,    // Joker: which detective moves one space
+    PickTile,     // Rotation/Exchange: first tile
+    PickTurns,    // Rotation: 1-3 clockwise turns
+    Tile2,        // Exchange: second tile (must differ from the first)
+};
+
+static UiStage uiStage = UiStage::PickToken;
+static uint8_t uiToken;    // token slot under the cursor (PickToken)
+static uint8_t uiSteps;    // 1 or 2 (PickSteps)
+static uint8_t uiJokerDet; // detective index (PickJoker)
+static uint8_t uiTile;     // tile slot (PickTile / Tile2 first pick)
+static uint8_t uiTile2;    // tile slot (Tile2 cursor)
+static uint8_t uiTurns;    // 1-3 (PickTurns)
+
 static void drawBoard() {
     // Tiles: art rotated by wallDir; the suspect side gets the white
     // rect + digit, the empty side is plain art (rules §2.1: flip =
@@ -137,11 +154,16 @@ static void drawBoard() {
     // The 4 action tokens, parity-correct side up (rules §5.1), in a
     // column right of the ring. Executed tokens slide 8 px right as a
     // "spent" cue (the cursor only ever targets unconsumed tokens, so
-    // its positions stay anchored at TOKEN_X).
+    // its positions stay anchored at TOKEN_X). The SELECTED token (its
+    // face confirmed, target still being picked) blinks until the move
+    // is applied — millis-based so the rate is frame-rate independent.
+    bool blinkOff = !((millis() >> 8) & 1u); // ~2 Hz on/off
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
         uint8_t x = TOKEN_X;
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
         if ((gameState.tokensUsed >> i) & 1u) x += 8;
+        bool selected = (uiStage != UiStage::PickToken) && (i == uiToken);
+        if (selected && blinkOff) continue;
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
         drawTokenFace(x, y, tokenFaceUp(i));
     }
@@ -157,23 +179,6 @@ static void drawBoard() {
 // the UI never re-derives it. When all 4 tokens are consumed the Manhunt
 // is over and the Appeal for Witnesses (step 20) ends the turn; until
 // then the flow simply stops.
-
-enum class UiStage : uint8_t {
-    PickToken,    // cursor over the unconsumed action tokens
-    PickSteps,    // MoveX: 1 or 2 clockwise steps
-    PickJoker,    // Joker: which detective moves one space
-    PickTile,     // Rotation/Exchange: first tile
-    PickTurns,    // Rotation: 1-3 clockwise turns
-    Tile2,        // Exchange: second tile (must differ from the first)
-};
-
-static UiStage uiStage = UiStage::PickToken;
-static uint8_t uiToken;    // token slot under the cursor (PickToken)
-static uint8_t uiSteps;    // 1 or 2 (PickSteps)
-static uint8_t uiJokerDet; // detective index (PickJoker)
-static uint8_t uiTile;     // tile slot (PickTile / Tile2 first pick)
-static uint8_t uiTile2;    // tile slot (Tile2 cursor)
-static uint8_t uiTurns;    // 1-3 (PickTurns)
 
 // AI config for Mr. Jack's picks. Depth kept low on purpose: each
 // aiSearch frame carries a Move[76] scratch array (stack risk flagged for
