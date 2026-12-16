@@ -70,7 +70,8 @@ void initGame(GameState *state, uint32_t seed) {
     state->jackIdentity = state->deck[0];
     state->deckPos = 1;
 
-    state->hourglasses = 0;  // initial card's hourglasses excluded (rules §3)
+    state->hourglasses = 0;      // initial card's hourglasses excluded (rules §3)
+    state->hourglassesSeen = 0;  // public turn-token part starts at zero
     state->turn = 1;         // Investigator starts odd turns (rules §5.1)
 
     // Throw turn 1's tokens (rules §5.1): each lands randomly on either side.
@@ -444,6 +445,9 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     // deprives him of it; no state change (no Investigator token count).
     if (!jackVisible) {
         state->hourglasses += TURN_TOKEN_HOURLASSES;
+        // Mirror the turn-token part into the public count (rules §6:
+        // the token is placed in front of him hourglass side up).
+        state->hourglassesSeen += TURN_TOKEN_HOURLASSES;
     }
 
     // Per-turn bookkeeping resets, turn advances (rules §4).

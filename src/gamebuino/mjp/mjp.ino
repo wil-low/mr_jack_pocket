@@ -40,7 +40,10 @@ static HumanSide humanSide = HumanSide::Investigator;
 //   HIDDEN from the Investigator: jackIdentity, and Mr. Jack's hourglass
 //     TOTAL — his Alibi draws are secret ("secretly ... mentally adds",
 //     rules §5.3), so `hourglasses` (Alibi + turn tokens) must never be
-//     rendered; only the per-appeal turn-token glyph is public.
+//     rendered. PUBLIC: `hourglassesSeen`, the turn-token part only
+//     (rules §6 places the tokens he takes in front of him hourglass side
+//     up), drawn by drawHud() with a '+' marking that the secret Alibi
+//     draws may add more than the visible count.
 //   HIDDEN from a Mr. Jack human (step 22): never render hints about what
 //     the AI Investigator infers. The LOS set itself only becomes public
 //     through the appeal flips (rules §6) — nothing may preview it.
@@ -145,6 +148,11 @@ static uint8_t uiTile2;    // tile slot (Tile2 cursor)
 static uint8_t uiTurns;    // 1-3 (PickTurns)
 
 static void drawBoard() {
+    // Set the color explicitly: drawAppealResult's banner leaves the
+    // display WHITE, and the library clears the buffer to white every
+    // frame — inheriting the caller's color would draw this black-on-
+    // white art invisible (the appeal screen's missing tiles).
+    gb.display.setColor(BLACK);
     // Tiles: art rotated by wallDir; the suspect side gets the white
     // rect + digit, the empty side is plain art (rules §2.1: flip =
     // identity, only suspectUp changes).
@@ -194,6 +202,19 @@ static void drawBoard() {
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
         drawTokenFace(x, y, tokenFaceUp(i));
     }
+}
+
+// Persistent HUD, public info only (rules §6): Mr. Jack's visible
+// hourglass count top-left — the '+' marks that his secret Alibi draws
+// may add more than we see — and the turn number bottom-left.
+static void drawHud() {
+    gb.display.setColor(BLACK);
+    gb.display.drawChar(2, 4, '\35', 1); // hourglass glyph
+    gb.display.drawChar(6, 4, '+', 1);
+    gb.display.drawChar(10, 4, (unsigned char)('0' + gameState.hourglassesSeen), 1);
+    gb.display.drawChar(2, 40, 'T', 1);
+    gb.display.drawChar(6, 40, ':', 1);
+    gb.display.drawChar(10, 40, (unsigned char)('0' + gameState.turn), 1);
 }
 
 // --- Plan step 19: manhunt input flow -------------------------------------
@@ -518,8 +539,7 @@ static void buildAiKeys(const Move &move) {
         queueKey(BTN_A);
         break;
     case ActionAlibi:
-        queueKey(BTN_A);
-        break;
+        break; // handlePick consumes it on the token-confirm A (no targets)
     default:
         break;
     }
@@ -585,9 +605,6 @@ enum class AppealStage : uint8_t {
 static AppealStage appealStage = AppealStage::Off;
 static bool appealJackVisible;   // the visibility claim just applied
 static bool appealJackTookToken; // Mr. Jack gained the turn token
-static uint32_t appealUntilMs;   // auto-advance deadline (millis)
-
-#define APPEAL_SHOW_MS 2200
 
 // Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
 static void drawCenteredText(int8_t y, const char *text) {
@@ -615,20 +632,25 @@ static void startAppeal() {
     appealForWitnesses(&gameState, appealJackVisible);
     appealJackTookToken = !appealJackVisible; // unseen -> he takes the token
     appealStage = AppealStage::Result;
-    appealUntilMs = millis() + APPEAL_SHOW_MS;
 }
 
 // Appeal outcome: the board (tiles already flipped by appealForWitnesses)
-// plus a banner with Mr. Jack's claim and the hourglass glyph ('\35') when
-// he takes the turn token — placed "hourglass side up" per rules §6.
+// plus the claim icon at (4, 17) — visible.png when the Detectives see
+// Mr. Jack, invisible.png when they don't (rules §6: the claim is public).
 static void drawAppealResult() {
     drawBoard();
     gb.display.setColor(BLACK);
-    gb.display.fillRect(6, 14, 72, 20);
-    gb.display.setColor(WHITE);
-    drawCenteredText(17, appealJackVisible ? "JACK SEEN" : "JACK HIDDEN");
-    if (appealJackTookToken)
-        gb.display.drawChar((int8_t)((LCDWIDTH - 3) / 2), 25, '\35', 1);
+    gb.display.drawBitmap(4, 17,
+                          appealJackVisible ? bmp_visible : bmp_invisible,
+                          NOROT, NOFLIP);
+    // Banner kept for later — the icon carries the claim meanwhile:
+    // gb.display.setColor(WHITE);
+    // gb.display.fillRect(6, 14, 72, 20);
+    // gb.display.setColor(BLACK);
+    // gb.display.drawRect(6, 14, 72, 20);
+    // drawCenteredText(17, appealJackVisible ? "JACK SEEN" : "JACK HIDDEN");
+    // if (appealJackTookToken)
+    //     gb.display.drawChar((int8_t)((LCDWIDTH - 3) / 2), 25, '\35', 1);
 }
 
 void setup() {
@@ -663,7 +685,7 @@ void loop() {
                     || gb.buttons.pressed(BTN_DOWN)
                     || gb.buttons.pressed(BTN_LEFT)
                     || gb.buttons.pressed(BTN_RIGHT);
-                if (ack || (int32_t)(millis() - appealUntilMs) >= 0) {
+                if (ack) {
                     appealStage = AppealStage::Off;
                     resetPickCursor();
                     if (gameFinished(gameState)) phase = Phase::GameOver;
@@ -678,6 +700,7 @@ void loop() {
                 startAppeal();      // manhunt over -> Appeal for Witnesses
                 drawAppealResult(); // show the outcome this frame
             }
+            drawHud();
             break;
         }
     }

@@ -96,6 +96,10 @@ struct GameState {
     uint8_t detectives[DETECTIVE_COUNT];  // ring position 0..RING_POSITIONS-1
     uint8_t turn;                         // 1..MAX_TURNS; starter = odd/even
     uint8_t hourglasses;                  // Mr. Jack's total (initial card excluded)
+    uint8_t hourglassesSeen;              // public part: turn-token hourglasses only
+                                          // (rules §6 places the tokens he takes in
+                                          // front of him hourglass side up); the
+                                          // secret Alibi draws are NOT in here
     uint8_t deck[DECK_SIZE];              // shuffled alibi card order
     uint8_t deckPos;                      // index of the next card to draw
     uint8_t jackIdentity;                 // Mr. Jack's alibi card (secret)

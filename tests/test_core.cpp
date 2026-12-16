@@ -378,6 +378,7 @@ static void test_appealForWitnesses() {
         CHECK(s.board[i].suspect == i);
     }
     CHECK(s.hourglasses == 3 + TURN_TOKEN_HOURLASSES);
+    CHECK(s.hourglassesSeen == TURN_TOKEN_HOURLASSES); // public part tracks
     CHECK(s.tokensUsed == 0);
     CHECK(s.rotatedTiles == 0);
     // Even turn: tokens flipped, not re-thrown (§5.2).
@@ -392,12 +393,14 @@ static void test_appealForWitnesses() {
     v.detectives[Toby] = 6;
     v.tokenUp = 0;
     v.hourglasses = 5;
+    v.hourglassesSeen = 2;
     appealForWitnesses(&v, true);
     CHECK(v.turn == 2);
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         CHECK(v.board[i].suspectUp == (uint8_t)((los & BIT(i)) != 0));
     }
     CHECK(v.hourglasses == 5);  // Investigator deprived Jack of the token
+    CHECK(v.hourglassesSeen == 2);  // ... and the public part stays put
 
     // Turn 2 -> 3 (odd): tokens re-thrown, not flipped (§5.1).
     uint32_t rngBefore = s.rng;
@@ -454,7 +457,7 @@ static void test_winDetection() {
     initGame(&s, 42);
     CHECK(!gameFinished(s));                 // fresh game: nobody won
     CHECK(s.jackSeen == 0 && s.continuing == 0);
-    CHECK(sizeof(GameState) == 32);          // bits fit the 16-bit unit
+    CHECK(sizeof(GameState) == 36);          // compact POD for AI snapshots
 
     // Six hourglasses while suspects remain -> Mr. Jack (§7).
     GameState j;
