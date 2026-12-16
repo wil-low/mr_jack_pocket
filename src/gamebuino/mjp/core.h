@@ -26,10 +26,11 @@ enum Player : uint8_t {
     MrJack,
 };
 
-// The nine tile designs / alibi characters. A tile kind indexes the street
-// mask table (PROGMEM) and the suspect depicted on its suspect side.
-typedef uint8_t TileKind; // 0..8
-typedef uint8_t Suspect;  // 0..8, indexes the alibi cards
+// The nine alibi characters / suspects; a suspect indexes the alibi cards
+// and is carried by the tile depicting them (see Tile). Physically every
+// tile is a T-junction (three streets, one wall) on both sides, except the
+// tile of suspect #2 whose Empty side is a crossing — see doc/rules.md §1.
+typedef uint8_t Suspect; // 0..8, indexes the alibi cards
 
 enum Detective : uint8_t {
     Holmes = 0,
@@ -54,11 +55,15 @@ enum ActionKind : uint8_t {
 
 // One area tile occupying one of the 9 fixed board slots. Flip is identity
 // (design decision): the empty side uses the same street layout as the
-// suspect side, so orientation is rotation only.
+// suspect side, so orientation is carried directly by `wallDir` — with one
+// physical exception: suspect #2's empty side is a crossing (no wall), so
+// its street mask becomes open on all four sides when flipped (rules §1).
+// Street masks derive from the tile, no table: T-junction mask =
+// 0xF ^ (1 << wallDir); crossing mask = 0xF.
 struct Tile {
-    uint8_t kind : 4;     // TileKind, 0..8
-    uint8_t rotation : 2; // 0..3, quarter turns clockwise
-    uint8_t faceUp : 1;   // 0 = suspect side, 1 = empty side
+    uint8_t suspect : 4;   // Suspect, 0..8 — the alibi card on the suspect side
+    uint8_t wallDir : 2;   // 0=N, 1=E, 2=S, 3=W — direction the wall faces
+    uint8_t suspectUp : 1; // 1 = suspect side up, 0 = empty side up
 };
 
 // One double-sided action token. The tokens are not flipped mid-turn

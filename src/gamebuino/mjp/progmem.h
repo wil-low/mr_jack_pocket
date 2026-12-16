@@ -26,44 +26,13 @@
 #endif
 
 // ---------------------------------------------------------------------------
-// Street masks (rules.md §1 + §2 note; plan step 1)
-//
-// Each area tile has streets on three sides and one side closed off by a
-// building (rules.md §1) -> every base mask has exactly three open bits.
-// Bit layout in the UNROTATED orientation (runtime rotates the mask left —
-// clockwise quarter turns — by the tile's `rotation`; see plan step 5):
-//   bit0 = North (top side), bit1 = East, bit2 = South, bit3 = West
-//   1 = street/open, 0 = closed (wall/building).
-//
-// TODO(confirm): the physical wall placement per tile is not confirmable
-// from the rulebook text. Default: one wall per tile, cycled N,E,S,W over
-// kinds 0..7. Kind 8 is the grey character's tile by default: the
-// Barricade shown there also counts as a wall (rules.md §1 note), so its
-// mask carries a second closed side opposite the building (N + S closed).
-// Verify against the physical board and adjust here — single source.
+// Street masks: no table needed (plan step 1, resolved from the physical
+// game). Every tile is a T-junction — streets on three sides, one wall — on
+// both sides, except suspect #2 whose empty side is a crossing (rules.md
+// §1 note). The tile carries its own `wallDir` (core.h Tile), so the mask
+// derives at runtime: T-junction = 0xF ^ (1 << wallDir), crossing = 0xF.
+// Direction encoding: 0=N, 1=E, 2=S, 3=W; bit0..bit3 = N..W, 1=open.
 // ---------------------------------------------------------------------------
-const uint8_t STREET_MASKS[TILE_COUNT] PROGMEM = {
-    0xE, // kind 0: wall N (open E,S,W)
-    0xD, // kind 1: wall E
-    0xB, // kind 2: wall S
-    0x7, // kind 3: wall W
-    0xE, // kind 4: wall N
-    0xD, // kind 5: wall E
-    0xB, // kind 6: wall S
-    0x7, // kind 7: wall W
-    0xA, // kind 8: grey character — wall N + Barricade S (open E,W)
-};
-
-// ---------------------------------------------------------------------------
-// Tile kind <-> suspect mapping: which alibi card the suspect side of a
-// tile kind depicts. Default: identity (kind i depicts alibi card i).
-// TODO(confirm): match against the physical characters; rules.md only names
-// six suspect colours by example (White, Purple, Blue, Green, Orange, Pink
-// — §6) plus the grey character (§1 note).
-// ---------------------------------------------------------------------------
-const uint8_t TILE_TO_SUSPECT[TILE_COUNT] PROGMEM = {
-    0, 1, 2, 3, 4, 5, 6, 7, 8,
-};
 
 // ---------------------------------------------------------------------------
 // Hourglass value of each alibi card (rules.md §5.3 Alibi / §7: 0, 1 or 2).

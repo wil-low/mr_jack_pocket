@@ -20,8 +20,10 @@
 The playing area represents the District of London's Whitechapel with nine areas. The
 streets can extend from one area to the next, or be blocked by buildings — **walls**.
 
-> **Note:** The **Barricade** shown on the map of the grey Character's area also counts
-> as a wall.
+> **Note:** All tiles are T-junctions — streets on three sides, one side closed off
+> by a building — on both sides. One exception: the Empty side of the tile of suspect
+> #2 is a **crossing** — streets open on all four sides — so flipping it to the Empty
+> side opens all four directions.
 
 1. Shuffle the Area tiles and lay them out in a square, **Suspect side** up. The
    arrangement and orientation of the tiles is chosen randomly.
