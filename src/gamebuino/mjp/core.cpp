@@ -523,3 +523,253 @@ Player winner(const GameState &state) {
     return MrJack;
 }
 
+// --- Plan step 15: AI skeleton (rules §5.1/§5.2 pick structure, §7/§8) ----
+
+// Search budget. One ply = one pick (the appeal after the 4th pick counts
+// as a ply too — Mr. Jack's claim decision). Depth is capped so the
+// recursion stays small on the ATmega328 (plan step 23 re-checks the stack;
+// each aiSearch frame carries a Move[AI_MAX_MOVES] scratch array).
+#define AI_MAX_DEPTH 6
+#define AI_MAX_MOVES 76  // MoveX 3x2 + Joker 3x2 + Rotation 9x3 +
+                         // Exchange C(9,2) + Alibi 1 = 76 distinct actions
+
+// Terminal scores dominate the heuristics; ply-adjusted so the AI prefers
+// fast wins and slow losses.
+#define AI_WIN_SCORE 10000
+#define AI_INF 30000
+
+// Heuristic weights (Mr. Jack's perspective, positive = good for him):
+// suspects still face-up, his hourglass progress, and — for the
+// detective-proximity term — ring steps. Integer only, no floats.
+#define EVAL_SUSPECT_W 40
+#define EVAL_HOURLASS_W 60
+#define EVAL_DIST_W 8
+
+// Clockwise ring steps from `from` to `to` (moves are clockwise only).
+static uint8_t ringSteps(uint8_t from, uint8_t to) {
+    return (uint8_t)((to + RING_POSITIONS - from) % RING_POSITIONS);
+}
+
+// Static evaluation from Mr. Jack's point of view, over the PUBLIC state
+// plus jackIdentity (the caller decides who may peek — see aiSearch).
+// Heuristic terms: suspects remaining (his shield), hourglass progress
+// (his goal), and each detective's clockwise distance to the nearest ring
+// position that looks at Mr. Jack's tile (close detectives pressure him).
+static int aiEvaluate(const GameState &state) {
+    int score = (int)countUpSuspects(state) * EVAL_SUSPECT_W;
+    score += (int)state.hourglasses * EVAL_HOURLASS_W;
+    uint8_t jackSlot = 0xFF;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspect == state.jackIdentity) jackSlot = s;
+    }
+    if (jackSlot != 0xFF) {
+        for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+            uint8_t best = 0xFF;
+            for (uint8_t p = 0; p < RING_POSITIONS; p++) {
+                uint8_t slot, dir;
+                ringLook(p, &slot, &dir);
+                if (slot != jackSlot) continue;
+                uint8_t steps = ringSteps(state.detectives[d], p);
+                if (steps < best) best = steps;
+            }
+            if (best != 0xFF) score += (int)best * EVAL_DIST_W;
+        }
+    }
+    return score;
+}
+
+// Expected-case evaluation for the Investigator's search: the mean of
+// aiEvaluate over every still face-up suspect as Mr. Jack. jackIdentity is
+// never read — the search stays within the public information (plan step
+// 15). Zero face-up suspects (Mr. Jack unmasked via a lie) scores as a
+// lost game for him.
+static int aiEvaluateExpected(const GameState &state) {
+    int total = 0;
+    uint8_t n = 0;
+    GameState probe = state;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (probe.board[s].suspectUp == 0) continue;
+        probe.jackIdentity = probe.board[s].suspect;
+        total += aiEvaluate(probe);
+        n++;
+    }
+    if (n == 0) return -AI_WIN_SCORE;
+    return total / (int)n;
+}
+
+// Enumerate every distinct legal action available to the current pick into
+// out[], return the count. One entry per distinct (action, targetA,
+// targetB): the two Rotation slots share their face, so each Rotation
+// target is listed once, and Exchange uses unordered slot pairs (order is
+// irrelevant to the effect). Legality is re-checked through isLegalMove,
+// which enforces the §5.1/§5.2 pick structure (faces up, tokens
+// unconsumed, Joker pass ownership, same-tile rotation ban).
+static uint8_t collectLegalActions(const GameState &state, Move *out,
+                                   uint8_t maxMoves) {
+    uint8_t n = 0;
+    bool faceUp[TOKEN_COUNT];  // which faces the unconsumed tokens show
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) faceUp[t] = false;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if ((state.tokensUsed >> t) & 1u) continue;
+        faceUp[t] = true;
+    }
+    // Map faces to action kinds present among the unconsumed tokens.
+    bool has[ActionAlibi + 1];
+    for (uint8_t k = 0; k <= ActionAlibi; k++) has[k] = false;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if (!faceUp[t]) continue;
+        has[tokenFace(state.tokenUp, t)] = true;
+    }
+#define TRY_MOVE(act, a, b)                                     \
+    do {                                                           \
+        if (n < maxMoves) {                                        \
+            Move m;                                                \
+            m.action = (act);                                   \
+            m.targetA = (a);                                       \
+            m.targetB = (b);                                       \
+            if (isLegalMove(state, m)) out[n++] = m;               \
+        }                                                          \
+    } while (0)
+    if (has[ActionMoveHolmes]) {
+        TRY_MOVE(ActionMoveHolmes, Holmes, 1);
+        TRY_MOVE(ActionMoveHolmes, Holmes, 2);
+    }
+    if (has[ActionMoveWatson]) {
+        TRY_MOVE(ActionMoveWatson, Watson, 1);
+        TRY_MOVE(ActionMoveWatson, Watson, 2);
+    }
+    if (has[ActionMoveToby]) {
+        TRY_MOVE(ActionMoveToby, Toby, 1);
+        TRY_MOVE(ActionMoveToby, Toby, 2);
+    }
+    if (has[ActionJoker]) {
+        for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+            TRY_MOVE(ActionJoker, d, 0);  // pass (legality decides who may)
+            TRY_MOVE(ActionJoker, d, 1);  // exactly one space (§5.3)
+        }
+    }
+    if (has[ActionRotation]) {
+        for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
+            for (uint8_t turns = 1; turns <= 3; turns++) {
+                TRY_MOVE(ActionRotation, slot, turns);
+            }
+        }
+    }
+    if (has[ActionExchange]) {
+        for (uint8_t a = 0; a < TILE_COUNT; a++) {
+            for (uint8_t b = (uint8_t)(a + 1); b < TILE_COUNT; b++) {
+                TRY_MOVE(ActionExchange, a, b);
+            }
+        }
+    }
+    if (has[ActionAlibi]) TRY_MOVE(ActionAlibi, 0, 0);
+#undef TRY_MOVE
+    return n;
+}
+
+// Alpha-beta minimax over single picks. `peek` allows reading jackIdentity
+// — only Mr. Jack's own search may set it; the Investigator's tree
+// evaluates leaves through aiEvaluateExpected instead. The appeal node
+// (all 4 tokens consumed) is Mr. Jack's claim decision: he maximises over
+// visible / not visible. Returns the score from Mr. Jack's perspective.
+static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
+                    int alpha, int beta, bool peek) {
+    if (gameFinished(*state)) {
+        if (winner(*state) == MrJack) return AI_WIN_SCORE - (int)ply;
+        return -(AI_WIN_SCORE - (int)ply);
+    }
+    if (ply >= depth) {
+        return peek ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+    }
+    if (tokensUsedCount(state->tokensUsed) == TOKEN_COUNT) {
+        // Appeal node: all 4 tokens consumed — Mr. Jack claims visible or
+        // not visible (§6) and maximises over the two claims (he decides,
+        // whoever's tree this is). The claim's consequence (flips, turn
+        // token, new turn's tokens) lands in the child states; the appeal
+        // itself counts as one ply.
+        GameState child = *state;
+        appealForWitnesses(&child, true);
+        int best = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
+                            peek);
+        if (best >= beta) return best;  // cutoff: no branch beats this
+        GameState child2 = *state;
+        appealForWitnesses(&child2, false);
+        int score = aiSearch(&child2, (uint8_t)(ply + 1), depth, alpha, beta,
+                             peek);
+        if (score > best) best = score;
+        return best;
+    }
+    Move moves[AI_MAX_MOVES];
+    uint8_t count = collectLegalActions(*state, moves, AI_MAX_MOVES);
+    if (count == 0) {
+        // Unreachable: tokensUsed full is handled by the appeal node above.
+        return peek ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+    }
+    bool maximizing = (currentPicker(*state) == MrJack);
+    int best = maximizing ? -AI_INF : AI_INF;
+    for (uint8_t i = 0; i < count; i++) {
+        GameState child = *state;  // POD snapshot (design decision)
+        if (!applyMove(&child, moves[i])) continue;  // enumerated legal
+        int score = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
+                             peek);
+        if (maximizing) {
+            if (score > best) best = score;
+            if (best > alpha) alpha = best;
+        } else {
+            if (score < best) best = score;
+            if (best < beta) beta = best;
+        }
+        if (alpha >= beta) break;  // cutoff
+    }
+    return best;
+}
+
+// AI move choice (plan step 15). See core.h for the contract: one action
+// for the current pick; level 0 = uniform random (via nextRandom);
+// level >= 1 = alpha-beta to depth = config.depth (or config.level when
+// depth is 0, capped at AI_MAX_DEPTH). Only Mr. Jack's own search peeks at
+// jackIdentity; the Investigator's tree uses the expected-case evaluation.
+// Ties are broken through nextRandom, so games stay reproducible from the
+// seed; state->rng is advanced.
+void aiChooseMove(GameState *state, const AIConfig &config, Move *out) {
+    Move moves[AI_MAX_MOVES];
+    uint8_t count = collectLegalActions(*state, moves, AI_MAX_MOVES);
+    if (count == 0) {
+        // Nothing legal: the Manhunt is complete — the appeal ends the
+        // turn (rules §5). Hand back a harmless ActionNone move.
+        Move none;
+        none.action = ActionNone;
+        none.targetA = 0;
+        none.targetB = 0;
+        *out = none;
+        return;
+    }
+    if (config.level == 0) {
+        // Random-play baseline: uniformly among the legal actions.
+        *out = moves[nextRandom(state) % count];
+        return;
+    }
+    uint8_t depth = config.depth ? config.depth : config.level;
+    if (depth > AI_MAX_DEPTH) depth = AI_MAX_DEPTH;
+    bool peek = (currentPicker(*state) == MrJack);
+    bool maximizing = peek;  // Mr. Jack maximises, Investigator minimises
+    int best = maximizing ? -AI_INF : AI_INF;
+    uint8_t bestCount = 0;
+    Move bestMoves[AI_MAX_MOVES];
+    for (uint8_t i = 0; i < count; i++) {
+        GameState child = *state;
+        if (!applyMove(&child, moves[i])) continue;
+        int score = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+        bool better = maximizing ? (score > best) : (score < best);
+        if (better || score == best) {
+            if (better) {
+                best = score;
+                bestCount = 0;
+            }
+            if (bestCount < AI_MAX_MOVES) bestMoves[bestCount++] = moves[i];
+        }
+    }
+    // Tie-break through nextRandom — reproducible (design decision).
+    *out = bestMoves[nextRandom(state) % bestCount];
+}
+

@@ -1161,6 +1161,112 @@ static void test_section8Playthrough() {
     CHECK(winner(s) == Investigator);
 }
 
+// --- Step 15: AI skeleton ---------------------------------------------------
+
+// Move identity for comparisons (action + both targets).
+static uint16_t moveKey(const Move &m) {
+    return (uint16_t)(((uint16_t)m.action << 8) | ((uint16_t)m.targetA << 4) |
+                      m.targetB);
+}
+
+static void test_aiChooseMove() {
+    AIConfig cfg;
+
+    // Level 0: uniform random among legal moves — legal, applicable, and
+    // reproducible from the seed (the rng lives in GameState).
+    cfg.level = 0;
+    cfg.depth = 0;
+    GameState a, b;
+    initGame(&a, 7);
+    initGame(&b, 7);
+    Move ma, mb;
+    aiChooseMove(&a, cfg, &ma);
+    aiChooseMove(&b, cfg, &mb);
+    CHECK(isLegalMove(a, ma));
+    CHECK(isLegalMove(b, mb));
+    CHECK(moveKey(ma) == moveKey(mb));  // same seed -> same pick
+    CHECK(applyMove(&a, ma));            // the pick is applicable
+    // Diversity across seeds: the random baseline is not degenerate.
+    uint16_t keys[16];
+    for (uint32_t seed = 1; seed <= 16; seed++) {
+        GameState s;
+        initGame(&s, seed);
+        Move m;
+        aiChooseMove(&s, cfg, &m);
+        keys[seed - 1] = moveKey(m);
+    }
+    bool distinct = false;
+    for (uint8_t i = 1; i < 16 && !distinct; i++) {
+        for (uint8_t j = 0; j < i; j++) {
+            if (keys[i] != keys[j]) {
+                distinct = true;
+                break;
+            }
+        }
+    }
+    CHECK(distinct);
+
+    // Level >= 1: alpha-beta search returns a legal move; deterministic
+    // for identical states (tie-breaks go through nextRandom).
+    cfg.level = 1;
+    cfg.depth = 2;
+    GameState c, d;
+    initGame(&c, 99);
+    initGame(&d, 99);
+    Move mc, md;
+    aiChooseMove(&c, cfg, &mc);
+    aiChooseMove(&d, cfg, &md);
+    CHECK(isLegalMove(c, mc));
+    CHECK(moveKey(mc) == moveKey(md));
+    CHECK(applyMove(&c, mc));
+
+    // depth = 0 falls back to the level mapping (level 1 -> depth 1).
+    cfg.depth = 0;
+    Move m1;
+    aiChooseMove(&c, cfg, &m1);
+    CHECK(isLegalMove(c, m1));
+
+    // Mid-turn: after pick #1 (Investigator on odd turn) the AI answers
+    // for the current picker — Mr. Jack here (§5.1/§5.2 pick structure).
+    GameState e;
+    initGame(&e, 5);
+    Move legal[128];
+    uint8_t n = collectLegalMoves(e, legal, 128);
+    CHECK(n > 0);
+    CHECK(applyMove(&e, legal[0]));
+    CHECK(e.tokensUsed != 0);
+    cfg.level = 1;
+    cfg.depth = 1;
+    Move me;
+    aiChooseMove(&e, cfg, &me);
+    CHECK(isLegalMove(e, me));
+
+    // Even turn: Mr. Jack starts (rules §5.2) — his search may use
+    // jackIdentity; the pick stays legal.
+    GameState f;
+    initGame(&f, 11);
+    f.turn = 2;
+    Move mf;
+    aiChooseMove(&f, cfg, &mf);
+    CHECK(isLegalMove(f, mf));
+
+    // No-peek guarantee: the Investigator's choice must not depend on
+    // jackIdentity — identical states differing only in the secret pick
+    // the same move (the expected-case evaluation averages over the
+    // face-up suspects instead).
+    GameState g, h;
+    initGame(&g, 21);
+    initGame(&h, 21);
+    h.jackIdentity = (uint8_t)((g.jackIdentity + 1) % DECK_SIZE);
+    CHECK(g.jackIdentity != h.jackIdentity);
+    cfg.level = 1;
+    cfg.depth = 2;
+    Move mg, mh;
+    aiChooseMove(&g, cfg, &mg);
+    aiChooseMove(&h, cfg, &mh);
+    CHECK(moveKey(mg) == moveKey(mh));
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
@@ -1182,6 +1288,7 @@ int main() {
     test_scriptedPlaythrough();
     test_snapshotReplay();
     test_section8Playthrough();
+    test_aiChooseMove();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -126,14 +126,16 @@ struct GameState {
     uint32_t rng;                         // seedable PRNG state (xorshift32)
 };
 
-// AI search configuration. Stub: levels and depths are placeholders until
-// the AI is implemented.
+// AI search configuration (plan step 15; the strength matrix of step 16
+// tunes the levels against this).
 struct AIConfig {
     uint8_t level; // 0 = random: uniformly among legal actions/targets
                    // (automated testing / random-play baseline; the human
                    // distinction is a UI concern, core doesn't know it);
-                   // 1+ = AI search strength (plan step 15/16)
-    uint8_t depth; // maximum search depth in plies
+                   // 1+ = AI search strength: alpha-beta to the depth
+                   // below (level maps to depth when depth is 0)
+    uint8_t depth; // maximum search depth in plies; 0 = derive from level
+                   // (capped by the AI's internal maximum)
 };
 
 // Seedable PRNG (xorshift32): advances and returns state->rng. All shuffles
@@ -270,8 +272,23 @@ bool gameFinished(const GameState &state);
 // - Mr. Jack unseen until the end of turn 8 → Mr. Jack wins (§8).
 Player winner(const GameState &state);
 
-// TODO: implement (stub bodies in core.cpp):
-// - void aiChooseMove(const GameState &state, const AIConfig &config,
-//                     Move *out);
+// Plan step 15 — AI move choice (rules §5.1/§5.2). Chooses ONE action for
+// the current pick of the current turn (pick order: starter, other, other,
+// starter — the same structure isLegalMove encodes): the caller applies the
+// returned Move with applyMove and calls again for the next pick; whole-turn
+// sequences (including the opponent's picks) emerge from repeated calls,
+// because the search tree already contains them. When all 4 tokens are
+// consumed the Manhunt is over and the appeal for witnesses (step 9) ends
+// the turn — aiChooseMove is not called then.
+//
+// level 0: uniformly random among the legal moves (random-play baseline).
+// level >= 1: alpha-beta minimax, one ply per pick (the appeal after the
+// 4th pick is a ply too — Mr. Jack's claim decision); depth = config.depth,
+// or config.level when depth is 0 (capped). Evaluation reads the PUBLIC
+// state only on the Investigator side — expected case averaged over the
+// still face-up suspects, jackIdentity never peeked; the Mr. Jack AI may
+// use it. Tie-breaks and level-0 picks go through nextRandom, so a game is
+// reproducible from its seed; state->rng is advanced.
+void aiChooseMove(GameState *state, const AIConfig &config, Move *out);
 
 #endif // MJP_CORE_H

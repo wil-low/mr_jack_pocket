@@ -24,6 +24,12 @@ cross-referenced to `doc/rules.md`:
   example, flipped-tile LOS (geometry only), fully-flipped appeal; found
   and fixed the entry-side LOS bug (near side faces the detective)
 
-Pending (later steps): end-to-end playthrough tests (step 14) and the
-AI strength matrix (step 16, mirroring the top_cap project's
-`tests/run.sh`).
+- step 14: end-to-end playthroughs (seeded random games, scripted game,
+  AI-snapshot replay guarantee, §8 continuation end-to-end)
+- step 15: AI skeleton — level 0 random baseline (legal, applicable,
+  reproducible, non-degenerate), level 1+ search (legal, deterministic,
+  mid-turn + even-turn picks), Investigator no-peek guarantee (choice
+  invariant to jackIdentity)
+
+Pending (later step): the AI strength matrix (step 16, mirroring the
+top_cap project's `tests/run.sh`).
