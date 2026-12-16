@@ -1,6 +1,6 @@
 {
     // Enable format on save globally
-    "editor.formatOnSave": true,
+    "editor.formatOnSave": false,
     // Set the default formatter for C/C++ files
     "[cpp]": {
         "editor.defaultFormatter": "ms-vscode.cpptools"
