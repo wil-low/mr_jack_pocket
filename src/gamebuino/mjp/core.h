@@ -102,6 +102,16 @@ struct GameState {
     uint8_t tokenUp;                      // bit i: side of token i currently up
                                           // (0=A, 1=B): random throw on odd
                                           // turns, flipped on even (rules §5)
+    // Per-turn bookkeeping — both masks reset at the start of every turn
+    // (initGame step 4; appealForWitnesses step 9). Packed into one 16-bit
+    // unit to keep GameState compact (4+9 bits fit in one uint16_t).
+    uint16_t tokensUsed : 4;              // bit i: token slot i already acted
+                                          // this turn (rules §5.1/§5.2 pick
+                                          // order: 1, then 2, then the last)
+    uint16_t rotatedTiles : 9;            // bit s: board slot s already rotated
+                                          // this turn — the two Rotation
+                                          // actions may not hit the same tile
+                                          // (rules §5.3)
     uint32_t rng;                         // seedable PRNG state (xorshift32)
 };
 
