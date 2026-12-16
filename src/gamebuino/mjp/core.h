@@ -38,7 +38,8 @@ enum Detective : uint8_t {
 };
 
 // The eight action-token faces: 4 tokens x 2 sides. The fixed pairing of
-// faces onto token sides is a TODO — confirm against the physical
+// faces onto token sides is a documented default in progmem.h
+// (TOKEN_PAIRING, plan step 1) — TODO(confirm) against the physical
 // components (rules.md §5.3 lists the actions, not the pairing).
 enum ActionKind : uint8_t {
     ActionNone = 0,
