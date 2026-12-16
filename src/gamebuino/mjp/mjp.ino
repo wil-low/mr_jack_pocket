@@ -71,6 +71,35 @@ static void drawTokenFace(uint8_t x, uint8_t y, uint8_t face) {
     gb.display.drawBitmap(x + 2, y + 2, icon, NOROT, NOFLIP);
 }
 
+static void drawBoard();
+
+// Face currently up on token slot `slot` (rules §5.1: tokenUp picks the
+// side of the fixed TOKEN_PAIRING).
+static uint8_t tokenFaceUp(uint8_t slot) {
+    return pgm_read_byte(
+        &TOKEN_PAIRING[2 * slot + ((gameState.tokenUp >> slot) & 1)]);
+}
+
+// Base pixel of the k-th of n detectives sharing ring position `pos`
+// (shared positions fan out along the ring tangent: k*4-(n-1)*2 px).
+static void ringPosXY(uint8_t pos, uint8_t k, uint8_t n, uint8_t *x,
+                      int8_t *y) {
+    int8_t off = (int8_t)(k * 4 - (int8_t)(n - 1) * 2);
+    if (pos <= 2) { // top edge, above column pos
+        *x = BOARD_X + pos * PITCH + 5 + off; // 3px sprite centred
+        *y = BOARD_Y - 3;
+    } else if (pos <= 5) { // right edge, beside row pos-3
+        *x = BOARD_X + 2 * PITCH + 14; // 1px gap right of the board
+        *y = BOARD_Y + (pos - 3) * PITCH + 5 + off;
+    } else if (pos <= 8) { // bottom edge, below column 8-pos
+        *x = BOARD_X + (8 - pos) * PITCH + 5 + off;
+        *y = BOARD_Y + 2 * PITCH + 14;
+    } else { // left edge, beside row 11-pos
+        *x = BOARD_X - 4; // 1px gap left of the board
+        *y = BOARD_Y + (11 - pos) * PITCH + 5 + off;
+    }
+}
+
 static void drawBoard() {
     // Tiles: art rotated by wallDir; the suspect side gets the white
     // rect + digit, the empty side is plain art (rules §2.1: flip =
@@ -86,10 +115,7 @@ static void drawBoard() {
         }
     }
 
-    // Detective tokens on the 12 ring positions. Detectives sharing a
-    // position fan out along the ring tangent: k-th of n sits at
-    // k*4-(n-1)*2 px (x on top/bottom, y on left/right); n=3 gives the
-    // -4/0/+4 stack shown on the asset sheet.
+    // Detective tokens on the 12 ring positions (ringPosXY above).
     for (uint8_t pos = 0; pos < RING_POSITIONS; pos++) {
         uint8_t n = 0;
         uint8_t order[DETECTIVE_COUNT];
@@ -97,22 +123,9 @@ static void drawBoard() {
             if (gameState.detectives[d] == pos) order[n++] = d;
         }
         for (uint8_t k = 0; k < n; k++) {
-            int8_t off = (int8_t)(k * 4 - (int8_t)(n - 1) * 2);
             uint8_t x;
             int8_t y;
-            if (pos <= 2) { // top edge, above column pos
-                x = BOARD_X + pos * PITCH + 5 + off; // 3px sprite centred
-                y = BOARD_Y - 3;
-            } else if (pos <= 5) { // right edge, beside row pos-3
-                x = BOARD_X + 2 * PITCH + 14; // 1px gap right of the board
-                y = BOARD_Y + (pos - 3) * PITCH + 5 + off;
-            } else if (pos <= 8) { // bottom edge, below column 8-pos
-                x = BOARD_X + (8 - pos) * PITCH + 5 + off;
-                y = BOARD_Y + 2 * PITCH + 14;
-            } else { // left edge, beside row 11-pos
-                x = BOARD_X - 4; // 1px gap left of the board
-                y = BOARD_Y + (11 - pos) * PITCH + 5 + off;
-            }
+            ringPosXY(pos, k, n, &x, &y);
             const uint8_t *sprite =
                 (order[k] == 0) ? bmp_holmes
                 : (order[k] == 1) ? bmp_watson
@@ -127,10 +140,398 @@ static void drawBoard() {
         uint8_t x = TOKEN_X;
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
-        uint8_t face = pgm_read_byte(
-            &TOKEN_PAIRING[2 * i + ((gameState.tokenUp >> i) & 1)]);
-        drawTokenFace(x, y, face);
+        drawTokenFace(x, y, tokenFaceUp(i));
     }
+}
+
+// --- Plan step 19: manhunt input flow -------------------------------------
+// The human plays the Investigator (side menu + seed come in step 22);
+// Mr. Jack's picks come from aiChooseMove and are played back as the same
+// key sequence a human would press (token navigation + confirms), with
+// per-key delays, through the very same pick state machine below — so the
+// AI visibly "plays" like the human. The pick order (rules
+// §5.1/§5.2: starter, other, other, starter) is the core's currentPicker —
+// the UI never re-derives it. When all 4 tokens are consumed the Manhunt
+// is over and the Appeal for Witnesses (step 20) ends the turn; until
+// then the flow simply stops.
+
+enum class UiStage : uint8_t {
+    PickToken,    // cursor over the unconsumed action tokens
+    PickSteps,    // MoveX: 1 or 2 clockwise steps
+    PickJoker,    // Joker: which detective moves one space
+    PickTile,     // Rotation/Exchange: first tile
+    PickTurns,    // Rotation: 1-3 clockwise turns
+    Tile2,        // Exchange: second tile (must differ from the first)
+};
+
+static UiStage uiStage = UiStage::PickToken;
+static uint8_t uiToken;    // token slot under the cursor (PickToken)
+static uint8_t uiSteps;    // 1 or 2 (PickSteps)
+static uint8_t uiJokerDet; // detective index (PickJoker)
+static uint8_t uiTile;     // tile slot (PickTile / Tile2 first pick)
+static uint8_t uiTile2;    // tile slot (Tile2 cursor)
+static uint8_t uiTurns;    // 1-3 (PickTurns)
+
+// AI config for Mr. Jack's picks. Depth kept low on purpose: each
+// aiSearch frame carries a Move[76] scratch array (stack risk flagged for
+// the step 23 memory pass). TODO(step 23): tune level/depth.
+static const AIConfig AI_JACK = {2, 2};
+
+// Move the token cursor to the next/previous unconsumed token slot.
+static void moveTokenCursor(int8_t dir) {
+    for (uint8_t tries = 0; tries < TOKEN_COUNT; tries++) {
+        uiToken = (uint8_t)((uiToken + dir + TOKEN_COUNT) % TOKEN_COUNT);
+        if (!((gameState.tokensUsed >> uiToken) & 1u)) return;
+    }
+}
+
+// Park the cursor on the first unconsumed token and reset sub-picks.
+static void resetPickCursor() {
+    uiStage = UiStage::PickToken;
+    uiToken = 0;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if (!((gameState.tokensUsed >> uiToken) & 1u)) break;
+        uiToken = (uint8_t)((uiToken + 1) % TOKEN_COUNT);
+    }
+    uiSteps = 1;
+    uiJokerDet = 0;
+    uiTile = 0;
+    uiTile2 = 0;
+    uiTurns = 1;
+}
+
+// Ring position of detective `d` and its index/count among the detectives
+// sharing that position (for cursor placement).
+static void detectiveRingXY(uint8_t d, uint8_t *x, int8_t *y) {
+    uint8_t pos = gameState.detectives[d];
+    uint8_t n = 0, k = 0;
+    for (uint8_t t = 0; t < DETECTIVE_COUNT; t++) {
+        if (gameState.detectives[t] != pos) continue;
+        if (t == d) k = n;
+        n++;
+    }
+    ringPosXY(pos, k, n, x, y);
+}
+
+static void drawCursor() {
+    gb.display.setColor(BLACK);
+    switch (uiStage) {
+    case UiStage::PickToken: {
+        uint8_t x = TOKEN_X - 1;
+        uint8_t y = TOKEN_Y0 + uiToken * TOKEN_STEP - 1;
+        gb.display.drawRect(x, y, 9, 9);
+        break;
+    }
+    case UiStage::PickSteps:
+    case UiStage::PickTurns: {
+        // digit right of the selected token: 1/2 steps or 1-3 turns
+        uint8_t v = (uiStage == UiStage::PickSteps) ? uiSteps : uiTurns;
+        uint8_t y = TOKEN_Y0 + uiToken * TOKEN_STEP + 1;
+        gb.display.drawChar(TOKEN_X + 9, y, (unsigned char)('0' + v), 1);
+        break;
+    }
+    case UiStage::PickJoker: {
+        uint8_t x;
+        int8_t y;
+        detectiveRingXY(uiJokerDet, &x, &y);
+        gb.display.drawRect(x - 1, y - 1, 5, 4);
+        break;
+    }
+    case UiStage::PickTile:
+    case UiStage::Tile2: {
+        uint8_t t = (uiStage == UiStage::Tile2) ? uiTile2 : uiTile;
+        uint8_t x = BOARD_X + (t % 3) * PITCH - 1;
+        uint8_t y = BOARD_Y + (t / 3) * PITCH - 1;
+        gb.display.drawRect(x, y, 15, 15);
+        break;
+    }
+    }
+}
+
+// Move the 3x3 tile cursor (wrap-around).
+static void moveTileCursor(uint8_t *tile, int8_t dx, int8_t dy) {
+    int8_t col = (int8_t)(*tile % 3) + dx;
+    int8_t row = (int8_t)(*tile / 3) + dy;
+    col = (col + 3) % 3;
+    row = (row + 3) % 3;
+    *tile = (uint8_t)(row * 3 + col);
+}
+
+// Apply `move`; on success park the cursor for the next pick (or stop —
+// the appeal for witnesses ends the turn, step 20).
+static void commitMove(const Move &move) {
+    if (!applyMove(&gameState, move)) return; // isLegalMove said no
+    resetPickCursor();
+}
+
+static void handlePick(uint8_t btn) {
+    if (btn == BTN_B) {
+        // cancel sub-pick back to token selection
+        if (uiStage != UiStage::PickToken) resetPickCursor();
+        return;
+    }
+    switch (uiStage) {
+    case UiStage::PickToken: {
+        uint8_t face = tokenFaceUp(uiToken);
+        if (btn == BTN_A) {
+            Move move;
+            move.action = face;
+            move.targetA = 0;
+            move.targetB = 0;
+            switch (face) {
+            case ActionMoveHolmes:
+            case ActionMoveWatson:
+            case ActionMoveToby:
+                uiSteps = 1;
+                uiStage = UiStage::PickSteps;
+                return;
+            case ActionJoker:
+                uiJokerDet = 0;
+                uiStage = UiStage::PickJoker;
+                return;
+            case ActionRotation:
+                uiTile = 0;
+                uiTurns = 1;
+                uiStage = UiStage::PickTile;
+                return;
+            case ActionExchange:
+                uiTile = 0;
+                uiTile2 = 1;
+                uiStage = UiStage::PickTile;
+                return;
+            case ActionAlibi:
+                commitMove(move); // no targets
+                return;
+            default:
+                return;
+            }
+        }
+        if (btn == BTN_UP) moveTokenCursor(-1);
+        else if (btn == BTN_DOWN) moveTokenCursor(1);
+        return;
+    }
+    case UiStage::PickSteps: {
+        if (btn == BTN_A) {
+            Move move;
+            move.action = tokenFaceUp(uiToken);
+            move.targetA = (uint8_t)(move.action - ActionMoveHolmes);
+            move.targetB = uiSteps;
+            commitMove(move);
+            return;
+        }
+        if (btn == BTN_LEFT || btn == BTN_RIGHT || btn == BTN_UP
+            || btn == BTN_DOWN) {
+            uiSteps = (uiSteps == 1) ? 2 : 1;
+        }
+        return;
+    }
+    case UiStage::PickJoker: {
+        if (btn == BTN_A) {
+            Move move;
+            move.action = ActionJoker;
+            move.targetA = uiJokerDet;
+            move.targetB = 1; // exactly one space (rules §5.3)
+            commitMove(move);
+            return;
+        }
+        if (btn == BTN_UP)
+            uiJokerDet = (uint8_t)((uiJokerDet + DETECTIVE_COUNT - 1)
+                                   % DETECTIVE_COUNT);
+        else if (btn == BTN_DOWN)
+            uiJokerDet = (uint8_t)((uiJokerDet + 1) % DETECTIVE_COUNT);
+        return;
+    }
+    case UiStage::PickTile: {
+        if (btn == BTN_A) {
+            if (tokenFaceUp(uiToken) == ActionExchange) {
+                // first tile chosen; cursor moves to the second pick
+                uiTile2 = (uint8_t)((uiTile + 1) % TILE_COUNT);
+                uiStage = UiStage::Tile2;
+            } else {
+                // Rotation: skip tiles already rotated this turn
+                while (gameState.rotatedTiles & (1u << uiTile)) {
+                    uiTile = (uint8_t)((uiTile + 1) % TILE_COUNT);
+                }
+                uiTurns = 1;
+                uiStage = UiStage::PickTurns;
+            }
+            return;
+        }
+        if (btn == BTN_LEFT) moveTileCursor(&uiTile, -1, 0);
+        else if (btn == BTN_RIGHT) moveTileCursor(&uiTile, 1, 0);
+        else if (btn == BTN_UP) moveTileCursor(&uiTile, 0, -1);
+        else if (btn == BTN_DOWN) moveTileCursor(&uiTile, 0, 1);
+        return;
+    }
+    case UiStage::PickTurns: {
+        if (btn == BTN_A) {
+            Move move;
+            move.action = ActionRotation;
+            move.targetA = uiTile;
+            move.targetB = uiTurns;
+            commitMove(move);
+            return;
+        }
+        if (btn == BTN_UP || btn == BTN_DOWN || btn == BTN_LEFT
+            || btn == BTN_RIGHT) {
+            uiTurns = (uint8_t)((uiTurns % 3) + 1); // 1->2->3->1
+        }
+        return;
+    }
+    case UiStage::Tile2: {
+        if (btn == BTN_A) {
+            Move move;
+            move.action = ActionExchange;
+            move.targetA = uiTile;
+            move.targetB = uiTile2;
+            commitMove(move);
+            return;
+        }
+        if (btn == BTN_LEFT) moveTileCursor(&uiTile2, -1, 0);
+        else if (btn == BTN_RIGHT) moveTileCursor(&uiTile2, 1, 0);
+        else if (btn == BTN_UP) moveTileCursor(&uiTile2, 0, -1);
+        else if (btn == BTN_DOWN) moveTileCursor(&uiTile2, 0, 1);
+        return;
+    }
+    }
+}
+
+// --- AI key playback --------------------------------------------------------
+// The AI's move is compiled into the key sequence the pick state machine
+// would take from the canonical post-reset cursor state, then played back
+// one key per AI_KEY_DELAY_MS (after an initial "thinking" pause). Real
+// buttons are swallowed while a sequence is pending, so the human cannot
+// interleave with Mr. Jack's pick.
+#define AI_KEY_DELAY_MS 220
+#define AI_THINK_DELAY_MS 500
+#define AI_KEY_QUEUE 20
+
+static uint8_t aiKeyBuf[AI_KEY_QUEUE];
+static uint8_t aiKeyCount;
+static uint8_t aiKeyPos;
+static bool aiQueueActive;
+static uint32_t aiKeyNextMs;
+static uint16_t aiTokensAtBuild;
+static Move aiPending;
+
+static void queueKey(uint8_t key) {
+    if (aiKeyCount < AI_KEY_QUEUE) aiKeyBuf[aiKeyCount++] = key;
+}
+
+// Navigate the 3x3 tile cursor from -> to (wrap-around), emitting keys.
+static void queueTileNav(uint8_t from, uint8_t to) {
+    int8_t dx = (int8_t)((to % 3 + 3 - from % 3) % 3);
+    int8_t dy = (int8_t)((to / 3 + 3 - from / 3) % 3);
+    if (dx == 1) queueKey(BTN_RIGHT);
+    else if (dx == 2) queueKey(BTN_LEFT);
+    if (dy == 1) queueKey(BTN_DOWN);
+    else if (dy == 2) queueKey(BTN_UP);
+}
+
+// Compile `move` into keys, mirroring handlePick()'s transitions exactly
+// (the cursor always starts at the canonical resetPickCursor state).
+static void buildAiKeys(const Move &move) {
+    aiKeyCount = 0;
+    aiKeyPos = 0;
+    // token cursor: first unconsumed slot (cur), first unconsumed slot
+    // showing the move's face (slot)
+    uint8_t slot = 0;
+    uint8_t cur = 0;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if ((gameState.tokensUsed >> t) & 1u) continue;
+        if (tokenFaceUp(t) == move.action) {
+            slot = t;
+            break;
+        }
+    }
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if (!((gameState.tokensUsed >> t) & 1u)) { cur = t; break; }
+    }
+    while (cur != slot) {
+        queueKey(BTN_DOWN);
+        // mirror moveTokenCursor(+1): advance, skipping consumed slots
+        uint8_t tries = 0;
+        do {
+            cur = (uint8_t)((cur + 1) % TOKEN_COUNT);
+        } while ((gameState.tokensUsed >> cur) & 1u && ++tries < TOKEN_COUNT);
+        if (tries >= TOKEN_COUNT) break; // defensive: never wedge
+    }
+    queueKey(BTN_A); // confirm the token
+    switch (move.action) {
+    case ActionMoveHolmes:
+    case ActionMoveWatson:
+    case ActionMoveToby:
+        if (move.targetB == 2) queueKey(BTN_UP); // toggle steps 1->2
+        queueKey(BTN_A);
+        break;
+    case ActionJoker:
+        for (uint8_t i = 0; i < move.targetA; i++) queueKey(BTN_DOWN);
+        queueKey(BTN_A);
+        break;
+    case ActionRotation:
+        queueTileNav(0, move.targetA);
+        queueKey(BTN_A); // -> PickTurns (uiTurns resets to 1)
+        for (uint8_t i = 1; i < move.targetB; i++) queueKey(BTN_UP);
+        queueKey(BTN_A);
+        break;
+    case ActionExchange:
+        queueTileNav(0, move.targetA);
+        queueKey(BTN_A); // -> Tile2, cursor starts at (targetA+1)%9
+        queueTileNav((uint8_t)((move.targetA + 1) % TILE_COUNT), move.targetB);
+        queueKey(BTN_A);
+        break;
+    case ActionAlibi:
+        queueKey(BTN_A);
+        break;
+    default:
+        break;
+    }
+}
+
+// Mr. Jack's turn: compile the AI's chosen move into a key sequence (once)
+// and let the pick state machine play it back. Also clears an exhausted
+// queue (called every frame while tokens remain, regardless of picker —
+// otherwise a finished queue would wedge nextKey()). If playback somehow
+// ends without consuming a token (the sequence mirrors the machine, so
+// this should be impossible), apply the move directly so the game never
+// stalls.
+static void aiEnsureKeys() {
+    if (aiQueueActive) {
+        if (aiKeyPos < aiKeyCount) return; // still playing back
+        aiQueueActive = false;
+        if (gameState.tokensUsed == aiTokensAtBuild) {
+            applyMove(&gameState, aiPending);
+            resetPickCursor();
+        }
+        return;
+    }
+    if (currentPicker(gameState) != MrJack) return;
+    Move move;
+    aiChooseMove(&gameState, AI_JACK, &move);
+    aiPending = move;
+    aiTokensAtBuild = gameState.tokensUsed;
+    buildAiKeys(move);
+    aiQueueActive = true;
+    aiKeyNextMs = millis() + AI_THINK_DELAY_MS;
+}
+
+// Next key event: a queued AI key once its delay has elapsed, else a real
+// button press. Returns 0 when no key is due.
+static uint8_t nextKey() {
+    if (aiQueueActive) {
+        if (aiKeyPos >= aiKeyCount) return 0;
+        if ((int32_t)(millis() - aiKeyNextMs) < 0) return 0;
+        uint8_t key = aiKeyBuf[aiKeyPos++];
+        aiKeyNextMs = millis() + AI_KEY_DELAY_MS;
+        return key;
+    }
+    if (gb.buttons.pressed(BTN_A)) return BTN_A;
+    if (gb.buttons.pressed(BTN_B)) return BTN_B;
+    if (gb.buttons.pressed(BTN_UP)) return BTN_UP;
+    if (gb.buttons.pressed(BTN_DOWN)) return BTN_DOWN;
+    if (gb.buttons.pressed(BTN_LEFT)) return BTN_LEFT;
+    if (gb.buttons.pressed(BTN_RIGHT)) return BTN_RIGHT;
+    return 0;
 }
 
 void setup() {
@@ -152,7 +553,13 @@ void loop() {
             // TODO: per-phase input handling and drawing
             break;
         case Phase::Playing:
+            if ((gameState.tokensUsed & 0xFu) != 0xFu) {
+                aiEnsureKeys();
+                uint8_t key = nextKey();
+                if (key) handlePick(key);
+            }
             drawBoard();
+            if ((gameState.tokensUsed & 0xFu) != 0xFu) drawCursor();
             break;
         }
     }

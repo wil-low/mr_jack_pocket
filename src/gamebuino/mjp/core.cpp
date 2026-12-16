@@ -184,7 +184,9 @@ static uint8_t tokensUsedCount(uint16_t used) {
 // of picks already made (rules §5.1/§5.2): the starter picks first, the
 // other player picks the next two (order free), the starter takes the last.
 // Odd turns start with the Investigator, even turns with Mr. Jack.
-static Player currentPicker(const GameState &state) {
+// Exposed (plan step 19) so the UI input flow and the AI driver share the
+// core's pick order instead of reimplementing it.
+Player currentPicker(const GameState &state) {
     Player starter = (state.turn & 1) ? Investigator : MrJack;
     uint8_t pick = tokensUsedCount(state.tokensUsed);
     if (pick == 1 || pick == 2) return (Player)(starter ^ 1);

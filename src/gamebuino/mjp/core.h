@@ -272,6 +272,12 @@ bool gameFinished(const GameState &state);
 // - Mr. Jack unseen until the end of turn 8 → Mr. Jack wins (§8).
 Player winner(const GameState &state);
 
+// Plan step 19 — which player performs the next pick of the current turn
+// (rules §5.1/§5.2 pick order: starter, other, other, starter; odd turns
+// start with the Investigator, even turns with Mr. Jack). Exposed so the
+// UI input flow (and the AI test driver) share the core's pick order.
+Player currentPicker(const GameState &state);
+
 // Plan step 15 — AI move choice (rules §5.1/§5.2). Chooses ONE action for
 // the current pick of the current turn (pick order: starter, other, other,
 // starter — the same structure isLegalMove encodes): the caller applies the
