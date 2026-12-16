@@ -178,8 +178,20 @@ bool isWall(const GameState &state, uint8_t slot, uint8_t dir);
 // targets. With all 4 tokens consumed the turn is over — no legal move.
 bool isLegalMove(const GameState &state, const Move &move);
 
+// Plan step 7 — apply a single legal action (rules §5). Validates via
+// isLegalMove; on success mutates the board/detectives, marks the matching
+// token slot consumed and returns true. On failure nothing changes and false
+// is returned. Consuming all 4 tokens completes the Manhunt, but applyMove
+// never advances `turn` — the appeal for witnesses (step 9) ends the turn.
+//
+// Alibi (rules §5.3) draws the next card of the deck pile; drawn cards are
+// NOT returned (the pile holds exactly the 8 cards the 8 turns can draw —
+// TODO(confirm) against the physical game). Mr. Jack's draw adds the card's
+// hourglasses (ALIBI_HOURLASSES) to `hourglasses`; the Investigator's draw
+// flips the drawn suspect's tile to its Empty side if it is still face-up.
+bool applyMove(GameState *state, const Move &move);
+
 // TODO: implement (stub bodies in core.cpp):
-// - bool applyMove(GameState *state, const Move &move);
 // - uint16_t visibleSuspects(const GameState &state); // LOS bitmask, on demand
 // - bool isJackVisible(const GameState &state);
 // - void appealForWitnesses(GameState *state, bool jackVisible);

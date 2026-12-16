@@ -244,3 +244,93 @@ bool isLegalMove(const GameState &state, const Move &move) {
     }
 }
 
+// --- Plan step 7: apply a legal action (rules §5) ---------------------------
+
+// Apply `move` to the live state. Validates via isLegalMove first; on
+// failure the state is untouched. On success the matching token slot is
+// marked consumed and the board/detectives/hourglasses mutated per action.
+// `turn` is never advanced here — the appeal for witnesses (step 9) ends the
+// turn, even once all 4 tokens are consumed.
+bool applyMove(GameState *state, const Move &move) {
+    if (!isLegalMove(*state, move)) return false;
+
+    // The token slot whose up-face matches this action (isLegalMove
+    // guaranteed one exists and is unconsumed; the two Rotation slots are
+    // interchangeable, so the first free match is used).
+    uint8_t slot = 0xFF;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if ((state->tokensUsed >> t) & 1u) continue;
+        if (tokenFace(state->tokenUp, t) == move.action) { slot = t; break; }
+    }
+
+    switch (move.action) {
+        case ActionMoveHolmes:
+        case ActionMoveWatson:
+        case ActionMoveToby:
+            // Move detective targetA by targetB clockwise ring steps.
+            state->detectives[move.targetA] =
+                (uint8_t)((state->detectives[move.targetA] + move.targetB) %
+                          RING_POSITIONS);
+            break;
+        case ActionJoker: {
+            // Mr. Jack may pass (targetB = 0) — leaving the tokens in place
+            // consumes the token without moving anyone (rules §5.3).
+            if (move.targetB != 0) {
+                state->detectives[move.targetA] =
+                    (uint8_t)((state->detectives[move.targetA] + move.targetB) %
+                              RING_POSITIONS);
+            }
+            break;
+        }
+        case ActionRotation:
+            // Rotate the tile clockwise; wallDir is the absolute wall
+            // orientation, so rotation is plain addition mod 4. Mark the
+            // slot rotated so the second Rotation token can't reuse it
+            // (rules §5.3).
+            state->board[move.targetA].wallDir =
+                (uint8_t)((state->board[move.targetA].wallDir + move.targetB) & 3);
+            state->rotatedTiles |= (uint16_t)(1u << move.targetA);
+            break;
+        case ActionExchange:
+            // Swap the two tiles whole — wallDir is absolute, so each
+            // tile keeps its own orientation (rules §5.3, step-1 revision).
+            {
+                Tile tmp = state->board[move.targetA];
+                state->board[move.targetA] = state->board[move.targetB];
+                state->board[move.targetB] = tmp;
+            }
+            break;
+        case ActionAlibi: {
+            // Draw the next card of the pile. The pile holds exactly the 8
+            // cards the 8 turns can draw (Alibi appears on at most one token
+            // per turn), so it can never run out mid-game; the guard is
+            // defensive only.
+            if (state->deckPos >= DECK_SIZE) break;
+            uint8_t card = state->deck[state->deckPos];
+            state->deckPos++;
+            if (currentPicker(*state) == Investigator) {
+                // Flip the drawn suspect's tile to its Empty side if it is
+                // still face-up (rules §5.3). Flip = identity: wallDir stays.
+                for (uint8_t s = 0; s < TILE_COUNT; s++) {
+                    if (state->board[s].suspect == card &&
+                        state->board[s].suspectUp != 0) {
+                        state->board[s].suspectUp = 0;
+                        break;
+                    }
+                }
+            } else {
+                // Mr. Jack: mentally add the card's hourglasses (§5.3).
+                state->hourglasses +=
+                    pgm_read_byte(&ALIBI_HOURLASSES[card]);
+            }
+            break;
+        }
+        default:
+            // Unreachable — isLegalMove already rejected it.
+            return false;
+    }
+
+    state->tokensUsed |= (uint16_t)(1u << slot);
+    return true;
+}
+
