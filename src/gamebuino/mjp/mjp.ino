@@ -544,6 +544,58 @@ static uint8_t nextKey() {
     return 0;
 }
 
+// --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
+// Once all 4 manhunt tokens are spent the turn pauses for the Appeal: Mr.
+// Jack claims whether the Detectives see his Character, the claim flips
+// tiles, and the turn token is awarded. The human is the Investigator (the
+// side menu comes in step 22), so Mr. Jack is the AI and answers truthfully
+// from the core's knowledge; the visible/not-visible choice for a human Mr.
+// Jack arrives with the step-22 side menu.
+enum class AppealStage : uint8_t {
+    Off,     // manhunt in progress
+    Result,  // showing the appeal outcome (claim + token/hourglass)
+};
+static AppealStage appealStage = AppealStage::Off;
+static bool appealJackVisible;   // the visibility claim just applied
+static bool appealJackTookToken; // Mr. Jack gained the turn token
+static uint32_t appealUntilMs;   // auto-advance deadline (millis)
+
+#define APPEAL_SHOW_MS 2200
+
+// Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
+static void drawCenteredText(int8_t y, const char *text) {
+    uint8_t len = 0;
+    while (text[len] != '\0') len++;
+    int8_t x = (int8_t)((LCDWIDTH - ((int8_t)len * 4 - 1)) / 2);
+    for (uint8_t i = 0; i < len; i++)
+        gb.display.drawChar((int8_t)(x + (int8_t)i * 4), y,
+                            (unsigned char)text[i], 1);
+}
+
+// Rules §6: the Manhunt's 4th token landing triggers the Appeal. The claim
+// is truthful for now (AI = Mr. Jack); appealForWitnesses flips the tiles,
+// awards the turn token, resets the bookkeeping and advances the turn.
+static void startAppeal() {
+    appealJackVisible = isJackVisible(gameState);
+    appealForWitnesses(&gameState, appealJackVisible);
+    appealJackTookToken = !appealJackVisible; // unseen -> he takes the token
+    appealStage = AppealStage::Result;
+    appealUntilMs = millis() + APPEAL_SHOW_MS;
+}
+
+// Appeal outcome: the board (tiles already flipped by appealForWitnesses)
+// plus a banner with Mr. Jack's claim and the hourglass glyph ('\35') when
+// he takes the turn token — placed "hourglass side up" per rules §6.
+static void drawAppealResult() {
+    drawBoard();
+    gb.display.setColor(BLACK);
+    gb.display.fillRect(6, 14, 72, 20);
+    gb.display.setColor(WHITE);
+    drawCenteredText(17, appealJackVisible ? "JACK SEEN" : "JACK HIDDEN");
+    if (appealJackTookToken)
+        gb.display.drawChar((int8_t)((LCDWIDTH - 3) / 2), 25, '\35', 1);
+}
+
 void setup() {
     gb.begin();
     gb.display.setFont(font3x5); // 3x5 digits for suspect faces
@@ -558,18 +610,39 @@ void loop() {
         switch (phase) {
         case Phase::Title:
         case Phase::Setup:
-        case Phase::GameOver:
         case Phase::Help:
-            // TODO: per-phase input handling and drawing
+            // TODO: per-phase input handling and drawing (step 22)
+            break;
+        case Phase::GameOver:
+            // Minimal placeholder until step 22's game-over screen.
+            gb.display.fillScreen(BLACK);
+            gb.display.setColor(WHITE);
+            drawCenteredText(20, "GAME OVER");
             break;
         case Phase::Playing:
-            if ((gameState.tokensUsed & 0xFu) != 0xFu) {
+            if (appealStage == AppealStage::Result) {
+                drawAppealResult();
+                bool ack = gb.buttons.pressed(BTN_A)
+                    || gb.buttons.pressed(BTN_B)
+                    || gb.buttons.pressed(BTN_UP)
+                    || gb.buttons.pressed(BTN_DOWN)
+                    || gb.buttons.pressed(BTN_LEFT)
+                    || gb.buttons.pressed(BTN_RIGHT);
+                if (ack || (int32_t)(millis() - appealUntilMs) >= 0) {
+                    appealStage = AppealStage::Off;
+                    resetPickCursor();
+                    if (gameFinished(gameState)) phase = Phase::GameOver;
+                }
+            } else if ((gameState.tokensUsed & 0xFu) != 0xFu) {
                 aiEnsureKeys();
                 uint8_t key = nextKey();
                 if (key) handlePick(key);
+                drawBoard();
+                drawCursor();
+            } else {
+                startAppeal();      // manhunt over -> Appeal for Witnesses
+                drawAppealResult(); // show the outcome this frame
             }
-            drawBoard();
-            if ((gameState.tokensUsed & 0xFu) != 0xFu) drawCursor();
             break;
         }
     }
