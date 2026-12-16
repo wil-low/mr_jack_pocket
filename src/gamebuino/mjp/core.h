@@ -211,9 +211,25 @@ uint16_t visibleSuspects(const GameState &state);
 // line of sight, i.e. bit jackIdentity's slot set in visibleSuspects().
 bool isJackVisible(const GameState &state);
 
+// Plan step 9 — the Appeal for Witnesses (rules §6). Mr. Jack tells the
+// Investigator whether his Character is in the Detectives' line of sight
+// (`jackVisible`, computed by the UI from isJackVisible — the core takes
+// the claim as given). If visible, every face-up tile NOT in the LOS is
+// flipped to its Empty side (it cannot be Mr. Jack); if not visible, the
+// in-LOS face-up tiles are flipped instead. Flipping is identity, so
+// wallDir is kept automatically (suspect #2's crossing opens up as a
+// consequence — rules §1 note).
+// Scoring: when NOT visible Mr. Jack takes the turn token (+
+// TURN_TOKEN_HOURLASSES hourglasses); when visible the Investigator
+// deprives him of it — no state change, there is no Investigator token
+// count in the state (only Mr. Jack's score can win by hourglasses).
+// Afterwards the per-turn bookkeeping resets and `turn` advances; the
+// start of the new turn follows rules §5.1/§5.2 — odd turns the tokens
+// are thrown (random via nextRandom), even turns they are all flipped.
+// Game-over detection (turn > MAX_TURNS, goals met) is plan step 10.
+void appealForWitnesses(GameState *state, bool jackVisible);
+
 // TODO: implement (stub bodies in core.cpp):
-// - void appealForWitnesses(GameState *state, bool jackVisible);
-//   (must reset tokensUsed/rotatedTiles before advancing the turn)
 // - bool gameFinished(const GameState &state);
 // - Player winner(const GameState &state);
 // - void aiChooseMove(const GameState &state, const AIConfig &config,

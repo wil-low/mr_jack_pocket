@@ -397,3 +397,49 @@ bool isJackVisible(const GameState &state) {
     return false;  // unreachable: jackIdentity is always on the board
 }
 
+// --- Plan step 9: Appeal for Witnesses (rules §6) ---------------------------
+
+// Mr. Jack's visibility claim drives which face-up tiles cannot be him
+// and get flipped to the Empty side; flip = identity keeps wallDir, and
+// suspect #2's Empty side becomes a crossing as a consequence (rules §1).
+// Then the turn token is awarded, the per-turn bookkeeping resets and the
+// turn advances, with the new turn's tokens thrown (odd) or flipped
+// (even) per rules §5.1/§5.2. Game-over detection is step 10.
+void appealForWitnesses(GameState *state, bool jackVisible) {
+    uint16_t los = visibleSuspects(*state);
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        bool inLos = (los & (uint16_t)(1u << s)) != 0;
+        // Visible claim: tiles outside the LOS cannot be Mr. Jack.
+        // Not-visible claim: the tiles he WAS seen in cannot be him.
+        bool flip = jackVisible ? !inLos : inLos;
+        if (flip && state->board[s].suspectUp != 0) {
+            state->board[s].suspectUp = 0;
+        }
+    }
+
+    // Turn token (rules §6): not visible -> Mr. Jack takes it, worth
+    // TURN_TOKEN_HOURLASSES hourglasses. Visible -> the Investigator
+    // deprives him of it; no state change (no Investigator token count).
+    if (!jackVisible) {
+        state->hourglasses += TURN_TOKEN_HOURLASSES;
+    }
+
+    // Per-turn bookkeeping resets, turn advances (rules §4).
+    state->tokensUsed = 0;
+    state->rotatedTiles = 0;
+    state->turn++;
+
+    // Start of the new turn (rules §5.1/§5.2): odd turns the Investigator
+    // throws the tokens (random side per token), even turns Mr. Jack flips
+    // them all over. initGame already threw turn 1's tokens.
+    if (state->turn & 1) {
+        uint8_t up = 0;
+        for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+            if (nextRandom(state) & 1) up |= (uint8_t)(1u << t);
+        }
+        state->tokenUp = up;
+    } else {
+        state->tokenUp = (uint8_t)(state->tokenUp ^ 0xFu);
+    }
+}
+

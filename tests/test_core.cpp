@@ -344,11 +344,92 @@ static void test_isJackVisible() {
     CHECK(!isJackVisible(s));
 }
 
+// --- Step 9: appealForWitnesses (rules §6) ---------------------------------
+
+static void test_appealForWitnesses() {
+    GameState s;
+    fixture(s, 0);  // all N walls: Holmes@0 {0}, Watson@3 {0,1,2}, Toby@6 blocked
+    s.detectives[Holmes] = 0;
+    s.detectives[Watson] = 3;
+    s.detectives[Toby] = 6;
+    uint16_t los = BIT(0) | BIT(1) | BIT(2);
+    s.tokenUp = 0;
+    s.tokensUsed = 0xF;
+    s.rotatedTiles = (uint16_t)((1u << 8) | (1u << 5) | (1u << 2));
+    s.hourglasses = 3;
+    CHECK(s.turn == 1);
+
+    // Mr. Jack NOT visible (rules §6): flip the in-LOS face-up tiles
+    // (0,1,2); 3..8 stay face-up. Jack takes the turn token.
+    appealForWitnesses(&s, false);
+    CHECK(s.turn == 2);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        bool wantUp = (los & BIT(i)) == 0;
+        CHECK(s.board[i].suspectUp == (uint8_t)wantUp);
+        CHECK(s.board[i].wallDir == 0);  // flip = identity
+        CHECK(s.board[i].suspect == i);
+    }
+    CHECK(s.hourglasses == 3 + TURN_TOKEN_HOURLASSES);
+    CHECK(s.tokensUsed == 0);
+    CHECK(s.rotatedTiles == 0);
+    // Even turn: tokens flipped, not re-thrown (§5.2).
+    CHECK(s.tokenUp == 0xF);
+
+    // Same board, fresh state: Mr. Jack VISIBLE — flip the NOT-in-LOS
+    // tiles (3..8); 0..2 stay. No turn token to Jack.
+    GameState v;
+    fixture(v, 0);
+    v.detectives[Holmes] = 0;
+    v.detectives[Watson] = 3;
+    v.detectives[Toby] = 6;
+    v.tokenUp = 0;
+    v.hourglasses = 5;
+    appealForWitnesses(&v, true);
+    CHECK(v.turn == 2);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        CHECK(v.board[i].suspectUp == (uint8_t)((los & BIT(i)) != 0));
+    }
+    CHECK(v.hourglasses == 5);  // Investigator deprived Jack of the token
+
+    // Turn 2 -> 3 (odd): tokens re-thrown, not flipped (§5.1).
+    uint32_t rngBefore = s.rng;
+    appealForWitnesses(&s, false);
+    CHECK(s.turn == 3);
+    CHECK(s.rng != rngBefore);  // the throw consumed randomness
+    // (tokenUp itself may coincidentally equal the old value — the
+    // re-throw is random, so only the RNG advance is checkable here)
+    // After the re-throw nothing is legal-locked: bookkeeping reset.
+    CHECK(s.tokensUsed == 0 && s.rotatedTiles == 0);
+
+    // Already-flipped tiles are left alone (flip is only applied to
+    // suspectUp != 0); wall orientation untouched.
+    GameState f;
+    fixture(f, 0);
+    f.detectives[Holmes] = 0;
+    f.detectives[Watson] = 3;
+    f.detectives[Toby] = 6;
+    f.board[5].suspectUp = 0;  // pre-flipped, not in LOS either way
+    appealForWitnesses(&f, true);
+    CHECK(f.board[5].suspectUp == 0);
+    CHECK(f.board[5].wallDir == 0);
+    appealForWitnesses(&f, false);  // slot 5 still outside LOS -> unchanged
+    CHECK(f.board[5].suspectUp == 0);
+
+    // Turn 8 appeal advances past MAX_TURNS; game-over detection itself
+    // is plan step 10 (gameFinished), not encoded here.
+    GameState e;
+    initGame(&e, 7);
+    e.turn = MAX_TURNS;
+    appealForWitnesses(&e, false);
+    CHECK(e.turn == MAX_TURNS + 1);
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
     test_visibleSuspects();
     test_isJackVisible();
+    test_appealForWitnesses();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
