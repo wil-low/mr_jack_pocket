@@ -112,6 +112,11 @@ struct AIConfig {
     uint8_t depth; // maximum search depth in plies
 };
 
+// Seedable PRNG (xorshift32): advances and returns state->rng. All shuffles
+// and AI tie-breaks go through it so games are reproducible (design
+// decision). initGame must seed a non-zero value — xorshift32 stalls at 0.
+uint32_t nextRandom(GameState *state);
+
 // TODO: implement (stub bodies in core.cpp):
 // - void initGame(GameState *state, uint32_t seed);
 // - bool isLegalMove(const GameState &state, const Move &move);
