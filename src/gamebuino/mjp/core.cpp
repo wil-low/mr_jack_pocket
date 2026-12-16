@@ -334,3 +334,66 @@ bool applyMove(GameState *state, const Move &move) {
     return true;
 }
 
+// --- Plan step 8: line-of-sight (rules §6, computed on demand) ------------
+
+// Ring position of a detective -> the board slot it looks at and the
+// inward direction (0=N,1=E,2=S,3=W). Derived from the fixed ring layout
+// (progmem.h RING_SETUP diagram) — no facing data is stored:
+//   pos 0..2: above the top row, look S at slot pos
+//   pos 3..5: right of the rows, look W at slot 2, 5, 8
+//   pos 6..8: below the bottom row, look N at slot 8, 7, 6
+//   pos 9..11: left of the rows, look E at slot 6, 3, 0
+static void ringLook(uint8_t pos, uint8_t *slot, uint8_t *dir) {
+    if (pos < 3) {
+        *slot = pos;        *dir = 2;  // S — top row
+    } else if (pos < 6) {
+        *slot = (uint8_t)(2 + 3 * (pos - 3));  *dir = 3;  // W — right col
+    } else if (pos < 9) {
+        *slot = (uint8_t)(8 - (pos - 6));  *dir = 0;  // N — bottom row
+    } else {
+        *slot = (uint8_t)(6 - 3 * (pos - 9));  *dir = 1;  // E — left col
+    }
+}
+
+// 9-bit mask of the board slots currently in some detective's line of
+// sight (rules §6). Each detective sees the area on its side when that
+// side's street is open (no wall), then the street continues to the next
+// areas while both tiles' masks agree on the facing edges (a street only
+// continues while it keeps going in the same direction) — up to three
+// areas per detective.
+uint16_t visibleSuspects(const GameState &state) {
+    uint16_t mask = 0;
+    for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+        uint8_t slot, dir;
+        ringLook(state.detectives[d], &slot, &dir);
+        uint8_t bit = (uint8_t)(1u << dir);
+        // First area: seen only if the tile's inward side is open —
+        // a wall facing the detective blocks everything (rules §6).
+        if ((tileStreetMask(state.board[slot]) & bit) == 0) continue;
+        mask |= (uint16_t)(1u << slot);
+        // Up to two more areas: the street continues only while the
+        // facing edge between consecutive tiles is open on both sides.
+        for (uint8_t step = 0; step < 2; step++) {
+            uint8_t next = neighbourSlot(slot, dir);
+            if (next == 0xFF) break;  // board edge
+            if (!edgeOpen(state, slot, next)) break;  // wall ahead
+            slot = next;
+            mask |= (uint16_t)(1u << slot);
+        }
+    }
+    return mask;
+}
+
+// True iff Mr. Jack's tile is in the current line of sight: map his alibi
+// card to its board slot and test that bit in visibleSuspects(). The tile
+// is always on the board — flipping a tile never removes its suspect id.
+bool isJackVisible(const GameState &state) {
+    uint16_t mask = visibleSuspects(state);
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspect == state.jackIdentity) {
+            return (mask & (uint16_t)(1u << s)) != 0;
+        }
+    }
+    return false;  // unreachable: jackIdentity is always on the board
+}
+

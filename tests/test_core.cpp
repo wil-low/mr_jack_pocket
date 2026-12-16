@@ -235,9 +235,120 @@ static void test_applyMove() {
     CHECK(!isLegalMove(s3, mv(ActionAlibi)));
 }
 
+// --- Step 8: visibleSuspects / isJackVisible (rules §6) ---------------------
+
+// Controlled fixture: initGame then overwrite the board — suspect i on
+// slot i, face up, every wall facing `wallDir` (default N, so masks are
+// open E/S/W).
+static void fixture(GameState &s, uint8_t wallDir = 0) {
+    initGame(&s, 42);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        s.board[i].suspect = i;
+        s.board[i].wallDir = wallDir;
+        s.board[i].suspectUp = 1;
+    }
+}
+
+// Every tile a crossing (suspect #2, Empty side up -> mask 0xF): all
+// streets open, so each detective sees the full straight run of up to
+// three areas. Verifies ringLook: position -> slot + inward direction.
+static void fixtureOpen(GameState &s) {
+    initGame(&s, 42);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        s.board[i].suspect = CROSSING_SUSPECT;
+        s.board[i].wallDir = 0;
+        s.board[i].suspectUp = 0;
+    }
+}
+
+#define BIT(x) ((uint16_t)(1u << (x)))
+
+static void test_visibleSuspects() {
+    GameState s;
+
+    // ringLook mapping (rules §6, ring diagram in progmem.h): with all
+    // streets open each detective sees its full inward run.
+    //   pos 0/1/2: S at slots 0/1/2   -> columns {p, p+3, p+6}
+    //   pos 3/4/5: W at slots 2/5/8   -> rows {t, t-1, t-2}
+    //   pos 6/7/8: N at slots 8/7/6   -> columns {t, t-3, t-6}
+    //   pos 9/10/11: E at slots 6/3/0 -> rows {t, t+1, t+2}
+    fixtureOpen(s);
+    const uint16_t want[12] = {
+        BIT(0) | BIT(3) | BIT(6),  //  0: col 0
+        BIT(1) | BIT(4) | BIT(7),  //  1: col 1
+        BIT(2) | BIT(5) | BIT(8),  //  2: col 2
+        BIT(0) | BIT(1) | BIT(2),  //  3: row 0 (from slot 2 westwards)
+        BIT(3) | BIT(4) | BIT(5),  //  4: row 1
+        BIT(6) | BIT(7) | BIT(8),  //  5: row 2
+        BIT(2) | BIT(5) | BIT(8),  //  6: col 2 (from slot 8 northwards)
+        BIT(1) | BIT(4) | BIT(7),  //  7: col 1
+        BIT(0) | BIT(3) | BIT(6),  //  8: col 0
+        BIT(6) | BIT(7) | BIT(8),  //  9: row 2 (from slot 6 eastwards)
+        BIT(3) | BIT(4) | BIT(5),  // 10: row 1
+        BIT(0) | BIT(1) | BIT(2),  // 11: row 0
+    };
+    for (uint8_t pos = 0; pos < RING_POSITIONS; pos++) {
+        s.detectives[Holmes] = pos;
+        s.detectives[Watson] = pos;
+        s.detectives[Toby] = pos;
+        uint16_t got = visibleSuspects(s);
+        CHECK(got == want[pos]);
+        if (got != want[pos]) {
+            printf("  ringLook pos %u: got %03x want %03x\n",
+                   pos, got, want[pos]);
+        }
+    }
+
+    // Wall blocking: all tiles N-walled (masks open E/S/W). Holmes at 0
+    // looks S at slot 0 (open) but 0->3 is blocked by slot 3's N wall;
+    // Watson at 3 looks W: open run {2,1,0}; Toby at 6 looks N at slot 8:
+    // blocked by its N wall.
+    fixture(s, 0);
+    s.detectives[Holmes] = 0;
+    s.detectives[Watson] = 3;
+    s.detectives[Toby] = 6;
+    CHECK(visibleSuspects(s) == (BIT(0) | BIT(1) | BIT(2)));
+
+    // Crossing exception (rules §1 note): south-walled board (masks open
+    // N/E/W). Holmes at 7 looks N: slot 7's N is open -> {7}, but 7->4 is
+    // blocked by slot 4's S wall. Watson at 6 looks N at slot 8: blocked
+    // by its S wall. Flipping slot 4 to the crossing opens all sides, so
+    // Holmes' run extends to {7,4} (4->1 still blocked by slot 1's S wall).
+    fixture(s, 2);
+    s.detectives[Holmes] = 7;
+    s.detectives[Watson] = 6;
+    s.detectives[Toby] = 6;
+    CHECK(visibleSuspects(s) == (uint16_t)((1u << 7) | (1u << 8)));
+    s.board[4].suspect = CROSSING_SUSPECT;  // slot 4 is the crossing tile
+    s.board[4].suspectUp = 0;
+    CHECK(visibleSuspects(s) == (uint16_t)((1u << 7) | (1u << 4) |
+                                           (1u << 8)));
+}
+
+static void test_isJackVisible() {
+    GameState s;
+    fixture(s, 0);  // N walls
+    // Holmes at 0: {0}; Watson at 3: {0,1,2}; Toby at 6: blocked.
+    s.detectives[Holmes] = 0;
+    s.detectives[Watson] = 3;
+    s.detectives[Toby] = 6;
+    s.jackIdentity = 1;  // slot 1 in LOS
+    CHECK(isJackVisible(s));
+    s.jackIdentity = 5;  // slot 5 out of LOS
+    CHECK(!isJackVisible(s));
+    // Move Watson away -> only slot 0 visible.
+    s.detectives[Watson] = 6;
+    s.jackIdentity = 0;
+    CHECK(isJackVisible(s));
+    s.jackIdentity = 2;
+    CHECK(!isJackVisible(s));
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
+    test_visibleSuspects();
+    test_isJackVisible();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

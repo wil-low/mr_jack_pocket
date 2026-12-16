@@ -191,10 +191,29 @@ bool isLegalMove(const GameState &state, const Move &move);
 // flips the drawn suspect's tile to its Empty side if it is still face-up.
 bool applyMove(GameState *state, const Move &move);
 
+// Plan step 8 — line-of-sight, computed on demand (no caching; design
+// decision). Direction encoding 0=N,1=E,2=S,3=W; bit i = board slot i.
+//
+// Each detective looks inward from its ring position (derived from the
+// position — no facing data is stored): the first area is seen when the
+// tile's inward side is open (not a wall), and the street continues to the
+// next areas while the streets keep going in the same direction (both
+// tiles' masks agree on the facing edges) — up to three areas per
+// detective (rules §6). Suspect #2's crossing tile is never blocking when
+// its Empty side is up (edgeOpen handles it).
+//
+// The mask covers all nine slots regardless of which side is face-up (a
+// flipped tile still "occupies" its slot; the appeal — step 9 — only acts
+// on the face-up ones).
+uint16_t visibleSuspects(const GameState &state);
+
+// True iff Mr. Jack's tile (board slot of jackIdentity) is in the current
+// line of sight, i.e. bit jackIdentity's slot set in visibleSuspects().
+bool isJackVisible(const GameState &state);
+
 // TODO: implement (stub bodies in core.cpp):
-// - uint16_t visibleSuspects(const GameState &state); // LOS bitmask, on demand
-// - bool isJackVisible(const GameState &state);
 // - void appealForWitnesses(GameState *state, bool jackVisible);
+//   (must reset tokensUsed/rotatedTiles before advancing the turn)
 // - bool gameFinished(const GameState &state);
 // - Player winner(const GameState &state);
 // - void aiChooseMove(const GameState &state, const AIConfig &config,
