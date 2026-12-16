@@ -51,12 +51,14 @@ const uint8_t ALIBI_HOURLASSES[DECK_SIZE] PROGMEM = {
 
 // ---------------------------------------------------------------------------
 // Fixed pairing of the 8 action faces onto the 4 double-sided tokens —
-// CONFIRMED from the physical game (plan step 1 TODO resolved). The tokens
-// are const: they never change during a game, so they are not GameState
-// state; this table is the single source of truth. Token t occupies
-// [2*t] = side A (shown on odd turns), [2*t+1] = side B (shown on even
-// turns) per the core.h parity decision; tokens are not flipped mid-turn
-// (rules.md §5.2 note). initGame does not fill any tokens[] field.
+// CONFIRMED from the physical game (plan step 1 TODO resolved). The
+// pairing is const, but which side is up is NOT parity-derived: at the
+// start of each odd turn the tokens are thrown and land randomly on either
+// side (rules §5.1); at the start of each even turn Mr. Jack flips them
+// all over (rules §5.2). The side currently up per token is stored in
+// GameState::tokenUp; initGame throws turn 1's tokens. Token t occupies
+// [2*t] = side A, [2*t+1] = side B; tokens are not flipped mid-turn
+// (rules §5.2 note).
 // ---------------------------------------------------------------------------
 const uint8_t TOKEN_PAIRING[TOKEN_COUNT * 2] PROGMEM = {
     ActionMoveHolmes, ActionAlibi,    // token 0

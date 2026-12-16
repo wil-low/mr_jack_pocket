@@ -41,10 +41,13 @@ enum Detective : uint8_t {
 // The eight action-token faces: 4 tokens x 2 sides. The pairing is fixed
 // in the physical game and confirmed from the components — progmem.h
 // TOKEN_PAIRING is the single source of truth. The tokens are const (they
-// never change during a game), so they are NOT GameState state; which side
-// is shown is derived from turn parity: token t shows TOKEN_PAIRING[2*t]
-// on odd turns, TOKEN_PAIRING[2*t+1] on even turns; tokens are not flipped
-// mid-turn (rules.md §5.2 note).
+// never change during a game), but which side is up is NOT parity-derived:
+// at the start of each odd turn the Investigator throws the tokens and each
+// randomly lands on either side (rules §5.1, via nextRandom); at the start
+// of each even turn Mr. Jack flips them all over (rules §5.2), so the
+// even-turn faces are the reverse of the last throw. GameState::tokenUp
+// holds the side currently up per token; tokens are not flipped mid-turn
+// (rules §5.2 note).
 enum ActionKind : uint8_t {
     ActionNone = 0,
     ActionMoveHolmes,
@@ -96,6 +99,9 @@ struct GameState {
     uint8_t deck[DECK_SIZE];              // shuffled alibi card order
     uint8_t deckPos;                      // index of the next card to draw
     uint8_t jackIdentity;                 // Mr. Jack's alibi card (secret)
+    uint8_t tokenUp;                      // bit i: side of token i currently up
+                                          // (0=A, 1=B): random throw on odd
+                                          // turns, flipped on even (rules §5)
     uint32_t rng;                         // seedable PRNG state (xorshift32)
 };
 
