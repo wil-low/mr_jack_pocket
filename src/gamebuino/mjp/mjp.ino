@@ -165,6 +165,19 @@ static void drawBoard(bool appealShowing) {
         if (gameState.board[s].suspectUp) {
             drawSuspectFace(x, y, gameState.board[s].suspect);
         }
+        else if (gameState.board[s].suspect == CROSSING_SUSPECT) {
+            // Empty side up: suspect #2's wall side is a crossing arm
+            // (rules §1 note). The art's wall block faces wallDir, so
+            // white-fill that arm — 3px-wide street, 5px from the tile
+            // edge to the centre band (rows/cols 5..7 of the art).
+            gb.display.setColor(WHITE);
+            uint8_t wd = gameState.board[s].wallDir;
+            if (wd == 0)      gb.display.fillRect(x + 5, y,     3, 5);
+            else if (wd == 1) gb.display.fillRect(x + 8, y + 5, 5, 3);
+            else if (wd == 2) gb.display.fillRect(x + 5, y + 8, 3, 5);
+            else              gb.display.fillRect(x,     y + 5, 5, 3);
+            gb.display.setColor(BLACK);
+        }
     }
 
     // Detective tokens on the 12 ring positions (ringPosXY above).
