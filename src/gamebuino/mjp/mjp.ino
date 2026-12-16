@@ -33,7 +33,7 @@ static const uint32_t DEV_SEED = 0x4D4A5031u;
 #define BOARD_X 19
 #define BOARD_Y 3
 #define PITCH 14
-#define TOKEN_X 66
+#define TOKEN_X 68
 #define TOKEN_Y0 3
 #define TOKEN_STEP 11
 
@@ -217,7 +217,7 @@ static void detectiveRingXY(uint8_t d, uint8_t *x, int8_t *y) {
 }
 
 static void drawCursor() {
-    gb.display.setColor(BLACK);
+    gb.display.setColor(GRAY);
     switch (uiStage) {
     case UiStage::PickToken: {
         uint8_t x = TOKEN_X - 1;
@@ -230,6 +230,7 @@ static void drawCursor() {
         // digit right of the selected token: 1/2 steps or 1-3 turns
         uint8_t v = (uiStage == UiStage::PickSteps) ? uiSteps : uiTurns;
         uint8_t y = TOKEN_Y0 + uiToken * TOKEN_STEP + 1;
+        gb.display.setColor(BLACK);
         gb.display.drawChar(TOKEN_X + 9, y, (unsigned char)('0' + v), 1);
         break;
     }
@@ -249,6 +250,7 @@ static void drawCursor() {
         break;
     }
     }
+    gb.display.setColor(BLACK);
 }
 
 // Move the 3x3 tile cursor (wrap-around).
@@ -405,7 +407,7 @@ static void handlePick(uint8_t btn) {
 // one key per AI_KEY_DELAY_MS (after an initial "thinking" pause). Real
 // buttons are swallowed while a sequence is pending, so the human cannot
 // interleave with Mr. Jack's pick.
-#define AI_KEY_DELAY_MS 220
+#define AI_KEY_DELAY_MS 500
 #define AI_THINK_DELAY_MS 500
 #define AI_KEY_QUEUE 20
 
