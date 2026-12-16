@@ -4,10 +4,19 @@ Host-side tests for the game logic. The pure game logic lives in
 `src/gamebuino/mjp/core.h`/`core.cpp` (no Arduino dependencies) and is
 compiled directly by these tests — the same code the sketch runs.
 
-STUB: no tests yet. Planned once `core.cpp` has logic:
+Build/run via `./run.sh` (g++ -std=c++17, -Wall -Wextra; prints
+`N checks, M failures` and exits non-zero on failure).
 
-- legality / rules regression tests against `doc/rules.md`
-- line-of-sight and appeal-for-witnesses tests
-- AI strength matrix (mirroring the top_cap project's `tests/run.sh`)
+Sections in `test_core.cpp` are one per implemented plan step,
+cross-referenced to `doc/rules.md`:
 
-Build/run via `./run.sh`.
+- step 6: legality tests (token faces, consumption ordering, rotation/
+  exchange/joker/alibi constraints)
+- step 7: applyMove mutations and rejection-keeps-state
+- step 8: line-of-sight fixtures (wall blocking, crossing exception)
+- step 9: appealForWitnesses flips + token scoring, both branches
+- step 10: win detection incl. §8 special cases
+
+Pending (later steps): end-to-end playthrough tests (step 14) and the
+AI strength matrix (step 16, mirroring the top_cap project's
+`tests/run.sh`).
