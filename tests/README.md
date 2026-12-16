@@ -31,5 +31,13 @@ cross-referenced to `doc/rules.md`:
   mid-turn + even-turn picks), Investigator no-peek guarantee (choice
   invariant to jackIdentity)
 
-Pending (later step): the AI strength matrix (step 16, mirroring the
-top_cap project's `tests/run.sh`).
+Step 16 adds the AI strength matrix (mirroring the top_cap project's
+`tests/run.sh`): `tests/ai_matrix.cpp` plays AI level vs opponent level
+over fixed seeds (1000+g) and asserts win-rate thresholds + no
+crashes/timeouts; `run.sh` builds it with -O2 and runs the matchup
+table (levels 1-4 vs the random baseline and each other, mirrors, both
+seats, depth-5 smoke). Note: the Investigator seat wins most mirrors —
+first pick of the turn plus the expected-case eval; mirror rows
+guard termination only, directional rows carry the thresholds.
+Appeal claims in the matrix are truthful (`isJackVisible`) for both
+seats — the step-15 skeleton exposes no claim decision to the caller.
