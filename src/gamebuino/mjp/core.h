@@ -7,8 +7,8 @@
 // dependencies — compiled as-is into the sketch (mjp.ino) and into the
 // host-side tests.
 //
-// STUB FILE: domain structures agreed for the game design, no logic yet.
-// See doc/rules.md and doc/plan.md for the design decisions behind them.
+// Domain structures agreed for the game design; logic is implemented step
+// by step per doc/plan.md. See doc/rules.md for the ground truth.
 
 const uint8_t BOARD_SIZE = 3;          // the District is a 3x3 grid of area tiles
 const uint8_t TILE_COUNT = 9;          // BOARD_SIZE * BOARD_SIZE area tiles
@@ -130,8 +130,16 @@ struct AIConfig {
 // decision). initGame must seed a non-zero value — xorshift32 stalls at 0.
 uint32_t nextRandom(GameState *state);
 
+// Set up a fresh game (plan step 4, rules §2): shuffle the 9 suspects onto
+// the 9 slots with random wall orientations (suspect side up), apply the
+// setup rotations so a wall faces each detective's start position, place
+// the detectives (RING_SETUP), shuffle deck[], draw Mr. Jack's card into
+// jackIdentity (its hourglasses do not count, rules §3), throw turn 1's
+// tokens via tokenUp (rules §5.1) and reset per-turn bookkeeping.
+// A seed of 0 is normalised to a non-zero default (xorshift32 stalls at 0).
+void initGame(GameState *state, uint32_t seed);
+
 // TODO: implement (stub bodies in core.cpp):
-// - void initGame(GameState *state, uint32_t seed);
 // - bool isLegalMove(const GameState &state, const Move &move);
 // - bool applyMove(GameState *state, const Move &move);
 // - uint16_t visibleSuspects(const GameState &state); // LOS bitmask, on demand
