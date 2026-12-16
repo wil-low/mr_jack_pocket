@@ -33,8 +33,8 @@ static const uint32_t DEV_SEED = 0x4D4A5031u;
 #define BOARD_X 19
 #define BOARD_Y 3
 #define PITCH 14
-#define TOKEN_X 68
-#define TOKEN_Y0 2
+#define TOKEN_X 66
+#define TOKEN_Y0 3
 #define TOKEN_STEP 11
 
 // The tile art's wall faces north; rotate it so the wall faces wallDir.
@@ -135,10 +135,13 @@ static void drawBoard() {
     }
 
     // The 4 action tokens, parity-correct side up (rules §5.1), in a
-    // column right of the ring.
+    // column right of the ring. Executed tokens slide 8 px right as a
+    // "spent" cue (the cursor only ever targets unconsumed tokens, so
+    // its positions stay anchored at TOKEN_X).
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
         uint8_t x = TOKEN_X;
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
+        if ((gameState.tokensUsed >> i) & 1u) x += 8;
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
         drawTokenFace(x, y, tokenFaceUp(i));
     }
