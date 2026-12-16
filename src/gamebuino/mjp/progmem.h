@@ -50,22 +50,19 @@ const uint8_t ALIBI_HOURLASSES[DECK_SIZE] PROGMEM = {
 #define TURN_TOKEN_HOURLASSES 1
 
 // ---------------------------------------------------------------------------
-// Fixed pairing of the 8 action faces onto the 4 double-sided tokens
-// (rules.md §5.3 lists the faces — MoveHolmes, MoveWatson, MoveToby, Joker,
-// Rotation, Rotation, Exchange, Alibi — but not the pairing). Flat table,
-// token t occupies indices [2*t] = front, [2*t+1] = back; odd turns show
-// front, even turns back (core.h parity decision). initGame (plan step 4)
-// fills GameState::tokens from this table.
-//
-// TODO(confirm): verify against the physical tokens. Default: the movement
-// faces on the fronts (odd turns are all detective moves), the manipulation
-// faces on the backs (even turns are rotations/exchange/alibi).
+// Fixed pairing of the 8 action faces onto the 4 double-sided tokens —
+// CONFIRMED from the physical game (plan step 1 TODO resolved). The tokens
+// are const: they never change during a game, so they are not GameState
+// state; this table is the single source of truth. Token t occupies
+// [2*t] = side A (shown on odd turns), [2*t+1] = side B (shown on even
+// turns) per the core.h parity decision; tokens are not flipped mid-turn
+// (rules.md §5.2 note). initGame does not fill any tokens[] field.
 // ---------------------------------------------------------------------------
 const uint8_t TOKEN_PAIRING[TOKEN_COUNT * 2] PROGMEM = {
-    ActionMoveHolmes, ActionRotation, // token 0
-    ActionMoveWatson, ActionRotation, // token 1
-    ActionMoveToby, ActionExchange,   // token 2
-    ActionJoker, ActionAlibi,         // token 3
+    ActionMoveHolmes, ActionAlibi,    // token 0
+    ActionMoveWatson, ActionMoveToby, // token 1
+    ActionRotation, ActionExchange,   // token 2
+    ActionRotation, ActionJoker,      // token 3
 };
 
 // ---------------------------------------------------------------------------

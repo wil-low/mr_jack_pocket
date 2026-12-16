@@ -38,10 +38,13 @@ enum Detective : uint8_t {
     Toby,
 };
 
-// The eight action-token faces: 4 tokens x 2 sides. The fixed pairing of
-// faces onto token sides is a documented default in progmem.h
-// (TOKEN_PAIRING, plan step 1) — TODO(confirm) against the physical
-// components (rules.md §5.3 lists the actions, not the pairing).
+// The eight action-token faces: 4 tokens x 2 sides. The pairing is fixed
+// in the physical game and confirmed from the components — progmem.h
+// TOKEN_PAIRING is the single source of truth. The tokens are const (they
+// never change during a game), so they are NOT GameState state; which side
+// is shown is derived from turn parity: token t shows TOKEN_PAIRING[2*t]
+// on odd turns, TOKEN_PAIRING[2*t+1] on even turns; tokens are not flipped
+// mid-turn (rules.md §5.2 note).
 enum ActionKind : uint8_t {
     ActionNone = 0,
     ActionMoveHolmes,
@@ -64,14 +67,6 @@ struct Tile {
     uint8_t suspect : 4;   // Suspect, 0..8 — the alibi card on the suspect side
     uint8_t wallDir : 2;   // 0=N, 1=E, 2=S, 3=W — direction the wall faces
     uint8_t suspectUp : 1; // 1 = suspect side up, 0 = empty side up
-};
-
-// One double-sided action token. The tokens are not flipped mid-turn
-// (rules.md §5.2 note); the shown side alternates with turn parity:
-// odd turns show `front`, even turns show `back`.
-struct ActionToken {
-    uint8_t front : 3; // ActionKind on side A
-    uint8_t back : 3;  // ActionKind on side B
 };
 
 // One action within a turn, packed compactly so the AI can enumerate,
@@ -101,7 +96,6 @@ struct GameState {
     uint8_t deck[DECK_SIZE];              // shuffled alibi card order
     uint8_t deckPos;                      // index of the next card to draw
     uint8_t jackIdentity;                 // Mr. Jack's alibi card (secret)
-    ActionToken tokens[TOKEN_COUNT];      // double-sided action tokens
     uint32_t rng;                         // seedable PRNG state (xorshift32)
 };
 
