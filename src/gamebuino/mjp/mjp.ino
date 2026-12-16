@@ -21,6 +21,33 @@ enum class Phase : uint8_t {
 
 Phase phase = Phase::Title;
 
+// Plan step 21 — which side the human plays. The side menu arrives in
+// step 22; until then the human is always the Investigator and Mr. Jack
+// is the AI.
+enum class HumanSide : uint8_t {
+    Investigator,
+    MrJack,
+};
+static HumanSide humanSide = HumanSide::Investigator;
+
+// --- Hidden-information masking (plan step 21; rules §5.3/§6/§7) ----------
+// The core is omniscient — GameState.jackIdentity and GameState.hourglasses
+// are secrets. Everything drawn below must mask them. POLICY:
+//   PUBLIC (renderable to either side): tile faces + rotations, detective
+//     ring positions, action-token faces + spent slots, turn number, the
+//     appeal CLAIM and the tiles it flips, the turn token Mr. Jack takes
+//     (§6 places it "hourglass side up" in front of him — visible to all).
+//   HIDDEN from the Investigator: jackIdentity, and Mr. Jack's hourglass
+//     TOTAL — his Alibi draws are secret ("secretly ... mentally adds",
+//     rules §5.3), so `hourglasses` (Alibi + turn tokens) must never be
+//     rendered; only the per-appeal turn-token glyph is public.
+//   HIDDEN from a Mr. Jack human (step 22): never render hints about what
+//     the AI Investigator infers. The LOS set itself only becomes public
+//     through the appeal flips (rules §6) — nothing may preview it.
+// AUDIT (step 21): no draw path in this file reads gameState.jackIdentity
+// or gameState.hourglasses; drawAppealResult shows the CLAIM only. Keep
+// any future HUD element within this policy.
+
 // Fixed dev seed so the Step 18 sim eyeball check is reproducible.
 // TODO(step 22): seed from pickRandomSeed() once the menu starts games.
 static const uint32_t DEV_SEED = 0x4D4A5031u;
@@ -572,11 +599,19 @@ static void drawCenteredText(int8_t y, const char *text) {
                             (unsigned char)text[i], 1);
 }
 
-// Rules §6: the Manhunt's 4th token landing triggers the Appeal. The claim
-// is truthful for now (AI = Mr. Jack); appealForWitnesses flips the tiles,
-// awards the turn token, resets the bookkeeping and advances the turn.
+// Rules §6: the Manhunt's 4th token landing triggers the Appeal. The
+// CLAIM is Mr. Jack's decision — the core takes it as given, so a claim
+// may diverge from isJackVisible() (the AI may lie; today it answers
+// truthfully). appealForWitnesses flips the tiles, awards the turn token,
+// resets the bookkeeping and advances the turn.
 static void startAppeal() {
     appealJackVisible = isJackVisible(gameState);
+    if (humanSide == HumanSide::MrJack) {
+        // TODO(step 22): replace the truthful claim with the human Mr.
+        // Jack's visible/not-visible choice. Unreachable until the side
+        // menu can set humanSide; the truthful answer keeps the game
+        // playable meanwhile.
+    }
     appealForWitnesses(&gameState, appealJackVisible);
     appealJackTookToken = !appealJackVisible; // unseen -> he takes the token
     appealStage = AppealStage::Result;
