@@ -9,7 +9,7 @@
 // STUB FILE: only the skeleton so the project builds.
 
 Gamebuino gb;
-// GameState gameState; // TODO
+GameState gameState; // omniscient state; UI must mask Mr. Jack's secrets
 
 enum class Phase : uint8_t {
     Title,    // title screen / start menu

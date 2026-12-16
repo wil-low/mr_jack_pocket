@@ -7,11 +7,17 @@
 // dependencies — compiled as-is into the sketch (mjp.ino) and into the
 // host-side tests.
 //
-// STUB FILE: domain types only, no logic yet. See doc/rules.md.
+// STUB FILE: domain structures agreed for the game design, no logic yet.
+// See doc/rules.md and doc/plan.md for the design decisions behind them.
 
-const uint8_t BOARD_SIZE = 3;   // the District is a 3x3 grid of area tiles
-const uint8_t MAX_TURNS = 8;    // the game lasts at most 8 turns
+const uint8_t BOARD_SIZE = 3;          // the District is a 3x3 grid of area tiles
+const uint8_t TILE_COUNT = 9;          // BOARD_SIZE * BOARD_SIZE area tiles
+const uint8_t MAX_TURNS = 8;           // the game lasts at most 8 turns
 const uint8_t JACK_GOAL_HOURLASSES = 6; // Mr. Jack's hourglass victory total
+const uint8_t RING_POSITIONS = 12;     // detective ring around the district border
+const uint8_t DECK_SIZE = 9;           // alibi cards, one per suspect
+const uint8_t TOKEN_COUNT = 4;         // double-sided action tokens
+const uint8_t DETECTIVE_COUNT = 3;     // Holmes, Watson and Toby
 
 // The two players; the Investigator (Holmes/Watson/Toby) moves first on
 // odd turns, Mr. Jack first on even turns.
@@ -20,12 +26,96 @@ enum Player : uint8_t {
     MrJack,
 };
 
-// TODO: AreaTile (character side / empty side, street openings, rotation),
-//       Suspects (9 alibi characters), Detectives (positions on the border),
-//       ActionTokens (4 double-sided), TurnTokens (1-8 / hourglass),
-//       GameState, Move, AIConfig...
+// The nine tile designs / alibi characters. A tile kind indexes the street
+// mask table (PROGMEM) and the suspect depicted on its suspect side.
+typedef uint8_t TileKind; // 0..8
+typedef uint8_t Suspect;  // 0..8, indexes the alibi cards
 
-// TODO: initGame / applyMove / line-of-sight / appeal-for-witnesses /
-//       win detection / AI entry points.
+enum Detective : uint8_t {
+    Holmes = 0,
+    Watson,
+    Toby,
+};
+
+// The eight action-token faces: 4 tokens x 2 sides. The fixed pairing of
+// faces onto token sides is a TODO — confirm against the physical
+// components (rules.md §5.3 lists the actions, not the pairing).
+enum ActionKind : uint8_t {
+    ActionNone = 0,
+    ActionMoveHolmes,
+    ActionMoveWatson,
+    ActionMoveToby,
+    ActionJoker,
+    ActionRotation,
+    ActionExchange,
+    ActionAlibi,
+};
+
+// One area tile occupying one of the 9 fixed board slots. Flip is identity
+// (design decision): the empty side uses the same street layout as the
+// suspect side, so orientation is rotation only.
+struct Tile {
+    uint8_t kind : 4;     // TileKind, 0..8
+    uint8_t rotation : 2; // 0..3, quarter turns clockwise
+    uint8_t faceUp : 1;   // 0 = suspect side, 1 = empty side
+};
+
+// One double-sided action token. The tokens are not flipped mid-turn
+// (rules.md §5.2 note); the shown side alternates with turn parity:
+// odd turns show `front`, even turns show `back`.
+struct ActionToken {
+    uint8_t front : 3; // ActionKind on side A
+    uint8_t back : 3;  // ActionKind on side B
+};
+
+// One action within a turn, packed compactly so the AI can enumerate,
+// legality-check, apply and undo moves. GameState stays a plain POD that
+// snapshots with struct assignment.
+//
+//   targetA / targetB semantics per action:
+//   ActionMoveHolmes/Watson/Toby: a = detective index, b = steps (1 or 2)
+//   ActionJoker:                  a = detective index, b = steps (1 or 2);
+//                                 Mr. Jack may also pass (b = 0)
+//   ActionRotation:               a = tile slot, b = turns clockwise (1..3)
+//   ActionExchange:               a, b = the two tile slots to swap
+//   ActionAlibi:                  no targets
+struct Move {
+    uint8_t action : 4;  // ActionKind
+    uint8_t targetA : 4; // primary target (see above)
+    uint8_t targetB : 4; // secondary target (see above)
+};
+
+// Full game state. Omniscient: it knows Mr. Jack's secret identity and
+// hourglass total; the UI layer must mask them from the Investigator.
+struct GameState {
+    Tile board[TILE_COUNT];               // 9 slots; Exchange swaps contents
+    uint8_t detectives[DETECTIVE_COUNT];  // ring position 0..RING_POSITIONS-1
+    uint8_t turn;                         // 1..MAX_TURNS; starter = odd/even
+    uint8_t hourglasses;                  // Mr. Jack's total (initial card excluded)
+    uint8_t deck[DECK_SIZE];              // shuffled alibi card order
+    uint8_t deckPos;                      // index of the next card to draw
+    uint8_t jackIdentity;                 // Mr. Jack's alibi card (secret)
+    ActionToken tokens[TOKEN_COUNT];      // double-sided action tokens
+    uint32_t rng;                         // seedable PRNG state (xorshift32)
+};
+
+// AI search configuration. Stub: levels and depths are placeholders until
+// the AI is implemented.
+struct AIConfig {
+    uint8_t level; // search level / skill
+    uint8_t depth; // maximum search depth in plies
+};
+
+// TODO: implement (stub bodies in core.cpp):
+// - void initGame(GameState *state, uint32_t seed);
+// - bool isLegalMove(const GameState &state, const Move &move);
+// - bool applyMove(GameState *state, const Move &move);
+// - uint16_t visibleSuspects(const GameState &state); // LOS bitmask, on demand
+// - bool isJackVisible(const GameState &state);
+// - void appealForWitnesses(GameState *state, bool jackVisible);
+// - bool gameFinished(const GameState &state);
+// - Player winner(const GameState &state);
+// - void aiChooseMove(const GameState &state, const AIConfig &config,
+//                     Move *out);
 
 #endif // MJP_CORE_H

@@ -8,6 +8,7 @@ deduction board game. This file routes agents to the right documentation.
 | Topic | Read |
 |-------|------|
 | Game rules, setup, turn structure, win conditions | `doc/rules.md` |
+| Implementation order, what to build next | `doc/plan.md` |
 | Build, run, simulate | below, § Build & Verify |
 
 (No `doc/architecture.md`, `doc/strategy.md` etc. yet — add them as the
@@ -16,7 +17,9 @@ design solidifies.)
 ## Repository Map
 
 ```
-doc/                          documentation
+doc/
+  rules.md                    the game rules (ground truth for logic)
+  plan.md                     step-by-step implementation plan (1..23)
 assets/                       art assets for the port (PNGs -> progmem
                               bitmaps via tools/png2progmem.py)
 tools/png2progmem.py          PNG -> bitmap.h/bitmap_data.cpp converter
@@ -27,6 +30,7 @@ src/gamebuino/
   mjp/progmem.h               PROGMEM constants: sprites, menus, help pages
   Makefile                    arduino-cli build (fqbn arduino:avr:uno)
   build/, bin/                generated artifacts, do not edit
+tests/                        host-side tests for core logic (run.sh)
 .vscode/                      editor config (see Formatting below)
 .clang-format                 formatter configuration (not run automatically)
 ```
@@ -48,6 +52,8 @@ Compile after any source change; the sketch must build clean.
 ```sh
 cd src/gamebuino && make all      # compile only → bin/MJP.HEX (no emulator)
 make sim                          # build + launch Simbuino4Web simulator
+cd tests && ./run.sh              # host-side tests (harness lands with
+                                  # plan step 11; green after logic changes)
 ```
 
 ## Git
@@ -56,9 +62,12 @@ Never use `git add -A` — stage only the specific files you changed.
 
 ## Notes
 
-- The project is in an early stage: `core.h`/`core.cpp`/`progmem.h`/`mjp.ino`
-  are stubs (structure only, no game logic). Keep new code stub-level until
-  the design is agreed — check `doc/rules.md` before implementing anything
-  rules-related.
+- The design is agreed: `core.h` defines the domain structures (`Tile`,
+  `ActionToken`, `Move`, `GameState`, `AIConfig`) and `doc/plan.md` is the
+  step-by-step implementation plan. Implement one plan step at a time;
+  check `doc/rules.md` before implementing anything rules-related. Facts the
+  rules don't pin down are flagged `TODO(confirm)` in plan step 1 — resolve
+  them from the physical game and document the resolution.
 - Keep game state POD-friendly so AI search levels can snapshot with a plain
-  struct assignment.
+  struct assignment; `GameState` is omniscient, the UI layer masks hidden
+  information (Mr. Jack's identity and hourglass total).
