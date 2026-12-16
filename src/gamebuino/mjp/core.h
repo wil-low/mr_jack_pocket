@@ -78,8 +78,8 @@ struct Tile {
 //
 //   targetA / targetB semantics per action:
 //   ActionMoveHolmes/Watson/Toby: a = detective index, b = steps (1 or 2)
-//   ActionJoker:                  a = detective index, b = steps (1 or 2);
-//                                 Mr. Jack may also pass (b = 0)
+//   ActionJoker:                  a = detective index, b = 1 (one clockwise
+//                                 space) or 0 (pass — Mr. Jack only)
 //   ActionRotation:               a = tile slot, b = turns clockwise (1..3)
 //   ActionExchange:               a, b = the two tile slots to swap
 //   ActionAlibi:                  no targets
@@ -182,8 +182,9 @@ bool isWall(const GameState &state, uint8_t slot, uint8_t dir);
 // action is the up-face of an unconsumed token slot (face =
 // TOKEN_PAIRING[2*slot + bit of tokenUp]; the two Rotation slots are
 // interchangeable) and its targets satisfy the action's rules: detective
-// moves/Joker take 1–2 clockwise ring steps, Joker may pass (targetB = 0)
-// only when the current pick belongs to Mr. Jack (pick order: starter,
+// moves take 1–2 clockwise ring steps, the Joker move takes exactly one
+// space (rules §5.3) and may pass (targetB = 0) only when the current
+// pick belongs to Mr. Jack (pick order: starter,
 // other, other, starter per rules §5.1/§5.2), Rotation takes an unrotated
 // slot with 1–3 turns, Exchange takes two distinct slots, Alibi takes no
 // targets. With all 4 tokens consumed the turn is over — no legal move.

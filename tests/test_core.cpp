@@ -64,7 +64,8 @@ static void test_isLegalMove() {
     CHECK(isLegalMove(s, mv(ActionJoker, 1, 0)));
     s.tokensUsed = 0b0111;  // pick #3 = Investigator
     CHECK(!isLegalMove(s, mv(ActionJoker, 1, 0)));  // pass: Investigator's pick
-    CHECK(isLegalMove(s, mv(ActionJoker, 1, 1)));   // 1-2 steps: anyone
+    CHECK(isLegalMove(s, mv(ActionJoker, 1, 1)));   // 1 step: anyone
+    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 2)));  // exactly 1 space (§5.3)
     CHECK(!isLegalMove(s, mv(ActionJoker, 1, 3)));  // 3 steps
     CHECK(!isLegalMove(s, mv(ActionJoker, 3, 1)));  // bad detective id
     s.turn = 2;  // even turn: starter MrJack
@@ -573,6 +574,189 @@ static void test_winDetection() {
     CHECK(winner(n) == MrJack);
 }
 
+// --- Step 12: legality/rules regression tests (doc/rules.md §5) ------------
+// One test per action kind plus the pick structure; each block cites the
+// rule it enforces. The step-6/7 sections above cover the basics — this
+// closes the audit gaps: pick order for ALL FOUR picks on both turn
+// parities (observed through the Alibi effect), even-turn flipped token
+// faces (§5.2), Rotation token interchangeability (§5.3), Joker's exact
+// one-space move and pass (§5.3), per-detective move ids (§5.3) and
+// Exchange constraints (§5.3).
+
+// §5.1/§5.2 pick order observed through the Alibi effect: the
+// Investigator's draw flips a tile (no hourglasses), Mr. Jack's adds the
+// card's hourglasses (no flips). Odd turn: picks #0/#3 Investigator,
+// #1/#2 Mr. Jack (§5.1); even turn: mirrored (§5.2). tokensUsed masks
+// below consume slots 1-3 only, keeping the Alibi slot free.
+static void test_pickOrder() {
+    // tokensUsed with n bits set among slots 1..3 = pick index n.
+    const uint16_t masks[4] = {0b0000, 0b0010, 0b0110, 0b1110};
+
+    for (int parity = 0; parity < 2; parity++) {
+        uint8_t turn = (uint8_t)(1 + parity);  // 1 = odd, 2 = even
+        for (uint8_t pick = 0; pick < 4; pick++) {
+            GameState s;
+            initGame(&s, 42);
+            s.turn = turn;
+            s.tokenUp = 0b0001;  // slot 0 face B = Alibi (§5.3)
+            s.tokensUsed = masks[pick];
+            uint8_t card = s.deck[s.deckPos];
+            // Starter per turn parity; picks #1/#2 go to the other player.
+            uint8_t starter = (uint8_t)(turn & 1 ? Investigator : MrJack);
+            uint8_t picker =
+                (pick == 1 || pick == 2) ? (uint8_t)(starter ^ 1) : starter;
+
+            CHECK(applyMove(&s, mv(ActionAlibi)));
+            CHECK(s.tokensUsed == (uint16_t)(masks[pick] | (1u << 0)));
+            if (picker == Investigator) {
+                // §5.3: draw + flip the drawn suspect's tile, no hourglasses.
+                CHECK(s.hourglasses == 0);
+                bool flipped = false;
+                for (uint8_t i = 0; i < TILE_COUNT; i++) {
+                    if (s.board[i].suspect == card) {
+                        CHECK(s.board[i].suspectUp == 0);
+                        flipped = true;
+                    } else {
+                        CHECK(s.board[i].suspectUp == 1);
+                    }
+                }
+                CHECK(flipped);
+            } else {
+                // §5.3: secret draw adds the card's hourglasses, no flips.
+                CHECK(s.hourglasses == pgm_read_byte(&ALIBI_HOURLASSES[card]));
+                for (uint8_t i = 0; i < TILE_COUNT; i++) {
+                    CHECK(s.board[i].suspectUp == 1);
+                }
+            }
+        }
+    }
+}
+
+// §5.2: on even turns the tokens show their reverse faces (flipped, not
+// re-thrown). tokenUp=0xF -> Alibi, MoveToby, Exchange, Joker; the A-side
+// faces (MoveHolmes, MoveWatson, Rotation) are NOT available.
+static void test_evenTurnFaces() {
+    GameState s;
+    initGame(&s, 42);
+    s.turn = 2;
+    s.tokenUp = 0xF;
+    s.tokensUsed = 0;
+    CHECK(isLegalMove(s, mv(ActionAlibi)));
+    CHECK(isLegalMove(s, mv(ActionMoveToby, Toby, 1)));
+    CHECK(isLegalMove(s, mv(ActionExchange, 0, 8)));
+    CHECK(isLegalMove(s, mv(ActionJoker, Holmes, 1)));
+    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Holmes, 1)));  // A-side down
+    CHECK(!isLegalMove(s, mv(ActionMoveWatson, Watson, 1)));  // A-side down
+    CHECK(!isLegalMove(s, mv(ActionRotation, 0, 1)));         // A-side down
+}
+
+// §5.3 Rotation: two Rotation tokens, interchangeable slots, may not hit
+// the same tile in one turn.
+static void test_rotationPair() {
+    GameState s;
+    initGame(&s, 42);
+    s.tokenUp = 0;  // slots 2 and 3 both show Rotation (A side)
+    s.tokensUsed = 0;
+    CHECK(applyMove(&s, mv(ActionRotation, 1, 1)));  // first token, slot 1
+    CHECK(s.tokensUsed == 0b0100);  // slot 2 consumed
+    CHECK(s.rotatedTiles == (uint16_t)(1u << 1));
+    // Second Rotation token still available for a DIFFERENT tile.
+    CHECK(isLegalMove(s, mv(ActionRotation, 3, 2)));
+    CHECK(applyMove(&s, mv(ActionRotation, 3, 2)));
+    CHECK(s.tokensUsed == 0b1100);
+    CHECK(s.rotatedTiles == (uint16_t)((1u << 1) | (1u << 3)));
+    // Both Rotation tokens spent: no Rotation legal any more.
+    CHECK(!isLegalMove(s, mv(ActionRotation, 5, 1)));
+
+    // Only one Rotation face up (slot 3; slot 2 shows Exchange): exactly
+    // one Rotation action available.
+    GameState o;
+    initGame(&o, 42);
+    o.tokenUp = 0b0100;  // slot 2 face B = Exchange, slot 3 face A = Rotation
+    o.tokensUsed = 0;
+    CHECK(isLegalMove(o, mv(ActionRotation, 0, 1)));
+    CHECK(applyMove(&o, mv(ActionRotation, 0, 1)));
+    CHECK(o.tokensUsed == 0b1000);  // slot 3 consumed
+    CHECK(!isLegalMove(o, mv(ActionRotation, 1, 1)));
+}
+
+// §5.3 Joker: move ANY detective exactly one space clockwise, or (Mr. Jack
+// only) pass. Steps of 2+ are illegal for the Joker (the 1-2 range belongs
+// to the Holmes/Watson/Toby faces).
+static void test_jokerExact() {
+    GameState s;
+    initGame(&s, 42);
+    s.tokenUp = 0xF;  // slot 3 = Joker
+    // Odd turn, pick #0 = Investigator: no pass, one space only.
+    s.turn = 1;
+    s.tokensUsed = 0;
+    CHECK(isLegalMove(s, mv(ActionJoker, Toby, 1)));
+    CHECK(!isLegalMove(s, mv(ActionJoker, Toby, 2)));
+    CHECK(!isLegalMove(s, mv(ActionJoker, Toby, 0)));  // pass: not his pick
+    // Even turn, pick #0 = Mr. Jack: pass allowed, still one space only.
+    s.turn = 2;
+    s.tokensUsed = 0;
+    CHECK(isLegalMove(s, mv(ActionJoker, Toby, 0)));
+    CHECK(isLegalMove(s, mv(ActionJoker, Toby, 1)));
+    CHECK(!isLegalMove(s, mv(ActionJoker, Toby, 2)));
+    // Apply: one space clockwise with ring wrap (Toby 7 + 1 = 8).
+    s.tokensUsed = 0;
+    CHECK(applyMove(&s, mv(ActionJoker, Toby, 1)));
+    CHECK(s.detectives[Toby] == 8);
+}
+
+// §5.3 MoveX faces: each face moves only ITS detective, 1 or 2 clockwise
+// spaces. Faces come from the throw/flip, not the detective id in the move.
+static void test_moveFaces() {
+    GameState s;
+    initGame(&s, 42);
+    s.tokenUp = 0;  // slot 0 = MoveHolmes, slot 1 = MoveWatson
+    s.tokensUsed = 0;
+    CHECK(isLegalMove(s, mv(ActionMoveHolmes, Holmes, 1)));
+    CHECK(isLegalMove(s, mv(ActionMoveHolmes, Holmes, 2)));
+    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Watson, 1)));  // wrong id
+    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Toby, 2)));    // wrong id
+    // Flip slot 1: MoveToby replaces MoveWatson on that token.
+    s.tokenUp = 0b0010;
+    CHECK(isLegalMove(s, mv(ActionMoveToby, Toby, 1)));
+    CHECK(!isLegalMove(s, mv(ActionMoveWatson, Watson, 1)));  // face gone
+}
+
+// §5.3 Exchange: two DISTINCT on-board slots, in any order; orientation is
+// carried by each tile (absolute wallDir), never swapped.
+static void test_exchangeConstraints() {
+    GameState s;
+    initGame(&s, 42);
+    s.tokenUp = 0b0100;  // slot 2 face B = Exchange
+    s.tokensUsed = 0;
+    CHECK(isLegalMove(s, mv(ActionExchange, 0, 8)));
+    CHECK(isLegalMove(s, mv(ActionExchange, 8, 0)));  // order irrelevant
+    CHECK(!isLegalMove(s, mv(ActionExchange, 4, 4)));    // same slot
+    CHECK(!isLegalMove(s, mv(ActionExchange, 0, 9)));    // off board
+    CHECK(!isLegalMove(s, mv(ActionExchange, 12, 0)));   // off board
+    Tile t0 = s.board[0], t8 = s.board[8];
+    CHECK(applyMove(&s, mv(ActionExchange, 8, 0)));
+    CHECK(s.board[0].suspect == t8.suspect &&
+          s.board[0].wallDir == t8.wallDir);
+    CHECK(s.board[8].suspect == t0.suspect &&
+          s.board[8].wallDir == t0.wallDir);
+    CHECK(s.tokensUsed == 0b0100);  // the Exchange slot was consumed
+}
+
+// §5.3 Alibi: no targets, and legality does not depend on the picker (both
+// players may choose it; only the EFFECT differs — see test_pickOrder).
+static void test_alibiTargets() {
+    GameState s;
+    initGame(&s, 42);
+    s.tokenUp = 0b0001;  // slot 0 face B = Alibi
+    s.tokensUsed = 0;
+    CHECK(isLegalMove(s, mv(ActionAlibi)));
+    CHECK(!isLegalMove(s, mv(ActionAlibi, 1, 0)));
+    CHECK(!isLegalMove(s, mv(ActionAlibi, 0, 1)));
+    s.turn = 2;  // even turn: still legal for either picker
+    CHECK(isLegalMove(s, mv(ActionAlibi)));
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
@@ -580,6 +764,13 @@ int main() {
     test_isJackVisible();
     test_appealForWitnesses();
     test_winDetection();
+    test_pickOrder();
+    test_evenTurnFaces();
+    test_rotationPair();
+    test_jokerExact();
+    test_moveFaces();
+    test_exchangeConstraints();
+    test_alibiTargets();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

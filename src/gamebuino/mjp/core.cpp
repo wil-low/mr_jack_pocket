@@ -195,8 +195,8 @@ static Player currentPicker(const GameState &state) {
 // the up-face of an UNCONSUMED token slot (with all 4 consumed the turn is
 // over and nothing is legal), and the targets must satisfy the action's
 // rules. Who may act when is encoded via currentPicker: the Joker pass is
-// Mr. Jack's alone (rules §5.3). See core.h for the per-action target
-// semantics.
+// Mr. Jack's alone and the Joker move is exactly one space (rules §5.3).
+// See core.h for the per-action target semantics.
 bool isLegalMove(const GameState &state, const Move &move) {
     // The action must match some unconsumed token's up-face. Two Rotation
     // slots are interchangeable — either suffices here; the same-tile
@@ -225,7 +225,10 @@ bool isLegalMove(const GameState &state, const Move &move) {
                 // Pass: only Mr. Jack may leave the tokens in place.
                 return currentPicker(state) == MrJack;
             }
-            return move.targetB <= 2;  // 1 or 2 clockwise steps
+            // Move: exactly one space clockwise (rules §5.3, literal
+            // reading — the 1–2 range belongs to the detective faces;
+            // plan step 6's "Joker 1–2" wording is superseded).
+            return move.targetB == 1;
         case ActionRotation:
             // Slot on board, 1–3 clockwise turns, not already rotated
             // this turn (the two Rotation tokens may not share a tile).

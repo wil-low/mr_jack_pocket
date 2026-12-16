@@ -16,6 +16,10 @@ cross-referenced to `doc/rules.md`:
 - step 8: line-of-sight fixtures (wall blocking, crossing exception)
 - step 9: appealForWitnesses flips + token scoring, both branches
 - step 10: win detection incl. §8 special cases
+- step 12: legality/rules regression — pick order for all four picks on
+  both turn parities (via the Alibi effect), even-turn flipped faces,
+  Rotation token pair, Joker exact-one-space + pass, MoveX face ids,
+  Exchange constraints, Alibi targets (each cross-referenced to §5)
 
 Pending (later steps): end-to-end playthrough tests (step 14) and the
 AI strength matrix (step 16, mirroring the top_cap project's
