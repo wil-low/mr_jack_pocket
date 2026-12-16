@@ -909,6 +909,258 @@ static void test_appealFullyFlipped() {
     CHECK(s.tokensUsed == 0 && s.rotatedTiles == 0);
 }
 
+// --- Step 14: end-to-end game tests (plan step 14) -------------------------
+// Scripted and randomized (seeded) full playthroughs: games terminate
+// within MAX_TURNS turns (rules §3/§7), the §8 special situation behaves
+// as specified when driven through real turns, and a struct-copy snapshot
+// of GameState taken mid-game reproduces the same game (the AI-snapshot
+// guarantee — plain struct assignment, RNG state included).
+
+// One recorded step of a playthrough: an applied move, or the appeal for
+// witnesses with its visibility claim.
+struct Step {
+    bool isAppeal;
+    Move move;  // the move applied (isAppeal == false)
+    bool claim; // Mr. Jack's visibility claim (isAppeal == true)
+};
+
+// Every legal move of the current state into out[] (up to max), in a
+// fixed candidate order: detective moves (1-2 steps), Joker (1 space or
+// pass), Rotation (9 slots x 3 turns), Exchange (ordered distinct pairs),
+// Alibi. Filtering through isLegalMove makes the enumeration mirror
+// legality exactly — the play drivers below pick among these.
+static uint8_t collectLegalMoves(const GameState &s, Move *out, uint8_t max) {
+    uint8_t n = 0;
+#define TRY(action, a, b)                                 \
+    do {                                                  \
+        if (n < max) {                                    \
+            Move m = mv((action), (a), (b));              \
+            if (isLegalMove(s, m)) out[n++] = m;          \
+        }                                                 \
+    } while (0)
+    for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+        for (uint8_t b = 1; b <= 2; b++) {
+            TRY((uint8_t)(ActionMoveHolmes + d), d, b);
+        }
+    }
+    for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+        TRY(ActionJoker, d, 0);  // pass (legality decides who may)
+        TRY(ActionJoker, d, 1);  // one space clockwise
+    }
+    for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
+        for (uint8_t turns = 1; turns <= 3; turns++) {
+            TRY(ActionRotation, slot, turns);
+        }
+    }
+    for (uint8_t a = 0; a < TILE_COUNT; a++) {
+        for (uint8_t b = 0; b < TILE_COUNT; b++) {
+            if (a != b) TRY(ActionExchange, a, b);
+        }
+    }
+    TRY(ActionAlibi, 0, 0);
+#undef TRY
+    return n;
+}
+
+// Play out the current Manhunt (no appeal): apply the first enumerated
+// legal move until nothing is legal. Deterministic.
+static void playManhuntFirst(GameState *s) {
+    for (;;) {
+        Move legal[128];
+        uint8_t count =
+            collectLegalMoves(*s, legal, (uint8_t)(sizeof legal / sizeof legal[0]));
+        if (count == 0) break;
+        CHECK(applyMove(s, legal[0]));
+    }
+}
+
+// Play a full game: each turn, pick among the legal moves (uniformly via
+// nextRandom when randomPick, else the first enumerated one), apply until
+// nothing is legal, then appeal with the core's truthful visibility
+// (isJackVisible — the omniscient core; the UI decides truthfulness).
+// Records every step into log[]; a game needs at most 8 turns x
+// (4 moves + 1 appeal) = 40 steps, so maxLog doubles as the termination
+// guard. When snapAt != 0, *snapOut receives the state right after step
+// snapAt. Returns the number of steps played.
+static uint8_t playRandomGame(GameState *s, Step *log, uint8_t maxLog,
+                              bool randomPick, uint8_t snapAt, GameState *snapOut) {
+    uint8_t n = 0;
+    while (!gameFinished(*s) && n < maxLog) {
+        for (;;) {
+            Move legal[128];
+            uint8_t count =
+                collectLegalMoves(*s, legal, (uint8_t)(sizeof legal / sizeof legal[0]));
+            if (count == 0) break;
+            Move m = randomPick ? legal[nextRandom(s) % count] : legal[0];
+            CHECK(applyMove(s, m));  // enumerated legal -> always applies
+            log[n].isAppeal = false;
+            log[n].move = m;
+            n++;
+            if (snapAt == n && snapOut) *snapOut = *s;
+        }
+        bool claim = isJackVisible(*s);
+        log[n].isAppeal = true;
+        log[n].claim = claim;
+        n++;
+        appealForWitnesses(s, claim);
+        CHECK(s->turn <= MAX_TURNS + 1);  // games end within 8 turns (§7)
+        if (snapAt == n && snapOut) *snapOut = *s;
+    }
+    return n;
+}
+
+// Replay recorded steps onto a state re-initialised with the same seed:
+// moves must still apply (legality depends on state only) and appeals
+// carry the same claims — the reproduction guarantee.
+static void replaySteps(GameState *s, const Step *log, uint8_t n) {
+    for (uint8_t i = 0; i < n; i++) {
+        if (log[i].isAppeal) {
+            appealForWitnesses(s, log[i].claim);
+        } else {
+            CHECK(applyMove(s, log[i].move));
+        }
+    }
+}
+
+// Randomized (seeded) full playthroughs: every game terminates within
+// MAX_TURNS turns, gameFinished/winner stay consistent, and the same seed
+// replays the identical game (the RNG lives in GameState — design
+// decision, plan step 2).
+static void test_randomPlaythroughs() {
+    Step log[48];
+    const uint8_t cap = (uint8_t)(sizeof log / sizeof log[0]);
+    for (uint32_t seed = 1; seed <= 32; seed++) {
+        GameState s;
+        initGame(&s, seed);
+        uint8_t n = playRandomGame(&s, log, cap, true, 0, nullptr);
+        CHECK(n < cap);                     // terminated, not capped
+        CHECK(s.turn <= MAX_TURNS + 1);
+        CHECK(gameFinished(s));
+        Player w = winner(s);
+        CHECK(w == Investigator || w == MrJack);
+
+        GameState s2;                       // same seed -> same game
+        initGame(&s2, seed);
+        uint8_t n2 = playRandomGame(&s2, log, cap, true, 0, nullptr);
+        CHECK(n2 == n);
+        CHECK(sameState(s, s2));
+    }
+}
+
+// Scripted full playthrough: fixed seed + fixed policy (always the first
+// enumerated legal move, truthful appeals) — a fully deterministic game
+// from initGame, reproduced step-for-step from a fresh initGame.
+static void test_scriptedPlaythrough() {
+    Step log[48];
+    const uint8_t cap = (uint8_t)(sizeof log / sizeof log[0]);
+    GameState s;
+    initGame(&s, 12345);
+    uint8_t n = playRandomGame(&s, log, cap, false, 0, nullptr);
+    CHECK(n < cap);
+    CHECK(s.turn <= MAX_TURNS + 1);
+    CHECK(gameFinished(s));
+    GameState r;
+    initGame(&r, 12345);
+    replaySteps(&r, log, n);
+    CHECK(sameState(s, r));  // the scripted log reproduces the game
+}
+
+// AI-snapshot guarantee: a plain struct-copy snapshot taken at a turn
+// boundary, continued with the same driver, reproduces the identical
+// final game — the RNG lives inside GameState, there is no hidden
+// per-state scratch (each turn is exactly 4 moves + 1 appeal = 5 steps,
+// so appeal boundaries sit at step indices 5k+4).
+static void test_snapshotReplay() {
+    Step log[48];
+    const uint8_t cap = (uint8_t)(sizeof log / sizeof log[0]);
+    for (uint32_t seed = 1; seed <= 16; seed++) {
+        // First run: learn the length (no snapshot).
+        GameState probe;
+        initGame(&probe, seed);
+        uint8_t n = playRandomGame(&probe, log, cap, true, 0, nullptr);
+        CHECK(n < cap);
+        if (n < 10) continue;  // single-turn game: no mid-game boundary
+        // Largest appeal boundary with a full turn left (appeals land on
+        // step counts 5, 10, 15, ...; snapAt <= n-5 keeps one turn to go).
+        uint8_t snapAt = (uint8_t)(5 * ((n - 5) / 5));
+        // Second run: snapshot at that boundary, play out to the end.
+        GameState snap;
+        GameState live;
+        initGame(&live, seed);
+        uint8_t n2 = playRandomGame(&live, log, cap, true, snapAt, &snap);
+        CHECK(n2 == n);
+        // Continue from the struct copy with the same driver: identical
+        // moves, appeals, RNG stream and all.
+        GameState cont = snap;
+        Step log2[48];
+        uint8_t n3 = playRandomGame(&cont, log2, cap, true, 0, nullptr);
+        CHECK(n3 == (uint8_t)(n - snapAt));
+        CHECK(sameState(cont, live));
+    }
+}
+
+// §8 special situation, end-to-end: both goals completed before turn 8 by
+// a NOT-visible appeal keep the game going (the `continuing` bit); later
+// not-visible appeals hold the continuation; a later VISIBLE appeal
+// resolves it for the Investigator (rules §8). Driven through real
+// Manhunt turns — tokenUp pinned to the A faces (MoveHolmes, MoveWatson,
+// Rotation x2: no Alibi draws, no Exchange/Joker), so hourglasses only
+// ever change through the appeal turn token. The manhunt moves detectives
+// and rotates tiles, so the LOS is recomputed AFTER it and exactly one
+// suspect is left face-up outside it — the appeal cannot flip that one,
+// keeping the one-suspect goal exact whatever the geometry does.
+static void test_section8Playthrough() {
+    GameState s;
+    fixtureLos(s);  // pinned geometry; turn 1, tokensUsed 0xF, tokenUp 0
+    s.tokensUsed = 0;
+    s.hourglasses = 5;
+
+    // Turn 1: real Manhunt, then leave one suspect face-up OUTSIDE the
+    // LOS. Appeal NOT visible: +1 hourglass (six total), nothing else
+    // flips -> one suspect remains: both goals before turn 8 -> §8
+    // continuation, the game does NOT end.
+    CHECK(s.turn == 1);
+    playManhuntFirst(&s);
+    CHECK(s.tokensUsed == 0xF);
+    uint16_t los = visibleSuspects(s);
+    uint8_t outside = 0xFF;
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        s.board[i].suspectUp = 0;
+        if (outside == 0xFF && (los & (uint16_t)(1u << i)) == 0) outside = i;
+    }
+    CHECK(outside != 0xFF);  // LOS never covers the whole board here
+    s.board[outside].suspectUp = 1;
+    s.jackIdentity = s.board[outside].suspect;  // "not visible" is truthful
+    CHECK(!isJackVisible(s));
+    appealForWitnesses(&s, false);
+    CHECK(s.turn == 2);
+    CHECK(s.hourglasses == 6);
+    CHECK(s.continuing == 1);
+    CHECK(!gameFinished(s));
+
+    // Turn 2: real Manhunt again (faces pinned; the appeal flipped them
+    // for the even turn), still NOT visible -> continuation holds.
+    // (The moved detectives may bring `outside` into LOS — then the
+    // appeal flips it, count drops to 0; <= 1 either way.)
+    s.tokenUp = 0;
+    playManhuntFirst(&s);
+    appealForWitnesses(&s, false);
+    CHECK(s.turn == 3);
+    CHECK(s.hourglasses == 7);
+    CHECK(s.continuing == 1);
+    CHECK(!gameFinished(s));
+
+    // Turn 3: real Manhunt, appeal VISIBLE -> a subsequent turn has him
+    // visible -> continuation resolves: Investigator wins (§8).
+    s.tokenUp = 0;
+    playManhuntFirst(&s);
+    appealForWitnesses(&s, true);
+    CHECK(s.turn == 4);
+    CHECK(s.continuing == 0);
+    CHECK(gameFinished(s));
+    CHECK(winner(s) == Investigator);
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
@@ -926,6 +1178,10 @@ int main() {
     test_losUnion();
     test_workedExampleS6();
     test_appealFullyFlipped();
+    test_randomPlaythroughs();
+    test_scriptedPlaythrough();
+    test_snapshotReplay();
+    test_section8Playthrough();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
