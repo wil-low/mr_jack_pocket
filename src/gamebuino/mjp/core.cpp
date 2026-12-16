@@ -84,3 +84,78 @@ void initGame(GameState *state, uint32_t seed) {
     state->tokensUsed = 0;
     state->rotatedTiles = 0;
 }
+
+// --- Plan step 5: street geometry helpers (pure functions) ---------------
+
+// Open-side mask of the tile's currently face-up side. Every tile is a
+// T-junction — a wall on the side wallDir faces, streets on the other
+// three (rules §1) — except suspect #2's Empty side, which is a crossing
+// open on all four sides (rules §1 note). Bit0..bit3 = N,E,S,W; 1 = open.
+uint8_t tileStreetMask(const Tile &tile) {
+    if (tile.suspect == CROSSING_SUSPECT && tile.suspectUp == 0) {
+        return 0xF;  // crossing: suspect #2, Empty side up
+    }
+    return (uint8_t)(0xFu ^ (1u << tile.wallDir));
+}
+
+// Rotate a 4-bit mask clockwise by turns (1..3; 0 is a no-op). Direction
+// 0=N,1=E,2=S,3=W with bit0..bit3 matching, so one clockwise step is a
+// one-bit left rotation with wraparound.
+uint8_t rotateMask(uint8_t mask, uint8_t turns) {
+    uint8_t t = turns & 3;
+    if (t == 0) return mask & 0xF;
+    return (uint8_t)(((mask << t) | (mask >> (4 - t))) & 0xF);
+}
+
+// Neighbour slot of `slot` in direction `dir` (0=N,1=E,2=S,3=W), or 0xFF
+// when that side leaves the board.
+static uint8_t neighbourSlot(uint8_t slot, uint8_t dir) {
+    uint8_t row = slot / BOARD_SIZE;
+    uint8_t col = slot % BOARD_SIZE;
+    if (dir == 0 && row == 0) return 0xFF;
+    if (dir == 2 && row + 1 >= BOARD_SIZE) return 0xFF;
+    if (dir == 1 && col + 1 >= BOARD_SIZE) return 0xFF;
+    if (dir == 3 && col == 0) return 0xFF;
+    switch (dir) {
+        case 0: return (uint8_t)(slot - BOARD_SIZE);
+        case 2: return (uint8_t)(slot + BOARD_SIZE);
+        case 1: return (uint8_t)(slot + 1);
+        default: return (uint8_t)(slot - 1);
+    }
+}
+
+// Edge between two orthogonally adjacent slots is open iff BOTH tiles show
+// an opening on the facing sides — a street continues only while both sides
+// agree (rules §6). Out-of-range slots or non-adjacent slots -> closed.
+bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB) {
+    if (slotA >= TILE_COUNT || slotB >= TILE_COUNT) return false;
+    // Find the direction from A to B by probing the four sides.
+    uint8_t dir = 0xFF;
+    for (uint8_t d = 0; d < 4; d++) {
+        if (neighbourSlot(slotA, d) == slotB) { dir = d; break; }
+    }
+    if (dir == 0xFF) return false;  // not adjacent
+    uint8_t maskA = tileStreetMask(state.board[slotA]);
+    uint8_t maskB = tileStreetMask(state.board[slotB]);
+    uint8_t bitAB = (uint8_t)(1u << dir);
+    uint8_t bitBA = (uint8_t)(1u << (dir ^ 2));  // opposite side
+    return (maskA & bitAB) != 0 && (maskB & bitBA) != 0;
+}
+
+// Write the orthogonal neighbours of `slot` into out[] (order N,E,S,W,
+// skipping sides that leave the board); return how many were written.
+uint8_t neighbours(uint8_t slot, uint8_t *out) {
+    uint8_t count = 0;
+    for (uint8_t d = 0; d < 4; d++) {
+        uint8_t n = neighbourSlot(slot, d);
+        if (n != 0xFF) out[count++] = n;
+    }
+    return count;
+}
+
+// A wall (building) faces direction `dir` of this slot's tile iff the
+// tile's open-side mask has no opening there.
+bool isWall(const GameState &state, uint8_t slot, uint8_t dir) {
+    if (slot >= TILE_COUNT || dir >= 4) return false;
+    return (tileStreetMask(state.board[slot]) & (uint8_t)(1u << dir)) == 0;
+}

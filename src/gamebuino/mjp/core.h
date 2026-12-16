@@ -139,6 +139,34 @@ uint32_t nextRandom(GameState *state);
 // A seed of 0 is normalised to a non-zero default (xorshift32 stalls at 0).
 void initGame(GameState *state, uint32_t seed);
 
+// Plan step 5 — street geometry helpers: pure functions over the board
+// plus mask derivation, underpinning line-of-sight (step 8) and cheap to
+// unit-test on the host. Direction encoding: 0=N, 1=E, 2=S, 3=W (opposite
+// = dir ^ 2); street masks are 4 bits with bit0..bit3 = N..W, 1=open.
+//
+// The Empty side of suspect #2's tile is a CROSSING — streets open on all
+// four sides (rules §1 note), so the mask derives with that exception.
+const uint8_t CROSSING_SUSPECT = 2;
+
+// 4-bit open-side mask of the tile's currently face-up side (T-junction:
+// 0xF ^ (1 << wallDir); crossing: 0xF).
+uint8_t tileStreetMask(const Tile &tile);
+
+// Rotate a 4-bit street mask clockwise by turns (0..3, reduced mod 4).
+uint8_t rotateMask(uint8_t mask, uint8_t turns);
+
+// True if the edge between two adjacent board slots is open — both tiles
+// must show an opening facing each other. False when either slot is out
+// of range or the slots are not orthogonally adjacent.
+bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB);
+
+// Enumerate the orthogonal neighbours of a board slot into out[] (order
+// N,E,S,W); returns the count (2 at corners, 3 at edges, 4 inside).
+uint8_t neighbours(uint8_t slot, uint8_t *out);
+
+// True if a wall (building, closed side) faces `dir` on this slot's tile.
+bool isWall(const GameState &state, uint8_t slot, uint8_t dir);
+
 // TODO: implement (stub bodies in core.cpp):
 // - bool isLegalMove(const GameState &state, const Move &move);
 // - bool applyMove(GameState *state, const Move &move);
