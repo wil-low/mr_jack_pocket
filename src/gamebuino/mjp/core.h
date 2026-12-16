@@ -208,11 +208,12 @@ bool applyMove(GameState *state, const Move &move);
 //
 // Each detective looks inward from its ring position (derived from the
 // position — no facing data is stored): the first area is seen when the
-// tile's inward side is open (not a wall), and the street continues to the
-// next areas while the streets keep going in the same direction (both
-// tiles' masks agree on the facing edges) — up to three areas per
-// detective (rules §6). Suspect #2's crossing tile is never blocking when
-// its Empty side is up (edgeOpen handles it).
+// side of the tile FACING the detective is open (a wall there blocks
+// everything), and the street continues to the next areas while the
+// streets keep going in the same direction (both tiles' masks agree on the
+// facing edges) — up to three areas per detective (rules §6). Suspect #2's
+// crossing tile is never blocking when its Empty side is up (edgeOpen
+// handles it).
 //
 // The mask covers all nine slots regardless of which side is face-up (a
 // flipped tile still "occupies" its slot; the appeal — step 9 — only acts

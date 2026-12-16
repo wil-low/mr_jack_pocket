@@ -20,6 +20,9 @@ cross-referenced to `doc/rules.md`:
   both turn parities (via the Alibi effect), even-turn flipped faces,
   Rotation token pair, Joker exact-one-space + pass, MoveX face ids,
   Exchange constraints, Alibi targets (each cross-referenced to §5)
+- step 13: LOS/appeal audit — union-of-looks property, rules §6 worked
+  example, flipped-tile LOS (geometry only), fully-flipped appeal; found
+  and fixed the entry-side LOS bug (near side faces the detective)
 
 Pending (later steps): end-to-end playthrough tests (step 14) and the
 AI strength matrix (step 16, mirroring the top_cap project's

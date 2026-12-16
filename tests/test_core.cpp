@@ -301,60 +301,66 @@ static void test_visibleSuspects() {
         }
     }
 
-    // Wall blocking: all tiles N-walled (masks open E/S/W). Holmes at 0
-    // looks S at slot 0 (open) but 0->3 is blocked by slot 3's N wall;
-    // Watson at 3 looks W: open run {2,1,0}; Toby at 6 looks N at slot 8:
-    // blocked by its N wall.
+    // Wall blocking + street runs: all tiles N-walled (masks open E/S/W).
+    // Holmes at 0 looks S at slot 0: the side FACING him (N) is walled ->
+    // blocked (rules §6). Watson at 3 looks W at slot 2: near side E open,
+    // run {2,1,0}. Toby at 6 looks N at slot 8: near side S open -> sees 8,
+    // but the northward run is closed by slot 8's own N wall -> {8}.
     fixture(s, 0);
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 3;
     s.detectives[Toby] = 6;
-    CHECK(visibleSuspects(s) == (BIT(0) | BIT(1) | BIT(2)));
+    CHECK(visibleSuspects(s) == (uint16_t)(BIT(0) | BIT(1) | BIT(2) |
+                                           BIT(8)));
 
-    // Crossing exception (rules §1 note): south-walled board (masks open
-    // N/E/W). Holmes at 7 looks N: slot 7's N is open -> {7}, but 7->4 is
-    // blocked by slot 4's S wall. Watson at 6 looks N at slot 8: blocked
-    // by its S wall. Flipping slot 4 to the crossing opens all sides, so
-    // Holmes' run extends to {7,4} (4->1 still blocked by slot 1's S wall).
-    fixture(s, 2);
-    s.detectives[Holmes] = 7;
-    s.detectives[Watson] = 6;
-    s.detectives[Toby] = 6;
-    CHECK(visibleSuspects(s) == (uint16_t)((1u << 7) | (1u << 8)));
-    s.board[4].suspect = CROSSING_SUSPECT;  // slot 4 is the crossing tile
-    s.board[4].suspectUp = 0;
-    CHECK(visibleSuspects(s) == (uint16_t)((1u << 7) | (1u << 4) |
-                                           (1u << 8)));
+    // Crossing exception (rules §1 note): N-walled board except slot 0
+    // (S wall: near side N open). Holmes at 0 sees slot 0, but 0->3 is
+    // closed by slot 3's N wall -> {0}. Watson/Toby at 1/2 look S at
+    // N-walled slots 1/2: blocked by the side facing them. Flipping slot 3
+    // to suspect #2's Empty side makes it a crossing (all sides open), so
+    // Holmes' run extends to {0,3} (3->6 still closed by slot 6's N wall).
+    fixture(s, 0);
+    s.board[0].wallDir = 1;  // E wall: N/S/W open
+    s.detectives[Holmes] = 0;
+    s.detectives[Watson] = 1;
+    s.detectives[Toby] = 2;
+    CHECK(visibleSuspects(s) == BIT(0));
+    s.board[3].suspect = CROSSING_SUSPECT;  // slot 3 is the crossing tile
+    s.board[3].suspectUp = 0;
+    CHECK(visibleSuspects(s) == (uint16_t)(BIT(0) | BIT(3)));
 }
 
 static void test_isJackVisible() {
     GameState s;
-    fixture(s, 0);  // N walls
-    // Holmes at 0: {0}; Watson at 3: {0,1,2}; Toby at 6: blocked.
+    // N-walled board: Holmes@0 blocked (near side N walled), Watson@3
+    // {0,1,2}, Toby@6 {8} -> LOS {0,1,2,8}.
+    fixture(s, 0);
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 3;
     s.detectives[Toby] = 6;
     s.jackIdentity = 1;  // slot 1 in LOS
     CHECK(isJackVisible(s));
-    s.jackIdentity = 5;  // slot 5 out of LOS
-    CHECK(!isJackVisible(s));
-    // Move Watson away -> only slot 0 visible.
-    s.detectives[Watson] = 6;
-    s.jackIdentity = 0;
+    s.jackIdentity = 8;  // slot 8 in LOS (Toby)
     CHECK(isJackVisible(s));
-    s.jackIdentity = 2;
+    s.jackIdentity = 4;  // slot 4 out of LOS
     CHECK(!isJackVisible(s));
+    // A flipped tile is still seen — LOS is geometry, not face state.
+    s.jackIdentity = 0;
+    s.board[0].suspectUp = 0;
+    CHECK(isJackVisible(s));
 }
 
 // --- Step 9: appealForWitnesses (rules §6) ---------------------------------
 
 static void test_appealForWitnesses() {
     GameState s;
-    fixture(s, 0);  // all N walls: Holmes@0 {0}, Watson@3 {0,1,2}, Toby@6 blocked
+    // All N walls: Holmes@0 blocked (near side N walled), Watson@3 {0,1,2},
+    // Toby@6 {8} (north run closed by slot 8's N wall) -> LOS {0,1,2,8}.
+    fixture(s, 0);
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 3;
     s.detectives[Toby] = 6;
-    uint16_t los = BIT(0) | BIT(1) | BIT(2);
+    uint16_t los = (uint16_t)(BIT(0) | BIT(1) | BIT(2) | BIT(8));
     s.tokenUp = 0;
     s.tokensUsed = 0xF;
     s.rotatedTiles = (uint16_t)((1u << 8) | (1u << 5) | (1u << 2));
@@ -410,12 +416,12 @@ static void test_appealForWitnesses() {
     f.detectives[Holmes] = 0;
     f.detectives[Watson] = 3;
     f.detectives[Toby] = 6;
-    f.board[5].suspectUp = 0;  // pre-flipped, not in LOS either way
-    appealForWitnesses(&f, true);
-    CHECK(f.board[5].suspectUp == 0);
-    CHECK(f.board[5].wallDir == 0);
-    appealForWitnesses(&f, false);  // slot 5 still outside LOS -> unchanged
-    CHECK(f.board[5].suspectUp == 0);
+    f.board[1].suspectUp = 0;  // pre-flipped, and in LOS
+    appealForWitnesses(&f, true);   // visible: flips out-of-LOS, 1 untouched
+    CHECK(f.board[1].suspectUp == 0);
+    CHECK(f.board[1].wallDir == 0);
+    appealForWitnesses(&f, false);  // not visible: in LOS, but already down
+    CHECK(f.board[1].suspectUp == 0);
 
     // Turn 8 appeal advances past MAX_TURNS; game-over detection itself
     // is plan step 10 (gameFinished), not encoded here.
@@ -428,10 +434,14 @@ static void test_appealForWitnesses() {
 
 // --- Step 10: gameFinished / winner (rules §7/§8) -------------------------
 
-// Controlled LOS fixture: N-walled board, Holmes@0/Watson@3/Toby@6 ->
-// LOS = {0,1,2} (see test_appealForWitnesses).
+// Controlled LOS fixture: LOS = {0,1,2} exactly. N-walled board except
+// slot 0 (S wall: Holmes@0 enters through the open N side, but 0->3 is
+// closed by slot 0's own S wall; Watson@3's row run 2->1->0 stays open via
+// the E/W sides) and slot 8 (S wall: blocks Toby@6's inward look).
 static void fixtureLos(GameState &s) {
     fixture(s, 0);
+    s.board[0].wallDir = 2;
+    s.board[8].wallDir = 2;
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 3;
     s.detectives[Toby] = 6;
@@ -757,6 +767,148 @@ static void test_alibiTargets() {
     CHECK(isLegalMove(s, mv(ActionAlibi)));
 }
 
+// --- Step 13: LOS + appeal audit (gaps found auditing steps 8/9) -----------
+// Plan step 13 asks for per-detective masks, the rules §6 worked example
+// and both appeal branches. The step-8/9 sections already cover the
+// ringLook sweep, wall blocking, the crossing exception and both appeal
+// branches; this section closes the remaining gaps:
+// - per-detective separation: visibleSuspects must be the UNION of the
+//   individual looks (all three detectives on one position = that
+//   position's contribution; mixing positions must give the union).
+// - the rules §6 worked example, adapted to the 9-slot board.
+// - edge cases: a flipped tile still occupies its slot for LOS; an appeal
+//   on a fully flipped board still advances the turn and scores.
+
+// visibleSuspects = union of per-detective looks, on a board with mixed
+// wall orientations. Measuring one detective's contribution: put ALL
+// three at the same position (the union of three identical looks is that
+// look), then mix.
+static void test_losUnion() {
+    GameState s;
+    initGame(&s, 42);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        s.board[i].suspect = i;
+        s.board[i].wallDir = (uint8_t)(nextRandom(&s) & 3);  // mixed walls
+        s.board[i].suspectUp = 1;
+    }
+    GameState a = s, b = s, z = s;
+    a.detectives[Holmes] = 1;
+    a.detectives[Watson] = 1;
+    a.detectives[Toby] = 1;
+    b.detectives[Holmes] = 8;
+    b.detectives[Watson] = 8;
+    b.detectives[Toby] = 8;
+    z.detectives[Holmes] = 1;  // Holmes alone at 1, Watson+Toby at 8
+    z.detectives[Watson] = 8;
+    z.detectives[Toby] = 8;
+    uint16_t maskA = visibleSuspects(a);
+    uint16_t maskB = visibleSuspects(b);
+    uint16_t maskZ = visibleSuspects(z);
+    CHECK(maskZ == (uint16_t)(maskA | maskB));
+    // Swapping which detective sits where must not change the union.
+    GameState z2 = z;
+    z2.detectives[Holmes] = 8;
+    z2.detectives[Watson] = 1;
+    CHECK(visibleSuspects(z2) == maskZ);
+
+    // A flipped tile still occupies its slot: for a T-junction the mask
+    // derives from wallDir only (flip = identity), so flipping one tile
+    // must not change any LOS.
+    GameState f = s;
+    f.board[4].suspectUp = 0;
+    CHECK(visibleSuspects(f) == visibleSuspects(s));
+
+    // isJackVisible likewise ignores suspectUp: a flipped tile of Mr.
+    // Jack's is still seen (it cannot be Mr. Jack — but that is the
+    // appeal's concern, LOS is pure geometry).
+    GameState v;
+    fixture(v, 0);
+    v.board[0].wallDir = 2;  // S wall: N (the side facing Holmes@0) open
+    v.detectives[Holmes] = 0;
+    v.detectives[Watson] = 1;  // look S at N-walled slots 1/2: blocked
+    v.detectives[Toby] = 2;
+    v.jackIdentity = 0;  // Holmes@0 sees slot 0
+    v.board[0].suspectUp = 0;  // flipped — still seen (geometry only)
+    CHECK(isJackVisible(v));
+}
+
+// Rules §6 worked example, adapted to the 9-slot board. Colours mapped:
+// White=slot 0 (Holmes sees it), Orange=slot 7 + Purple=slot 8 (Watson
+// sees both), Green/Blue/Pink = the remaining slots nobody sees.
+//   Holmes@0 looks S at slot 0: the side facing him (N) is open (S wall),
+//     but 0->3 is closed by slot 0's own S wall -> sees {0} only.
+//   Watson@5 looks W at slot 8: side facing him (E) open, 8->7 open,
+//     7->6 closed by slot 7's W wall -> sees {8, 7}.
+//   Toby@6 looks N at slot 8: side facing him (S) walled -> nobody.
+// Visible -> candidates {White, Purple, Orange}; the appeal flips the
+// other six. Not visible -> the opposite three flip.
+static void test_workedExampleS6() {
+    GameState s;
+    fixture(s, 0);  // all N walls
+    s.board[0].wallDir = 2;  // S wall: N (side facing Holmes@0) open;
+                             // S walled closes 0->3
+    s.board[7].wallDir = 3;  // W wall: closes the 7->6 edge; E open
+    s.board[8].wallDir = 2;  // S wall: blocks Toby@6's inward look; E/W open
+    s.detectives[Holmes] = 0;
+    s.detectives[Watson] = 5;
+    s.detectives[Toby] = 6;
+    const uint16_t los = BIT(0) | BIT(7) | BIT(8);
+    CHECK(visibleSuspects(s) == los);
+    s.tokenUp = 0;
+    s.tokensUsed = 0xF;
+    s.hourglasses = 2;
+    const uint8_t walls[TILE_COUNT] = {2, 0, 0, 0, 0, 0, 0, 3, 2};
+
+    // Visible: White/Purple/Orange survive, the other six flip; no turn
+    // token to Jack (§6).
+    appealForWitnesses(&s, true);
+    CHECK(s.turn == 2);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        CHECK(s.board[i].suspectUp == (uint8_t)((los & BIT(i)) != 0));
+        CHECK(s.board[i].wallDir == walls[i]);  // flip = identity, §6 note
+        CHECK(s.board[i].suspect == i);
+    }
+    CHECK(s.hourglasses == 2);
+
+    // Not visible: the opposite three flip; Jack takes the token (§6).
+    GameState n;
+    fixture(n, 0);
+    n.board[0].wallDir = 2;
+    n.board[7].wallDir = 3;
+    n.board[8].wallDir = 2;
+    n.detectives[Holmes] = 0;
+    n.detectives[Watson] = 5;
+    n.detectives[Toby] = 6;
+    n.tokenUp = 0;
+    n.tokensUsed = 0xF;
+    n.hourglasses = 2;
+    appealForWitnesses(&n, false);
+    CHECK(n.turn == 2);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        CHECK(n.board[i].suspectUp == (uint8_t)((los & BIT(i)) == 0));
+    }
+    CHECK(n.hourglasses == 2 + TURN_TOKEN_HOURLASSES);
+}
+
+// An appeal on a fully flipped board: nothing left to flip, but the turn
+// still advances and the not-visible branch still scores the token.
+static void test_appealFullyFlipped() {
+    GameState s;
+    fixture(s, 0);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) s.board[i].suspectUp = 0;
+    s.hourglasses = 0;
+    s.tokenUp = 0;
+    s.tokensUsed = 0xF;
+    appealForWitnesses(&s, false);
+    CHECK(s.turn == 2);
+    CHECK(s.hourglasses == TURN_TOKEN_HOURLASSES);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        CHECK(s.board[i].suspectUp == 0);
+        CHECK(s.board[i].wallDir == 0);
+    }
+    CHECK(s.tokensUsed == 0 && s.rotatedTiles == 0);
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
@@ -771,6 +923,9 @@ int main() {
     test_moveFaces();
     test_exchangeConstraints();
     test_alibiTargets();
+    test_losUnion();
+    test_workedExampleS6();
+    test_appealFullyFlipped();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

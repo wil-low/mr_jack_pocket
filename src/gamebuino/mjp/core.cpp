@@ -361,19 +361,20 @@ static void ringLook(uint8_t pos, uint8_t *slot, uint8_t *dir) {
 }
 
 // 9-bit mask of the board slots currently in some detective's line of
-// sight (rules §6). Each detective sees the area on its side when that
-// side's street is open (no wall), then the street continues to the next
-// areas while both tiles' masks agree on the facing edges (a street only
-// continues while it keeps going in the same direction) — up to three
-// areas per detective.
+// sight (rules §6). Each detective sees the adjacent area when the side
+// FACING him is open (a wall there blocks everything), then the street
+// continues to the next areas while both tiles' masks agree on the facing
+// edges (a street only continues while it keeps going in the same
+// direction) — up to three areas per detective.
 uint16_t visibleSuspects(const GameState &state) {
     uint16_t mask = 0;
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
         uint8_t slot, dir;
         ringLook(state.detectives[d], &slot, &dir);
-        uint8_t bit = (uint8_t)(1u << dir);
-        // First area: seen only if the tile's inward side is open —
-        // a wall facing the detective blocks everything (rules §6).
+        // First area: seen only if the tile's inward side — the side
+        // FACING the detective (dir ^ 2), not the side he looks towards —
+        // is open; a wall facing him blocks everything (rules §6).
+        uint8_t bit = (uint8_t)(1u << (dir ^ 2));
         if ((tileStreetMask(state.board[slot]) & bit) == 0) continue;
         mask |= (uint16_t)(1u << slot);
         // Up to two more areas: the street continues only while the
