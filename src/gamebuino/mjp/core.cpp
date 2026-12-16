@@ -83,6 +83,8 @@ void initGame(GameState *state, uint32_t seed) {
     // Per-turn bookkeeping starts empty.
     state->tokensUsed = 0;
     state->rotatedTiles = 0;
+    state->jackSeen = 0;
+    state->continuing = 0;
 }
 
 // --- Plan step 5: street geometry helpers (pure functions) ---------------
@@ -399,6 +401,20 @@ bool isJackVisible(const GameState &state) {
 
 // --- Plan step 9: Appeal for Witnesses (rules §6) ---------------------------
 
+// Number of suspects still face-up on the board (shared by steps 9/10).
+// Flips only ever remove suspects — the appeal flips tiles per Mr. Jack's
+// claim, the Investigator's Alibi draw flips the drawn suspect — and a
+// truthful appeal never flips Mr. Jack's own tile, so the count only
+// decreases and stays >= 1 in honest play; <= 1 is the Investigator's
+// goal (rules §7), with 0 reachable only via a lying claim.
+static uint8_t countUpSuspects(const GameState &state) {
+    uint8_t n = 0;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspectUp != 0) n++;
+    }
+    return n;
+}
+
 // Mr. Jack's visibility claim drives which face-up tiles cannot be him
 // and get flipped to the Empty side; flip = identity keeps wallDir, and
 // suspect #2's Empty side becomes a crossing as a consequence (rules §1).
@@ -441,5 +457,65 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     } else {
         state->tokenUp = (uint8_t)(state->tokenUp ^ 0xFu);
     }
+
+    // Win-detection bookkeeping (plan step 10, rules §8): remember the
+    // visibility claim of THIS appeal. Both goals completed before turn 8
+    // -> enter §8 continuation mode (`continuing`): the game goes on
+    // until a LATER appeal has Mr. Jack visible (then the bit clears and
+    // the Investigator has won) or turn 8 ends. The completing appeal's
+    // own visibility does not count ("a subsequent turn", rules §8).
+    state->jackSeen = jackVisible ? 1 : 0;
+    bool bothGoals = state->hourglasses >= JACK_GOAL_HOURLASSES &&
+                     countUpSuspects(*state) <= 1;
+    if (state->turn <= MAX_TURNS && bothGoals) {
+        if (state->continuing) {
+            if (jackVisible) state->continuing = 0;  // resolved: he won
+            // else: the continuation holds until a later visible appeal
+        } else {
+            state->continuing = 1;
+        }
+    }
+}
+
+// --- Plan step 10: win detection (rules §7/§8) -----------------------------
+
+// Game over? Evaluated after the appeal for witnesses (rules §7: the game
+// ends when, AFTER an appeal, a goal is reached) — though the functions
+// are total and answer sensibly mid-turn too. Either goal ends the game
+// immediately (§3), EXCEPT the §8 special case: both goals in the same
+// turn before turn 8 keeps the game going (the `continuing` bit, set by
+// appealForWitnesses) until a later appeal sees Mr. Jack or turn 8 ends.
+bool gameFinished(const GameState &state) {
+    if (state.turn > MAX_TURNS) return true;  // turn 8 is over
+    bool h6 = state.hourglasses >= JACK_GOAL_HOURLASSES;
+    bool s1 = countUpSuspects(state) <= 1;
+    if (s1 && h6) return !state.continuing;  // §8: pending? then not over
+    return s1 || h6;
+}
+
+// The winner, meaningful once gameFinished() is true (rules §7/§8):
+// - one suspect remaining, Mr. Jack short of hourglasses -> Investigator
+//   (his goal, reached before or at the end of turn 8);
+// - six hourglasses without the one-suspect goal -> Mr. Jack;
+// - both goals at the end of turn 8 -> the visibility of the final appeal
+//   decides (jackSeen): seen -> Investigator, unseen -> Mr. Jack (§8);
+// - Mr. Jack unseen until the end of turn 8 -> Mr. Jack wins (§8).
+Player winner(const GameState &state) {
+    bool s1 = countUpSuspects(state) <= 1;
+    if (state.turn > MAX_TURNS) {
+        if (s1) {
+            // One suspect left at the end: with six hourglasses too, both
+            // goals were met at the end of turn 8 -> visibility decides;
+            // without them the Investigator's goal alone won.
+            bool h6 = state.hourglasses >= JACK_GOAL_HOURLASSES;
+            return (h6 && !state.jackSeen) ? MrJack : Investigator;
+        }
+        return MrJack;  // six hourglasses, or unseen until the end (§8)
+    }
+    // Ended before turn 8: either the one-suspect goal (plain win, or the
+    // §8 continuation resolved by a later visible appeal) or the six
+    // hourglasses.
+    if (s1) return Investigator;
+    return MrJack;
 }
 

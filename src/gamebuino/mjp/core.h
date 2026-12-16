@@ -112,6 +112,17 @@ struct GameState {
                                           // this turn — the two Rotation
                                           // actions may not hit the same tile
                                           // (rules §5.3)
+    // Win-detection bookkeeping (plan step 10, rules §8) — set by
+    // appealForWitnesses, still one 16-bit storage unit (15 of 16 bits
+    // used). Zeroed by initGame.
+    uint16_t jackSeen : 1;                // Mr. Jack was visible at the most
+                                          // recent appeal
+    uint16_t continuing : 1;              // §8 continuation mode: both goals
+                                          // were achieved before turn 8; the
+                                          // game only ends when a later
+                                          // appeal has him visible (the bit
+                                          // then clears, Investigator wins)
+                                          // or turn 8 ends
     uint32_t rng;                         // seedable PRNG state (xorshift32)
 };
 
@@ -226,12 +237,38 @@ bool isJackVisible(const GameState &state);
 // Afterwards the per-turn bookkeeping resets and `turn` advances; the
 // start of the new turn follows rules §5.1/§5.2 — odd turns the tokens
 // are thrown (random via nextRandom), even turns they are all flipped.
-// Game-over detection (turn > MAX_TURNS, goals met) is plan step 10.
+// Win-detection bookkeeping (step 10) is updated here: jackSeen records
+// the visibility claim, and the §8 continuation bit tracks "both goals
+// achieved before turn 8" (resolved when a later appeal has Jack visible).
 void appealForWitnesses(GameState *state, bool jackVisible);
 
+// Plan step 10 — win detection (rules §7/§8), evaluated after the appeal
+// for witnesses (the only point where hourglasses change and tiles flip).
+// A suspect "remains" while its tile shows the Suspect side up; the count
+// only ever drops (flips remove suspects, and an appeal never flips Mr.
+// Jack's own tile), so <=1 is the Investigator's goal — 0 is reachable
+// when the Investigator's own Alibi draw flips Mr. Jack's tile, which
+// unmasks him just the same.
+//
+//   suspects <= 1                            -> Investigator's goal (§7)
+//   hourglasses >= JACK_GOAL_HOURLASSES      -> Mr. Jack's goal (§7)
+//
+// The game ends as soon as either goal is reached (§3) or turn 8 ends —
+// except the §8 special case: both goals in the same turn before turn 8
+// keeps the game going (the `continuing` bit, set by appealForWitnesses)
+// until a later appeal has Mr. Jack visible or turn 8 ends.
+bool gameFinished(const GameState &state);
+
+// The winner, meaningful once gameFinished() is true (rules §7/§8):
+// - one suspect remaining, Mr. Jack short of six hourglasses →
+//   Investigator;
+// - six hourglasses without the one-suspect goal → Mr. Jack;
+// - both goals at the end of turn 8 → visibility of that appeal decides
+//   (jackSeen): seen → Investigator, unseen → Mr. Jack (§8);
+// - Mr. Jack unseen until the end of turn 8 → Mr. Jack wins (§8).
+Player winner(const GameState &state);
+
 // TODO: implement (stub bodies in core.cpp):
-// - bool gameFinished(const GameState &state);
-// - Player winner(const GameState &state);
 // - void aiChooseMove(const GameState &state, const AIConfig &config,
 //                     Move *out);
 

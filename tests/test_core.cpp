@@ -100,7 +100,8 @@ static bool sameState(const GameState &a, const GameState &b) {
     if (a.turn != b.turn || a.hourglasses != b.hourglasses ||
         a.deckPos != b.deckPos || a.jackIdentity != b.jackIdentity ||
         a.tokenUp != b.tokenUp || a.tokensUsed != b.tokensUsed ||
-        a.rotatedTiles != b.rotatedTiles || a.rng != b.rng) {
+        a.rotatedTiles != b.rotatedTiles || a.rng != b.rng ||
+        a.jackSeen != b.jackSeen || a.continuing != b.continuing) {
         return false;
     }
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
@@ -424,12 +425,161 @@ static void test_appealForWitnesses() {
     CHECK(e.turn == MAX_TURNS + 1);
 }
 
+// --- Step 10: gameFinished / winner (rules §7/§8) -------------------------
+
+// Controlled LOS fixture: N-walled board, Holmes@0/Watson@3/Toby@6 ->
+// LOS = {0,1,2} (see test_appealForWitnesses).
+static void fixtureLos(GameState &s) {
+    fixture(s, 0);
+    s.detectives[Holmes] = 0;
+    s.detectives[Watson] = 3;
+    s.detectives[Toby] = 6;
+    s.tokenUp = 0;
+    s.tokensUsed = 0xF;
+}
+
+static void test_winDetection() {
+    GameState s;
+    initGame(&s, 42);
+    CHECK(!gameFinished(s));                 // fresh game: nobody won
+    CHECK(s.jackSeen == 0 && s.continuing == 0);
+    CHECK(sizeof(GameState) == 32);          // bits fit the 16-bit unit
+
+    // Six hourglasses while suspects remain -> Mr. Jack (§7).
+    GameState j;
+    initGame(&j, 42);
+    j.hourglasses = JACK_GOAL_HOURLASSES;
+    CHECK(gameFinished(j));
+    CHECK(winner(j) == MrJack);
+
+    // One suspect, no hourglasses -> Investigator (§7), before turn 8.
+    GameState g;
+    initGame(&g, 42);
+    for (uint8_t i = 1; i < TILE_COUNT; i++) g.board[i].suspectUp = 0;
+    CHECK(gameFinished(g));
+    CHECK(winner(g) == Investigator);
+
+    // One suspect reached by an appeal before turn 8 (hourglasses < 6):
+    // plain Investigator win, NOT the §8 continuation.
+    GameState m;
+    fixtureLos(m);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        m.board[i].suspectUp = (i == 0 || i == 1 || i == 2 || i == 8);
+    }
+    m.hourglasses = 0;
+    appealForWitnesses(&m, false);   // flips 0,1,2 -> slot 8 remains
+    CHECK(m.turn == 2);
+    CHECK(gameFinished(m));
+    CHECK(winner(m) == Investigator);
+    CHECK(m.continuing == 0);
+
+    // §8 continuation: both goals completed before turn 8 by a NOT-visible
+    // appeal (5+1 hourglasses, flip leaves one suspect) -> the game goes
+    // on; a later not-visible appeal keeps it going; a later VISIBLE
+    // appeal resolves it for the Investigator.
+    GameState c;
+    fixtureLos(c);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        c.board[i].suspectUp = (i <= 2 || i == 5);
+    }
+    c.hourglasses = 5;
+    appealForWitnesses(&c, false);   // +1 hourglass, flips 0,1,2
+    CHECK(c.hourglasses == 6);
+    CHECK(c.turn == 2);
+    CHECK(c.continuing == 1);
+    CHECK(!gameFinished(c));         // §8: the game continues
+    appealForWitnesses(&c, false);   // still unseen -> continuation holds
+    CHECK(c.continuing == 1);
+    CHECK(c.hourglasses == 7);
+    CHECK(!gameFinished(c));
+    appealForWitnesses(&c, true);    // seen later -> Investigator wins
+    CHECK(c.continuing == 0);
+    CHECK(gameFinished(c));
+    CHECK(winner(c) == Investigator);
+
+    // §8 with a VISIBLE completing appeal: Mr. Jack's alibi draw brings
+    // him to six hourglasses during the Manhunt, the visible appeal
+    // reduces to one suspect — same turn, before turn 8 -> the game
+    // CONTINUES; the completing appeal's own visibility does not count
+    // ("a subsequent turn", §8). Resolved by the next visible appeal.
+    GameState a;
+    fixtureLos(a);
+    uint8_t val = pgm_read_byte(&ALIBI_HOURLASSES[a.deck[a.deckPos]]);
+    a.hourglasses = (uint8_t)(JACK_GOAL_HOURLASSES - val);
+    a.tokenUp = 0xF;                 // slot0 Alibi, slot1 MoveToby, ...
+    a.tokensUsed = 0;
+    CHECK(applyMove(&a, mv(ActionMoveToby, Toby, 1)));  // pick #0 Invest.
+    CHECK(applyMove(&a, mv(ActionAlibi)));              // pick #1 MrJack
+    CHECK(a.hourglasses == JACK_GOAL_HOURLASSES);
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        a.board[i].suspectUp = (i == 0 || i == 5);
+    }
+    appealForWitnesses(&a, true);    // visible: flips 5, leaves slot 0
+    CHECK(a.continuing == 1);        // same-turn visibility ignored
+    CHECK(!gameFinished(a));
+    appealForWitnesses(&a, true);    // later visible appeal resolves it
+    CHECK(a.continuing == 0);
+    CHECK(gameFinished(a));
+    CHECK(winner(a) == Investigator);
+
+    // End of turn 8, both goals, NOT seen on the final appeal -> Mr. Jack
+    // wins (§8: unseen until the end).
+    GameState e;
+    fixtureLos(e);
+    e.turn = MAX_TURNS;
+    e.hourglasses = 5;
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        e.board[i].suspectUp = (i <= 2 || i == 5);
+    }
+    appealForWitnesses(&e, false);   // +1 hourglass, flips 0,1,2, turn 9
+    CHECK(e.turn == MAX_TURNS + 1);
+    CHECK(gameFinished(e));
+    CHECK(winner(e) == MrJack);
+
+    // End of turn 8, both goals, seen on the final appeal -> Investigator
+    // wins (§8: visibility decides). The six hourglasses stand in for
+    // ones reached during turn 8's Manhunt (a visible appeal adds none).
+    GameState v;
+    fixtureLos(v);
+    v.turn = MAX_TURNS;
+    v.hourglasses = JACK_GOAL_HOURLASSES;
+    for (uint8_t i = 0; i < TILE_COUNT; i++) {
+        v.board[i].suspectUp = (i == 0 || i == 5);
+    }
+    appealForWitnesses(&v, true);    // flips 5, leaves slot 0, turn 9
+    CHECK(v.turn == MAX_TURNS + 1);
+    CHECK(v.jackSeen == 1);
+    CHECK(gameFinished(v));
+    CHECK(winner(v) == Investigator);
+
+    // End of turn 8, one suspect, hourglasses < 6 -> Investigator (§7:
+    // one suspect remains by the end of turn 8).
+    GameState o;
+    initGame(&o, 42);
+    o.turn = MAX_TURNS;
+    for (uint8_t i = 1; i < TILE_COUNT; i++) o.board[i].suspectUp = 0;
+    o.tokenUp = 0;
+    o.tokensUsed = 0xF;
+    appealForWitnesses(&o, false);   // +1 hourglass (< 6), turn 9
+    CHECK(gameFinished(o));
+    CHECK(winner(o) == Investigator);
+
+    // End of turn 8, nobody's goal met, Mr. Jack unseen -> he wins (§8).
+    GameState n;
+    fixtureLos(n);
+    n.turn = MAX_TURNS;
+    appealForWitnesses(&n, false);   // hourglasses 1, 6 suspects remain
+    CHECK(gameFinished(n));
+    CHECK(winner(n) == MrJack);
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
     test_visibleSuspects();
     test_isJackVisible();
     test_appealForWitnesses();
+    test_winDetection();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
