@@ -1,6 +1,6 @@
 #include "core.h"
 
-#include "progmem.h"  // RING_SETUP (PROGMEM; host-safe on non-AVR builds)
+#include "progmem.h"  // TOKEN_PAIRING, RING_SETUP (PROGMEM; host-safe)
 
 // Pure game logic implementation (rules, move engine, AI) — see doc/rules.md
 // and doc/plan.md. No Arduino dependencies; compiled into the sketch and the
@@ -159,3 +159,88 @@ bool isWall(const GameState &state, uint8_t slot, uint8_t dir) {
     if (slot >= TILE_COUNT || dir >= 4) return false;
     return (tileStreetMask(state.board[slot]) & (uint8_t)(1u << dir)) == 0;
 }
+
+// --- Plan step 6: move legality (rules §5.1–§5.3) --------------------------
+
+// The face currently up on token slot `slot` (0..3): tokenUp's bit picks
+// side A or B of the fixed TOKEN_PAIRING (progmem.h). Tokens are thrown
+// (odd turns) / flipped (even turns), NOT parity-derived.
+static uint8_t tokenFace(uint8_t tokenUp, uint8_t slot) {
+    return pgm_read_byte(&TOKEN_PAIRING[2 * slot + ((tokenUp >> slot) & 1)]);
+}
+
+// Number of consumed token bits in the tokensUsed mask.
+static uint8_t tokensUsedCount(uint16_t used) {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
+        if ((used >> i) & 1u) n++;
+    }
+    return n;
+}
+
+// Which player performs pick #n of the current turn, where n is the number
+// of picks already made (rules §5.1/§5.2): the starter picks first, the
+// other player picks the next two (order free), the starter takes the last.
+// Odd turns start with the Investigator, even turns with Mr. Jack.
+static Player currentPicker(const GameState &state) {
+    Player starter = (state.turn & 1) ? Investigator : MrJack;
+    uint8_t pick = tokensUsedCount(state.tokensUsed);
+    if (pick == 1 || pick == 2) return (Player)(starter ^ 1);
+    return starter;
+}
+
+// Legality of a single action within the current turn. The action must be
+// the up-face of an UNCONSUMED token slot (with all 4 consumed the turn is
+// over and nothing is legal), and the targets must satisfy the action's
+// rules. Who may act when is encoded via currentPicker: the Joker pass is
+// Mr. Jack's alone (rules §5.3). See core.h for the per-action target
+// semantics.
+bool isLegalMove(const GameState &state, const Move &move) {
+    // The action must match some unconsumed token's up-face. Two Rotation
+    // slots are interchangeable — either suffices here; the same-tile
+    // prohibition is enforced per-move via rotatedTiles below.
+    bool slotFound = false;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if ((state.tokensUsed >> t) & 1u) continue;
+        if (tokenFace(state.tokenUp, t) == move.action) {
+            slotFound = true;
+            break;
+        }
+    }
+    if (!slotFound) return false;
+
+    switch (move.action) {
+        case ActionMoveHolmes:
+        case ActionMoveWatson:
+        case ActionMoveToby:
+            // targetA must be this action's detective, targetB 1 or 2
+            // clockwise steps (ring positions wrap, never invalid).
+            return move.targetA == (uint8_t)(move.action - ActionMoveHolmes) &&
+                   move.targetB >= 1 && move.targetB <= 2;
+        case ActionJoker:
+            if (move.targetA >= DETECTIVE_COUNT) return false;
+            if (move.targetB == 0) {
+                // Pass: only Mr. Jack may leave the tokens in place.
+                return currentPicker(state) == MrJack;
+            }
+            return move.targetB <= 2;  // 1 or 2 clockwise steps
+        case ActionRotation:
+            // Slot on board, 1–3 clockwise turns, not already rotated
+            // this turn (the two Rotation tokens may not share a tile).
+            if (move.targetA >= TILE_COUNT) return false;
+            if (move.targetB < 1 || move.targetB > 3) return false;
+            return (state.rotatedTiles & (uint16_t)(1u << move.targetA)) == 0;
+        case ActionExchange:
+            // Two distinct slots on the board.
+            if (move.targetA >= TILE_COUNT || move.targetB >= TILE_COUNT) {
+                return false;
+            }
+            return move.targetA != move.targetB;
+        case ActionAlibi:
+            // No targets.
+            return move.targetA == 0 && move.targetB == 0;
+        default:
+            return false;  // ActionNone or out of range
+    }
+}
+

@@ -167,8 +167,18 @@ uint8_t neighbours(uint8_t slot, uint8_t *out);
 // True if a wall (building, closed side) faces `dir` on this slot's tile.
 bool isWall(const GameState &state, uint8_t slot, uint8_t dir);
 
+// Plan step 6 — move legality (rules §5.1–§5.3). A move is legal iff its
+// action is the up-face of an unconsumed token slot (face =
+// TOKEN_PAIRING[2*slot + bit of tokenUp]; the two Rotation slots are
+// interchangeable) and its targets satisfy the action's rules: detective
+// moves/Joker take 1–2 clockwise ring steps, Joker may pass (targetB = 0)
+// only when the current pick belongs to Mr. Jack (pick order: starter,
+// other, other, starter per rules §5.1/§5.2), Rotation takes an unrotated
+// slot with 1–3 turns, Exchange takes two distinct slots, Alibi takes no
+// targets. With all 4 tokens consumed the turn is over — no legal move.
+bool isLegalMove(const GameState &state, const Move &move);
+
 // TODO: implement (stub bodies in core.cpp):
-// - bool isLegalMove(const GameState &state, const Move &move);
 // - bool applyMove(GameState *state, const Move &move);
 // - uint16_t visibleSuspects(const GameState &state); // LOS bitmask, on demand
 // - bool isJackVisible(const GameState &state);
