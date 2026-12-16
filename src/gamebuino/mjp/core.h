@@ -108,7 +108,7 @@ struct GameState {
 // AI search configuration. Stub: levels and depths are placeholders until
 // the AI is implemented.
 struct AIConfig {
-    uint8_t level; // search level / skill
+    uint8_t level; // search level / skill; 0 = Human (no AI search)
     uint8_t depth; // maximum search depth in plies
 };
 
