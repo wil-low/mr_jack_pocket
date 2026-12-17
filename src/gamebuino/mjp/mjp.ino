@@ -173,6 +173,11 @@ static void drawBoard(bool appealShowing) {
     // rect + digit, the empty side is plain art (rules §2.1: flip =
     // identity, only suspectUp changes).
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        // Exchange (Tile2): blink the locked first tile — the WHOLE tile
+        // toggles (no cursor frame), same phase as the token blink.
+        if (uiStage == UiStage::Tile2 && s == uiTile
+            && !((millis() >> 8) & 1u))
+            continue;
         uint8_t x = BOARD_X + (s % 3) * PITCH;
         uint8_t y = BOARD_Y + (s / 3) * PITCH;
         gb.display.drawBitmap(x, y, bmp_tile,
@@ -368,12 +373,6 @@ static void drawCursor() {
         uint8_t t = (uiStage == UiStage::Tile2) ? uiTile2 : uiTile;
         uint8_t x = BOARD_X + (t % 3) * PITCH - 1;
         uint8_t y = BOARD_Y + (t / 3) * PITCH - 1;
-        // Exchange: while the second tile is picked (Tile2), blink the
-        // locked first tile (uiTile) — same phase as the token blink.
-        if (uiStage == UiStage::Tile2 && ((millis() >> 8) & 1u)) {
-            gb.display.drawRect(BOARD_X + (uiTile % 3) * PITCH - 1,
-                                BOARD_Y + (uiTile / 3) * PITCH - 1, 15, 15);
-        }
         gb.display.drawRect(x, y, 15, 15);
         break;
     }
