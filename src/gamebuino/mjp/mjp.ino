@@ -621,11 +621,11 @@ static void handlePick(uint8_t btn) {
 // --- AI key playback --------------------------------------------------------
 // The AI's move is compiled into the key sequence the pick state machine
 // would take from the canonical post-reset cursor state, then played back
-// one key per AI_KEY_DELAY_MS (after an initial "thinking" pause). Real
-// buttons are swallowed while a sequence is pending, so the human cannot
-// interleave with Mr Jack's pick.
+// one key per AI_KEY_DELAY_MS pause — every key, including the first
+// (the old extra "thinking" pause before the first key was removed on
+// user request). Real buttons are swallowed while a sequence is pending,
+// so the human cannot interleave with Mr Jack's pick.
 #define AI_KEY_DELAY_MS 500
-#define AI_THINK_DELAY_MS 500
 #define AI_KEY_QUEUE 20
 
 static uint8_t aiKeyBuf[AI_KEY_QUEUE];
@@ -745,7 +745,7 @@ static void aiEnsureKeys() {
     aiTokensAtBuild = gameState.tokensUsed;
     buildAiKeys(move);
     aiQueueActive = true;
-    aiKeyNextMs = millis() + AI_THINK_DELAY_MS;
+    aiKeyNextMs = millis() + AI_KEY_DELAY_MS;
 }
 
 // Next key event: a queued AI key once its delay has elapsed, else a real
