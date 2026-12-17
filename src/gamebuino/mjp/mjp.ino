@@ -300,6 +300,9 @@ static void drawBoard(bool appealShowing) {
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
         if (spent) x += 7;
         bool selected = (uiStage != UiStage::PickToken) && (i == uiToken);
+        uint8_t face = tokenFaceUp(i);
+        const auto frame = (face == ActionRotation || face == ActionExchange || face == ActionAlibi) ?
+            bmp_token_action : bmp_token_character;
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
         if (!(selected && blinkOff)) drawTokenFace(x, y, tokenFaceUp(i));
     }
