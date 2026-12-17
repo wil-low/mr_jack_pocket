@@ -95,7 +95,7 @@ static uint32_t pickRandomSeed() {
 #define BOARD_Y 3
 #define PITCH 14
 #define TOKEN_X 69
-#define TOKEN_Y0 3
+#define TOKEN_Y0 4
 #define TOKEN_STEP 11
 
 // The tile art's wall faces north; rotate it so the wall faces wallDir.
@@ -656,6 +656,7 @@ static void handlePick(uint8_t btn) {
 // which proved unreliable on the device. Real buttons are swallowed while
 // a sequence is pending, so the human cannot interleave with the AI's pick.
 #define AI_KEY_DELAY_MS 500
+#define AI_THINK_PAUSE_MS 100 // pause before the blocking search (user)
 #define AI_STEP_QUEUE 4 // token + up to two sets + commit
 
 enum AiStepKind : uint8_t {
@@ -678,6 +679,8 @@ static uint8_t aiStepCount;
 static uint8_t aiStepPos;
 static bool aiStepActive;
 static uint32_t aiStepNextMs;
+static bool aiThinking;
+static uint32_t aiThinkNextMs;
 static uint16_t aiTokensAtBuild;
 static Move aiPending;
 
@@ -800,6 +803,15 @@ static void aiEnsureSteps() {
         return;
     }
     if (currentPicker(gameState) != aiSide()) return;
+    // 100 ms "thinking" pause before the blocking search, so the parked
+    // cursor is on screen for a beat first (user request).
+    if (!aiThinking) {
+        aiThinking = true;
+        aiThinkNextMs = millis() + AI_THINK_PAUSE_MS;
+        return;
+    }
+    if ((int32_t)(millis() - aiThinkNextMs) < 0) return;
+    aiThinking = false;
     Move move;
     const AIConfig &cfg = (aiSide() == MrJack) ? AI_JACK : AI_INVESTIGATOR;
     aiChooseMove(&gameState, cfg, &move);
@@ -999,6 +1011,7 @@ static void startGame() {
     aiStepActive = false;
     aiStepCount = 0;
     aiStepPos = 0;
+    aiThinking = false;
     resetPickCursor();
     phase = Phase::Playing;
 }
