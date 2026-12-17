@@ -159,4 +159,13 @@ const HelpPage helpPages[] PROGMEM = {
 // Help footer on every page: A/C goes back.
 const char helpFooter[] PROGMEM = "\25 back";
 
+// Victory jingles (ported from top_cap): word = (duration << 8) |
+// (pitch << 2), durations in 20 FPS frames, pitch 63 = rest.
+// Fast victory fanfare: C5 E5 G5 C6 - pause - G5 C6 (held).
+const uint16_t patternVictory[] PROGMEM = {0x0268, 0x0278, 0x0288, 0x0298,
+                                           0x02FC, 0x0288, 0x0698, 0x0000};
+// Sad-trombone "wah wah waaah": descending semitones G5 F#5 F5, E5 held.
+const uint16_t patternDefeat[] PROGMEM = {0x0388, 0x0384, 0x0380, 0x067C,
+                                         0x0000};
+
 #endif  // MJP_PROGMEM_H

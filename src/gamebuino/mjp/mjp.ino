@@ -1090,7 +1090,16 @@ void loop() {
                 if (ack) {
                     appealStage = AppealStage::Off;
                     resetPickCursor();
-                    if (gameFinished(gameState)) phase = Phase::GameOver;
+                    if (gameFinished(gameState)) {
+                        phase = Phase::GameOver;
+                        // Victory jingles (top_cap patterns): the fast
+                        // fanfare for an Investigator (player 0) win, the
+                        // sad trombone for a Mr Jack (player 1) win.
+                        if (winner(gameState) == Investigator)
+                            gb.sound.playPattern(patternVictory, 0);
+                        else
+                            gb.sound.playPattern(patternDefeat, 0);
+                    }
                 }
             } else if ((gameState.tokensUsed & 0xFu) != 0xFu) {
                 aiEnsureSteps();
