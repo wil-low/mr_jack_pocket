@@ -42,6 +42,20 @@ const uint8_t ALIBI_HOURLASSES[DECK_SIZE] PROGMEM = {
     0, 0, 1, 1, 1, 1, 1, 1, 2,
 };
 
+// ---------------------------------------------------------------------------
+// Convex suspect-shield values for the AI evaluation (core.cpp
+// aiShieldTerm): the value of n face-up suspects from Mr Jack's point of
+// view. The marginal grows as n shrinks — one remaining suspect is the
+// Investigator's goal (rules §7), so the last suspects are worth the
+// most (the old linear x40 mispriced the endgame). Scaled to fit one
+// byte; low-n values match or beat the old linear term, mid-game
+// compresses. Index 0 is unused (zero face-up suspects is terminal).
+// 10 bytes.
+// ---------------------------------------------------------------------------
+const uint8_t EVAL_SUSPECT_SHIELD[10] PROGMEM = {
+    0, 30, 85, 130, 165, 195, 218, 234, 243, 250,
+};
+
 // Worth of a taken turn token in hourglasses. rules.md §1: the token's
 // reverse "show[s] an Hourglass" (singular) and the numerals 1–8 are a
 // progression / start-player aid (§2.4); §6 places the taken token "hourglass

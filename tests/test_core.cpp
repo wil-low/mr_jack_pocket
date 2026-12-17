@@ -1270,6 +1270,98 @@ static void test_aiChooseMove() {
     CHECK(moveKey(mg) == moveKey(mh));
 }
 
+// --- AI evaluation terms (MJP_EVAL_TESTS build; tests/run.sh) ------------
+
+static void test_evalTerms() {
+#ifdef MJP_EVAL_TESTS
+    // Shield table: monotone in n, and the marginal grows as n shrinks
+    // (convex — the last suspects are worth most, rules §7).
+    for (uint8_t n = 1; n < 9; n++) {
+        CHECK(pgm_read_byte(&EVAL_SUSPECT_SHIELD[n + 1]) >
+              pgm_read_byte(&EVAL_SUSPECT_SHIELD[n]));
+    }
+    for (uint8_t n = 1; n + 1 < 9; n++) {
+        int m1 = (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[n + 1]) -
+                 (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[n]);
+        int m2 = (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[n + 2]) -
+                 (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[n + 1]);
+        CHECK(m1 >= m2);
+    }
+
+    // Shield: nine face-up suspects at setup -> full table value; one
+    // flipped tile drops it by exactly the table delta.
+    GameState s;
+    initGame(&s, 77);
+    struct MjpEvalTerms t = mjpTestEvalTerms(&s, true);
+    CHECK(t.shield == 250);
+    uint8_t slot = 0;
+    while (s.board[slot].suspectUp == 0) slot++;
+    s.board[slot].suspectUp = 0;
+    CHECK(mjpTestEvalTerms(&s, true).shield == 243);
+
+    // Exposure: initGame's setup rotations wall every detective off, so
+    // k = 0 and the penalty is zero; opening Holmes's street (ring pos
+    // 11, looking E at slot 0 — wallDir 3 faces him at setup) can put
+    // suspects in his LOS. Formula: -EVAL_CLUSTER_W * min(k, n-k)
+    // (EVAL_CLUSTER_W = 15 in core.cpp — keep in sync).
+    GameState e;
+    initGame(&e, 77);
+    CHECK(mjpTestEvalTerms(&e, true).exposure == 0);
+    e.board[0].wallDir = 1;  // W side open -> Holmes sees into slot 0
+    uint16_t los = visibleSuspects(e);
+    uint8_t k = 0;
+    for (uint8_t x = 0; x < TILE_COUNT; x++) {
+        if ((los & (uint16_t)(1u << x)) && e.board[x].suspectUp != 0) k++;
+    }
+    CHECK(k >= 1);
+    uint8_t spread = (k < (uint8_t)(TILE_COUNT - k)) ? k
+                                                     : (uint8_t)(TILE_COUNT - k);
+    CHECK(mjpTestEvalTerms(&e, true).exposure == -(int)15 * (int)spread);
+
+    // Grouping: RING_SETUP {11, 3, 7} sits at circular ring distance 4
+    // per pair (sum 12); grouped detectives (2, 3, 4) sum to 4. Penalty
+    // is -EVAL_GROUP_W per ring step of spread (EVAL_GROUP_W = 5 — sync).
+    GameState g;
+    initGame(&g, 77);
+    CHECK(mjpTestEvalTerms(&g, true).grouping == -60);  // -5 * 12
+    g.detectives[Holmes] = 2;
+    g.detectives[Watson] = 3;
+    g.detectives[Toby] = 4;
+    CHECK(mjpTestEvalTerms(&g, true).grouping == -20);  // -5 * 4
+
+    // No-peek hourglass fix: the Investigator's expected-case evaluation
+    // must not see Mr Jack's secret total — only hourglassesSeen.
+    GameState h;
+    initGame(&h, 123);
+    h.hourglassesSeen = 2;
+    h.hourglasses = 2;
+    int inv2 = mjpTestEval(&h, false);
+    int jack2 = mjpTestEval(&h, true);
+    h.hourglasses = 5;  // secret Alibi progress — invisible to the seat
+    CHECK(mjpTestEval(&h, false) == inv2);
+    // His own seat does see it: base 3*60 + pacing 3*5*8 (turn 1).
+    CHECK(mjpTestEval(&h, true) == jack2 + 300);
+    // The expected eval does track the public count: +2 seen = +2*60
+    // (no pacing below 4).
+    h.hourglasses = 0;
+    h.hourglassesSeen = 0;
+    int invSeen0 = mjpTestEval(&h, false);
+    h.hourglassesSeen = 2;
+    CHECK(mjpTestEval(&h, false) == invSeen0 + 120);
+
+    // Pacing: at hg >= 4 the bonus scales with turns left (turn 1 -> 8
+    // left vs turn 5 -> 4 left: 3*4*8 vs 3*4*4).
+    GameState p;
+    initGame(&p, 55);
+    p.hourglasses = 4;
+    p.hourglassesSeen = 4;
+    int early = mjpTestEval(&p, true);
+    p.turn = 5;
+    int late = mjpTestEval(&p, true);
+    CHECK(early == late + 48);  // 96 - 48
+#endif // MJP_EVAL_TESTS
+}
+
 int main() {
     test_isLegalMove();
     test_applyMove();
@@ -1292,6 +1384,7 @@ int main() {
     test_snapshotReplay();
     test_section8Playthrough();
     test_aiChooseMove();
+    test_evalTerms();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

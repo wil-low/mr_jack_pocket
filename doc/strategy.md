@@ -40,25 +40,45 @@ reproducible from the seed.
 ## Evaluation
 
 `aiEvaluate` is written from **Mr. Jack's point of view** (positive = good
-for him), integers only:
+for him), integers only. The board terms live in `aiEvaluateCore`; the
+hourglass term is added by the caller with the hourglass count the seat may
+know (`hourglassTerm` — the true total for Mr. Jack, the public
+`hourglassesSeen` for the Investigator; that split is what keeps the
+Investigator's tree no-peek, see below).
 
 | Term | Weight | Meaning |
 |------|--------|---------|
-| suspects still face-up | × 40 | his shield (one-suspect goal works against him) |
-| his hourglass count | × 60 | his goal |
-| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 8 | pressure proxy |
+| suspects still face-up | table 30..250 | his shield, **convex**: the marginal grows as the count shrinks — ≤1 suspect is the Investigator's goal (§7), so the last suspects are worth most (`EVAL_SUSPECT_SHIELD`, progmem.h; replaces the old linear ×40, which mispriced the endgame) |
+| his hourglass count | × 60 + pacing | his goal; at hg ≥ 4 a bonus `3 × hg × turns-left` rewards converting early (§7/§8) |
+| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 8 | pressure proxy (wall-blind — kept from step 15) |
+| LOS exposure | −15 × min(k, n−k) | k = face-up suspects in the union line of sight. The appeal flips the in-LOS set (not-visible claim) or its complement (visible claim), so the shield loss peaks near k = n/2 — Mr. Jack's tree steers away from it (scatter the suspects), the Investigator's minimisation steers towards it ("half light, half dark") |
+| detective grouping | −5 × pairwise ring gap | Mr. Jack prefers the detectives grouped, the Investigator's minimisation prefers them spread |
 
-`ringLook` / `ringSteps` reuse the same LOS geometry as the rules engine.
+The last two terms are seat-symmetric board quantities: minimax flips the
+incentive, so one term produces the two opposite player strategies (the
+forum notes that started this rework — Jack scatters and groups, Sherlock
+splits suspects and spreads detectives). The genuinely seat-specific part
+is the hidden-information handling below. `ringLook` / `ringSteps` /
+`detectiveLos` reuse the same LOS geometry as the rules engine.
 
 ## Hidden information
 
 Only Mr. Jack's own search reads `jackIdentity` (`peek`). The
 Investigator's tree never peeks: leaves evaluate `aiEvaluateExpected`, the
-mean of `aiEvaluate` over every still face-up suspect taken as Jack (probe
-state copies); zero face-up scores as a lost game. That is why the two
-seats play different games from the same state. The appeal claim node still
-maximizes over both claims in the Investigator's tree — Mr. Jack decides,
-and the tree assumes he decides well.
+mean of `aiEvaluateCore` over every still face-up suspect taken as Jack
+(probe state copies); zero face-up scores as a lost game. That is why the
+two seats play different games from the same state. The appeal claim node
+still maximizes over both claims in the Investigator's tree — Mr. Jack
+decides, and the tree assumes he decides well.
+
+The hourglass split belongs to the same guarantee: `aiEvaluateExpected`
+adds `hourglassTerm(state, hourglassesSeen)` — the public part only. Mr.
+Jack's secret Alibi draws live in `state.hourglasses` (the omniscient
+state), and the old leaf evaluation read that total directly at every
+Investigator leaf — a no-peek leak, fixed in the eval rework (the
+Investigator's leaves now see the public count only). Unit-tested via the
+`MJP_EVAL_TESTS` hooks (`mjpTestEval`): changing only the secret total
+must not move the expected-case score.
 
 ## Levels
 
@@ -74,13 +94,19 @@ ATmega328 stack — the reason in-game depth stays at 2 despite the cap of 6
 
 ## Known weaknesses (step-16 matrix, see progress.txt)
 
-- Strong **Investigator-seat bias** in mirrors (~26/6 at L1, ~27/5 at L2
-  toward the Investigator).
-- Mr. Jack wins ~55–65% vs an equal/weaker Investigator seat but under 60%
-  vs random on his own seat.
-- Depth-5 Jack went 3/8 vs L1 (small sample: over-commit at depth or noise).
-- Heuristic weights are untuned; the matrix plays appeals truthfully, so
-  the claim-decision node is measured only inside the tree.
+- **Investigator-seat bias** in mirrors remains but shrank after the eval
+  rework: ~18/14 at L1, ~25/7 at L2 toward the Investigator (was 26/6 and
+  27/5). The first-pick advantage of the seat is structural.
+- Mr. Jack's seat improved with the rework: vs random 24/32 (L1), 30/32
+  (L2), 26/32 (L3), 28/32 (L4); vs an equal/weaker Investigator seat he
+  wins the ladders too (e.g. L2-Jack 18/32 vs L1).
+- Depth-5 Jack went 3/8 vs L1 before the rework, 5/8 after (small sample
+  either way: over-commit at depth or noise).
+- Heuristic weights are untuned initial values (`EVAL_CLUSTER_W`,
+  `EVAL_GROUP_W`, `EVAL_PACE_W`, the shield table); the matrix plays
+  appeals truthfully, so the claim-decision node is measured only inside
+  the tree. The distance term is still wall-blind (ring steps to the
+  position that *could* look at Jack's tile).
 - **Known even-turn faces are never exploited.** The tree does model turn
   transitions — the appeal node applies the deterministic `tokenUp ^= 0xF`
   on even turns (the re-throw on odd turns) and later plies enumerate

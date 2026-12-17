@@ -379,32 +379,39 @@ static void ringLook(uint8_t pos, uint8_t *slot, uint8_t *dir) {
     }
 }
 
+// 9-bit mask of the board slots detective d currently looks at (rules
+// §6). He sees the adjacent area when the side FACING him is open (a wall
+// there blocks everything), then the street continues to the next areas
+// while both tiles' masks agree on the facing edges (a street only
+// continues while it keeps going in the same direction) — up to three
+// areas per detective.
+static uint16_t detectiveLos(const GameState &state, uint8_t d) {
+    uint8_t slot, dir;
+    ringLook(state.detectives[d], &slot, &dir);
+    // First area: seen only if the tile's inward side — the side FACING
+    // the detective (dir ^ 2), not the side he looks towards — is open;
+    // a wall facing him blocks everything (rules §6).
+    uint8_t bit = (uint8_t)(1u << (dir ^ 2));
+    if ((tileStreetMask(state.board[slot]) & bit) == 0) return 0;
+    uint16_t mask = (uint16_t)(1u << slot);
+    // Up to two more areas: the street continues only while the facing
+    // edge between consecutive tiles is open on both sides.
+    for (uint8_t step = 0; step < 2; step++) {
+        uint8_t next = neighbourSlot(slot, dir);
+        if (next == 0xFF) break;  // board edge
+        if (!edgeOpen(state, slot, next)) break;  // wall ahead
+        slot = next;
+        mask |= (uint16_t)(1u << slot);
+    }
+    return mask;
+}
+
 // 9-bit mask of the board slots currently in some detective's line of
-// sight (rules §6). Each detective sees the adjacent area when the side
-// FACING him is open (a wall there blocks everything), then the street
-// continues to the next areas while both tiles' masks agree on the facing
-// edges (a street only continues while it keeps going in the same
-// direction) — up to three areas per detective.
+// sight — the union of the per-detective walks (rules §6).
 uint16_t visibleSuspects(const GameState &state) {
     uint16_t mask = 0;
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-        uint8_t slot, dir;
-        ringLook(state.detectives[d], &slot, &dir);
-        // First area: seen only if the tile's inward side — the side
-        // FACING the detective (dir ^ 2), not the side he looks towards —
-        // is open; a wall facing him blocks everything (rules §6).
-        uint8_t bit = (uint8_t)(1u << (dir ^ 2));
-        if ((tileStreetMask(state.board[slot]) & bit) == 0) continue;
-        mask |= (uint16_t)(1u << slot);
-        // Up to two more areas: the street continues only while the
-        // facing edge between consecutive tiles is open on both sides.
-        for (uint8_t step = 0; step < 2; step++) {
-            uint8_t next = neighbourSlot(slot, dir);
-            if (next == 0xFF) break;  // board edge
-            if (!edgeOpen(state, slot, next)) break;  // wall ahead
-            slot = next;
-            mask |= (uint16_t)(1u << slot);
-        }
+        mask |= detectiveLos(state, d);
     }
     return mask;
 }
@@ -563,51 +570,138 @@ Player winner(const GameState &state) {
 #define AI_WIN_SCORE 10000
 #define AI_INF 30000
 
-// Heuristic weights (Mr Jack's perspective, positive = good for him):
-// suspects still face-up, his hourglass progress, and — for the
-// detective-proximity term — ring steps. Integer only, no floats.
-#define EVAL_SUSPECT_W 40
-#define EVAL_HOURLASS_W 60
-#define EVAL_DIST_W 8
+// Heuristic weights (Mr Jack's perspective, positive = good for him).
+// Integer only, no floats. Initial values — the strength matrix
+// (tests/ai_matrix.cpp) is the tuning instrument; see doc/strategy.md.
+#define EVAL_HOURLASS_W 60 // base value per hourglass (pacing adds more)
+#define EVAL_DIST_W 8      // per ring step of detective proximity
+#define EVAL_CLUSTER_W 15  // per unit of LOS exposure min(k, n-k)
+#define EVAL_GROUP_W 5     // per ring step of detective spread
+#define EVAL_PACE_W 3      // hourglass pacing-bonus scale
 
 // Clockwise ring steps from `from` to `to` (moves are clockwise only).
 static uint8_t ringSteps(uint8_t from, uint8_t to) {
     return (uint8_t)((to + RING_POSITIONS - from) % RING_POSITIONS);
 }
 
-// Static evaluation from Mr Jack's point of view, over the PUBLIC state
-// plus jackIdentity (the caller decides who may peek — see aiSearch).
-// Heuristic terms: suspects remaining (his shield), hourglass progress
-// (his goal), and each detective's clockwise distance to the nearest ring
-// position that looks at Mr Jack's tile (close detectives pressure him).
-static int aiEvaluate(const GameState &state) {
-    int score = (int)countUpSuspects(state) * EVAL_SUSPECT_W;
-    score += (int)state.hourglasses * EVAL_HOURLASS_W;
-    uint8_t jackSlot = 0xFF;
-    for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if (state.board[s].suspect == state.jackIdentity) jackSlot = s;
-    }
-    if (jackSlot != 0xFF) {
-        for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-            uint8_t best = 0xFF;
-            for (uint8_t p = 0; p < RING_POSITIONS; p++) {
-                uint8_t slot, dir;
-                ringLook(p, &slot, &dir);
-                if (slot != jackSlot) continue;
-                uint8_t steps = ringSteps(state.detectives[d], p);
-                if (steps < best) best = steps;
-            }
-            if (best != 0xFF) score += (int)best * EVAL_DIST_W;
-        }
+// Circular ring distance between two ring positions (clockwise steps
+// either way round the ring, 0..RING_POSITIONS/2).
+static uint8_t ringGap(uint8_t a, uint8_t b) {
+    uint8_t d = (uint8_t)((b + RING_POSITIONS - a) % RING_POSITIONS);
+    uint8_t mirror = (uint8_t)((RING_POSITIONS - d) % RING_POSITIONS);
+    return (d < mirror) ? d : mirror;
+}
+
+// Hourglass value + pacing. `hg` is the count this evaluation may
+// legitimately use: Mr Jack's true total in his own tree, the public
+// hourglassesSeen in the Investigator's (no-peek — see aiEvaluateExpected).
+// Base weight per hourglass, plus a bonus when the six-hourglass goal is
+// close (hg >= 4; hg == 6 is terminal and never reaches the eval): the
+// sooner Mr Jack converts, the better — before the Investigator thins the
+// suspects or turn 8 ends (rules §7/§8).
+static int hourglassTerm(const GameState &state, uint8_t hg) {
+    int score = (int)hg * EVAL_HOURLASS_W;
+    if (hg >= JACK_GOAL_HOURLASSES - 2) {
+        uint8_t turnsLeft = (uint8_t)(MAX_TURNS - state.turn + 1);  // 1..8
+        score += EVAL_PACE_W * (int)hg * (int)turnsLeft;
     }
     return score;
 }
 
+// Convex suspect shield: the value of the face-up suspect count, from a
+// table whose marginal grows as the count shrinks — one remaining suspect
+// is the Investigator's goal (rules §7), so the last suspects are worth
+// the most (the old linear x40 mispriced the endgame).
+static int aiShieldTerm(const GameState &state) {
+    return (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[countUpSuspects(state)]);
+}
+
+// Detective proximity: each detective's clockwise ring steps to the
+// nearest ring position that looks at Mr Jack's tile (close detectives
+// pressure him). Reads jackIdentity — the caller decides who may peek.
+static int aiDistTerm(const GameState &state) {
+    uint8_t jackSlot = 0xFF;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspect == state.jackIdentity) jackSlot = s;
+    }
+    if (jackSlot == 0xFF) return 0;
+    int score = 0;
+    for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+        uint8_t best = 0xFF;
+        for (uint8_t p = 0; p < RING_POSITIONS; p++) {
+            uint8_t slot, dir;
+            ringLook(p, &slot, &dir);
+            if (slot != jackSlot) continue;
+            uint8_t steps = ringSteps(state.detectives[d], p);
+            if (steps < best) best = steps;
+        }
+        if (best != 0xFF) score += (int)best * EVAL_DIST_W;
+    }
+    return score;
+}
+
+// LOS exposure (player-strategy notes, doc/strategy.md): k = face-up
+// suspects in the union line of sight. At the appeal the flipped set is
+// k (Mr Jack claims not visible) or n-k (visible claim), so his shield
+// loss peaks near k = n/2 — penalise min(k, n-k). Mr Jack's tree steers
+// away from it (scatter the suspects, "one in each street, not in a
+// line"); the Investigator's minimisation steers towards it ("half light,
+// half dark").
+static int aiExposureTerm(const GameState &state) {
+    uint16_t faceUp = 0;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspectUp != 0) faceUp |= (uint16_t)(1u << s);
+    }
+    uint16_t los = visibleSuspects(state);
+    uint8_t n = countUpSuspects(state);
+    uint8_t k = 0;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if ((los & (uint16_t)(1u << s)) && (faceUp & (uint16_t)(1u << s))) {
+            k++;
+        }
+    }
+    uint8_t spread = (k < (uint8_t)(n - k)) ? k : (uint8_t)(n - k);
+    return -(int)EVAL_CLUSTER_W * (int)spread;
+}
+
+// Detective grouping (player-strategy notes): penalise the pairwise
+// clockwise-ring spread — Mr Jack prefers the detectives grouped (they
+// cover fewer streets and one rotation can dodge them all), the
+// Investigator's minimisation prefers them spread.
+static int aiGroupTerm(const GameState &state) {
+    uint8_t gap = 0;
+    for (uint8_t a = 0; a < DETECTIVE_COUNT; a++) {
+        for (uint8_t b = (uint8_t)(a + 1); b < DETECTIVE_COUNT; b++) {
+            gap += ringGap(state.detectives[a], state.detectives[b]);
+        }
+    }
+    return -(int)EVAL_GROUP_W * (int)gap;
+}
+
+// Evaluation core (Mr Jack's perspective, positive = good for him): the
+// four board terms above, over the PUBLIC state plus jackIdentity (the
+// caller decides who may peek — see aiSearch). The hourglass/pacing terms
+// are added by the caller with the hourglass count the seat may know
+// (hourglassTerm) — keeping them out of the core lets the Investigator's
+// expected-case evaluation use the public part only (no-peek, plan step 15).
+static int aiEvaluateCore(const GameState &state) {
+    return aiShieldTerm(state) + aiDistTerm(state) + aiExposureTerm(state) +
+           aiGroupTerm(state);
+}
+
+// Mr Jack's own evaluation: his tree may use his true hourglass total.
+static int aiEvaluate(const GameState &state) {
+    return aiEvaluateCore(state) + hourglassTerm(state, state.hourglasses);
+}
+
 // Expected-case evaluation for the Investigator's search: the mean of
-// aiEvaluate over every still face-up suspect as Mr Jack. jackIdentity is
-// never read — the search stays within the public information (plan step
-// 15). Zero face-up suspects (Mr Jack unmasked via a lie) scores as a
-// lost game for him.
+// aiEvaluateCore over every still face-up suspect as Mr Jack, plus the
+// hourglass/pacing terms on the PUBLIC part (hourglassesSeen). jackIdentity
+// is never read directly — the search stays within the public information
+// (plan step 15); in particular Mr Jack's secret Alibi draws (which live
+// in state.hourglasses) must not leak into this seat's leaves. Zero
+// face-up suspects (Mr Jack unmasked via a lie) scores as a lost game
+// for him.
 static int aiEvaluateExpected(const GameState &state) {
     int total = 0;
     uint8_t n = 0;
@@ -615,12 +709,35 @@ static int aiEvaluateExpected(const GameState &state) {
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (probe.board[s].suspectUp == 0) continue;
         probe.jackIdentity = probe.board[s].suspect;
-        total += aiEvaluate(probe);
+        total += aiEvaluateCore(probe);
         n++;
     }
     if (n == 0) return -AI_WIN_SCORE;
-    return total / (int)n;
+    return total / (int)n + hourglassTerm(state, state.hourglassesSeen);
 }
+
+#ifdef MJP_EVAL_TESTS
+// Test-only hooks (tests/run.sh defines MJP_EVAL_TESTS; the sketch never
+// does). mjpTestEval is the full leaf score for a seat; mjpTestEvalTerms
+// breaks it into terms — for the Investigator seat the distance term uses
+// the state's jackIdentity as-is (the real evaluation averages over the
+// face-up suspects, see aiEvaluateExpected).
+struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat) {
+    struct MjpEvalTerms t;
+    t.shield = aiShieldTerm(*state);
+    t.hourglasses =
+        hourglassTerm(*state,
+                      jackSeat ? state->hourglasses : state->hourglassesSeen);
+    t.distance = aiDistTerm(*state);
+    t.exposure = aiExposureTerm(*state);
+    t.grouping = aiGroupTerm(*state);
+    return t;
+}
+
+int mjpTestEval(const GameState *state, bool jackSeat) {
+    return jackSeat ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+}
+#endif // MJP_EVAL_TESTS
 
 // Visitor-driven move enumeration. One entry per distinct
 // (action, targetA, targetB): the two Rotation slots share their face, so

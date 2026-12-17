@@ -311,6 +311,27 @@ struct AIHooks {
     void (*yieldFn)(void *ctx);   // one UI frame + button service
 };
 
+#ifdef MJP_EVAL_TESTS
+// Test-only evaluation hooks — the host tests define MJP_EVAL_TESTS
+// (tests/run.sh); the sketch build never does, so nothing ships.
+// mjpTestEval is the full leaf score for a seat: jackSeat=true is Mr
+// Jack's own tree (true hourglass total), false is the Investigator's
+// expected-case evaluation (public hourglassesSeen only).
+// mjpTestEvalTerms breaks the evaluation into its heuristic terms for
+// unit tests; for the Investigator seat the distance term uses the
+// state's jackIdentity as-is (the real evaluation averages over the
+// face-up suspects — see aiEvaluateExpected).
+struct MjpEvalTerms {
+    int shield;      // convex suspect-shield value
+    int hourglasses; // hourglass base + pacing bonus (seat's knowledge)
+    int distance;    // detective ring steps toward Jack's tile LOS
+    int exposure;    // LOS clustering penalty (<= 0)
+    int grouping;    // detective spread penalty (<= 0)
+};
+struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat);
+int mjpTestEval(const GameState *state, bool jackSeat);
+#endif // MJP_EVAL_TESTS
+
 // AI move choice (plan step 15). See the contract above; `hooks` is the
 // optional cooperative-search yield hook (handoff W3) — may be null.
 void aiChooseMove(GameState *state, const AIConfig &config, Move *out,

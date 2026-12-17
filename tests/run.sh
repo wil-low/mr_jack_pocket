@@ -6,7 +6,9 @@
 set -e
 cd "$(dirname "$0")"
 CXX=${CXX:-g++}
-$CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
+# -DMJP_EVAL_TESTS exposes the AI evaluation terms for unit tests
+# (core.h test hooks; never defined in the sketch build).
+$CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -I ../src/gamebuino/mjp \
     test_core.cpp ../src/gamebuino/mjp/core.cpp -o /tmp/mjp_tests
 /tmp/mjp_tests
 
@@ -20,30 +22,31 @@ $CXX -O2 -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
 # usage: ai_matrix <aiLevel> <oppLevel> <games> [swap] [seedBase] [minWins]
 # Default seat: AI = Investigator; swap=1: AI = Mr. Jack.
 # Level vs the random baseline (level 0), both seats:
-/tmp/mjp_ai_matrix 1 0 32 0 1000 22   # observed 29/32
-/tmp/mjp_ai_matrix 1 0 32 1 1000 12   # observed 19/32
-/tmp/mjp_ai_matrix 2 0 32 0 1000 24   # observed 30/32
-/tmp/mjp_ai_matrix 2 0 32 1 1000 11   # observed 18/32
-/tmp/mjp_ai_matrix 3 0 32 0 1000 24   # observed 31/32
-/tmp/mjp_ai_matrix 3 0 32 1 1000 14   # observed 21/32
-/tmp/mjp_ai_matrix 4 0 32 0 1000 26   # observed 32/32
-/tmp/mjp_ai_matrix 4 0 32 1 1000 20   # observed 27/32
-# Mirrors: the Investigator seat wins most mirrors (first pick of the
-# turn + expected-case eval) — no win-rate threshold, termination +
-# no-crash only (plan step 16).
-/tmp/mjp_ai_matrix 1 1 32 0 1000      # observed 26/32
-/tmp/mjp_ai_matrix 1 1 32 1 1000      # observed  6/32 (same games, other seat)
-/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 27/32
-/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed  5/32
+/tmp/mjp_ai_matrix 1 0 32 0 1000 26   # observed 31/32
+/tmp/mjp_ai_matrix 1 0 32 1 1000 18   # observed 24/32
+/tmp/mjp_ai_matrix 2 0 32 0 1000 27   # observed 32/32
+/tmp/mjp_ai_matrix 2 0 32 1 1000 24   # observed 30/32
+/tmp/mjp_ai_matrix 3 0 32 0 1000 27   # observed 32/32
+/tmp/mjp_ai_matrix 3 0 32 1 1000 20   # observed 26/32
+/tmp/mjp_ai_matrix 4 0 32 0 1000 27   # observed 32/32
+/tmp/mjp_ai_matrix 4 0 32 1 1000 22   # observed 28/32
+# Mirrors: the Investigator seat still wins most mirrors (first pick of the
+# turn + expected-case eval), but the eval rework (convex shield, LOS
+# exposure, grouping, no-peek hourglass fix) cut the old 26/6 and 27/5
+# biases — no win-rate threshold, termination + no-crash only (step 16).
+/tmp/mjp_ai_matrix 1 1 32 0 1000      # observed 18/32
+/tmp/mjp_ai_matrix 1 1 32 1 1000      # observed 14/32 (same games, other seat)
+/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 25/32
+/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed  7/32
 # Level ladder, both seats:
-/tmp/mjp_ai_matrix 2 1 32 0 1000 19   # observed 27/32
-/tmp/mjp_ai_matrix 2 1 32 1 1000 8    # observed 14/32
-/tmp/mjp_ai_matrix 3 1 32 0 1000 22   # observed 30/32
-/tmp/mjp_ai_matrix 3 1 32 1 1000 15   # observed 23/32
-/tmp/mjp_ai_matrix 3 2 32 0 1000 21   # observed 29/32
-/tmp/mjp_ai_matrix 3 2 32 1 1000 9    # observed 16/32
-/tmp/mjp_ai_matrix 4 1 16 0 1000 9    # observed 14/16
-/tmp/mjp_ai_matrix 4 1 16 1 1000 6    # observed 12/16
+/tmp/mjp_ai_matrix 2 1 32 0 1000 23   # observed 29/32
+/tmp/mjp_ai_matrix 2 1 32 1 1000 12   # observed 18/32
+/tmp/mjp_ai_matrix 3 1 32 0 1000 23   # observed 29/32
+/tmp/mjp_ai_matrix 3 1 32 1 1000 13   # observed 19/32
+/tmp/mjp_ai_matrix 3 2 32 0 1000 20   # observed 26/32
+/tmp/mjp_ai_matrix 3 2 32 1 1000 8    # observed 13/32
+/tmp/mjp_ai_matrix 4 1 16 0 1000 12   # observed 16/16
+/tmp/mjp_ai_matrix 4 1 16 1 1000 7    # observed 11/16
 # Depth-5 smoke (termination + no crashes only, 8 games):
 /tmp/mjp_ai_matrix 5 1 8 0 1000       # observed  8/8
-/tmp/mjp_ai_matrix 5 1 8 1 1000       # observed  3/8 (small sample)
+/tmp/mjp_ai_matrix 5 1 8 1 1000       # observed  5/8 (old eval: 3/8)
