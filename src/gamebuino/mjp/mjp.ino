@@ -325,13 +325,27 @@ static void drawCursor() {
         gb.display.drawRect(x, y, 9, 9);
         break;
     }
-    case UiStage::PickSteps:
-    case UiStage::PickTurns: {
-        // digit right of the selected token: 1/2 steps or 1-3 turns
-        uint8_t v = (uiStage == UiStage::PickSteps) ? uiSteps : uiTurns;
+    case UiStage::PickSteps: {
+        // digit right of the selected token: 1 or 2 clockwise steps
         uint8_t y = TOKEN_Y0 + uiToken * TOKEN_STEP + 1;
         gb.display.setColor(BLACK);
-        gb.display.drawChar(TOKEN_X + 9, y, (unsigned char)('0' + v), 1);
+        gb.display.drawChar(TOKEN_X + 9, y, (unsigned char)('0' + uiSteps), 1);
+        // highlight the detective this token acts on (informational only
+        // — the steps digit is the sole choice; the detective is not
+        // navigated by design)
+        uint8_t d = (uint8_t)(tokenFaceUp(uiToken) - ActionMoveHolmes);
+        uint8_t x;
+        int8_t ry;
+        detectiveRingXY(d, &x, &ry);
+        gb.display.setColor(GRAY);
+        gb.display.drawRect(x - 1, ry - 1, 5, 4);
+        break;
+    }
+    case UiStage::PickTurns: {
+        // digit right of the selected token: 1-3 clockwise turns
+        uint8_t y = TOKEN_Y0 + uiToken * TOKEN_STEP + 1;
+        gb.display.setColor(BLACK);
+        gb.display.drawChar(TOKEN_X + 9, y, (unsigned char)('0' + uiTurns), 1);
         break;
     }
     case UiStage::PickJoker: {
