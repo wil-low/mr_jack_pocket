@@ -474,6 +474,9 @@ static void moveTileCursor(uint8_t *tile, int8_t dx, int8_t dy) {
 // the appeal for witnesses ends the turn, step 20).
 static void commitMove(const Move &move) {
     if (!applyMove(&gameState, move)) return; // isLegalMove said no
+    // The token's move is applied: give the standard menu-navigation
+    // tick (same sound gb.menu() uses while navigating).
+    gb.sound.playTick();
     resetPickCursor();
 }
 
