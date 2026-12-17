@@ -21,14 +21,22 @@ enum class Phase : uint8_t {
 
 Phase phase = Phase::Title;
 
-// Plan step 21 — which side the human plays. The side menu arrives in
-// step 22; until then the human is always the Investigator and Mr. Jack
-// is the AI.
+// Plan step 22 — which side the human plays; the setup menu picks it and
+// the AI takes the other side.
 enum class HumanSide : uint8_t {
     Investigator,
     MrJack,
 };
 static HumanSide humanSide = HumanSide::Investigator;
+
+// Where the help pages were opened from: A/C return to the start menu or
+// straight back into the game (top_cap pattern).
+enum class ScreenSource : uint8_t {
+    StartMenu,
+    Playing,
+};
+static ScreenSource helpSource = ScreenSource::StartMenu;
+static uint8_t helpPage;
 
 // --- Hidden-information masking (plan step 21; rules §5.3/§6/§7) ----------
 // The core is omniscient — GameState.jackIdentity and GameState.hourglasses
@@ -44,16 +52,23 @@ static HumanSide humanSide = HumanSide::Investigator;
 //     (rules §6 places the tokens he takes in front of him hourglass side
 //     up), drawn by drawHud() with a '+' marking that the secret Alibi
 //     draws may add more than the visible count.
-//   HIDDEN from a Mr. Jack human (step 22): never render hints about what
-//     the AI Investigator infers. The LOS set itself only becomes public
-//     through the appeal flips (rules §6) — nothing may preview it.
+//   HIDDEN from a Mr. Jack human: never render hints about what the AI
+//     Investigator infers (its search evaluates the expected case over the
+//     remaining suspects, core.cpp — it never peeks jackIdentity). The LOS
+//     set itself only becomes public through the appeal flips (rules §6).
+//     Nothing may preview it.
 // AUDIT (step 21): no draw path in this file reads gameState.jackIdentity
 // or gameState.hourglasses; drawAppealResult shows the CLAIM only. Keep
 // any future HUD element within this policy.
 
-// Fixed dev seed so the Step 18 sim eyeball check is reproducible.
-// TODO(step 22): seed from pickRandomSeed() once the menu starts games.
-static const uint32_t DEV_SEED = 0x4D4A5031u;
+// Random game seed (plan step 22): boot entropy — millis() and the frame
+// counter (the title screen's display time shifts it) both vary between
+// power cycles. Games stay reproducible from their seed (design decision);
+// initGame normalises 0 anyway.
+static uint32_t pickRandomSeed() {
+    uint32_t seed = (uint32_t)millis() ^ ((uint32_t)gb.frameCount << 13);
+    return seed ? seed : 0x4D4A5031u;
+}
 
 // Board geometry in px: 3x3 tiles of 13x13 with a 1px gap (pitch 14),
 // matching tile.png. The 12 ring positions hug the board (progmem.h
@@ -235,20 +250,29 @@ static void drawHud() {
 }
 
 // --- Plan step 19: manhunt input flow -------------------------------------
-// The human plays the Investigator (side menu + seed come in step 22);
-// Mr. Jack's picks come from aiChooseMove and are played back as the same
-// key sequence a human would press (token navigation + confirms), with
-// per-key delays, through the very same pick state machine below — so the
-// AI visibly "plays" like the human. The pick order (rules
+// The AI (whichever side the human did not pick, step 22) has its picks
+// compiled by aiChooseMove and played back as the same key sequence a
+// human would press (token navigation + confirms), with per-key delays,
+// through the very same pick state machine below — so the AI visibly
+// "plays" like the human. The pick order (rules
 // §5.1/§5.2: starter, other, other, starter) is the core's currentPicker —
 // the UI never re-derives it. When all 4 tokens are consumed the Manhunt
 // is over and the Appeal for Witnesses (step 20) ends the turn; until
 // then the flow simply stops.
 
-// AI config for Mr. Jack's picks. Depth kept low on purpose: each
-// aiSearch frame carries a Move[76] scratch array (stack risk flagged for
-// the step 23 memory pass). TODO(step 23): tune level/depth.
+// AI config for the side the AI plays (plan step 22: whichever side the
+// human did not pick). Same budget both sides for now — the Investigator
+// search never peeks jackIdentity (expected-case evaluation, core.cpp).
+// Depth kept low on purpose: each aiSearch frame carries a Move[76] scratch
+// array (stack risk flagged for the step 23 memory pass).
+// TODO(step 23): tune level/depth.
 static const AIConfig AI_JACK = {2, 2};
+static const AIConfig AI_INVESTIGATOR = {2, 2};
+
+// The AI plays whichever side the human does not control.
+static Player aiSide() {
+    return (humanSide == HumanSide::Investigator) ? MrJack : Investigator;
+}
 
 // Move the token cursor to the next/previous unconsumed token slot.
 static void moveTokenCursor(int8_t dir) {
@@ -579,9 +603,10 @@ static void aiEnsureKeys() {
         }
         return;
     }
-    if (currentPicker(gameState) != MrJack) return;
+    if (currentPicker(gameState) != aiSide()) return;
     Move move;
-    aiChooseMove(&gameState, AI_JACK, &move);
+    const AIConfig &cfg = (aiSide() == MrJack) ? AI_JACK : AI_INVESTIGATOR;
+    aiChooseMove(&gameState, cfg, &move);
     aiPending = move;
     aiTokensAtBuild = gameState.tokensUsed;
     buildAiKeys(move);
@@ -611,10 +636,9 @@ static uint8_t nextKey() {
 // --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
 // Once all 4 manhunt tokens are spent the turn pauses for the Appeal: Mr.
 // Jack claims whether the Detectives see his Character, the claim flips
-// tiles, and the turn token is awarded. The human is the Investigator (the
-// side menu comes in step 22), so Mr. Jack is the AI and answers truthfully
-// from the core's knowledge; the visible/not-visible choice for a human Mr.
-// Jack arrives with the step-22 side menu.
+// tiles, and the turn token is awarded. The claim is Mr. Jack's decision —
+// a human Mr. Jack picks it (gb.menu, step 22); when the AI is Mr. Jack it
+// answers truthfully from the core's knowledge.
 enum class AppealStage : uint8_t {
     Off,     // manhunt in progress
     Result,  // showing the appeal outcome (claim + token/hourglass)
@@ -639,15 +663,23 @@ static void drawCenteredText(int8_t y, const char *text) {
 // truthfully). appealForWitnesses flips the tiles, awards the turn token,
 // resets the bookkeeping and advances the turn.
 static void startAppeal() {
-    appealJackVisible = isJackVisible(gameState);
+    bool claim;
     if (humanSide == HumanSide::MrJack) {
-        // TODO(step 22): replace the truthful claim with the human Mr.
-        // Jack's visible/not-visible choice. Unreachable until the side
-        // menu can set humanSide; the truthful answer keeps the game
-        // playable meanwhile.
+        // Rules §6: the claim is Mr. Jack's decision — the human picks
+        // it. The menu cannot be cancelled mid-appeal: loop until chosen.
+        int8_t opt;
+        do {
+            opt = gb.menu(appealMenu,
+                          sizeof(appealMenu) / sizeof(appealMenu[0]));
+        } while (opt < 0);
+        claim = (opt == 0); // 0 = Seen
+    } else {
+        // Mr. Jack is the AI: answer truthfully from the core's knowledge.
+        claim = isJackVisible(gameState);
     }
-    appealForWitnesses(&gameState, appealJackVisible);
-    appealJackTookToken = !appealJackVisible; // unseen -> he takes the token
+    appealJackVisible = claim;
+    appealForWitnesses(&gameState, claim);
+    appealJackTookToken = !claim; // unseen -> he takes the token
     appealStage = AppealStage::Result;
 }
 
@@ -670,30 +702,185 @@ static void drawAppealResult() {
     //     gb.display.drawChar((int8_t)((LCDWIDTH - 3) / 2), 25, '\35', 1);
 }
 
+// --- Plan step 22: UI phases (title / setup / help / game over) -----------
+// Mirrors the top_cap pattern: gb.menu-driven screens, blocking while they
+// run, the Phase machine deciding what the loop draws.
+static void runStartMenu();
+static void startGame();
+
+// Help pages: LEFT/RIGHT flip; A/C return to the start menu or straight
+// back into the game.
+static void handleHelp() {
+    if (gb.buttons.pressed(BTN_LEFT)) {
+        if (helpPage > 0) --helpPage;
+    } else if (gb.buttons.pressed(BTN_RIGHT)) {
+        if (helpPage + 1 < NUM_HELP_PAGES) ++helpPage;
+    } else if (gb.buttons.pressed(BTN_A) || gb.buttons.pressed(BTN_C)) {
+        if (helpSource == ScreenSource::StartMenu)
+            runStartMenu();
+        else
+            phase = Phase::Playing; // resume the game directly
+    }
+}
+
+// Draw one help page: centered title, wrapped body text, page arrows and
+// the back footer.
+static void drawHelp() {
+    // the page table lives in flash: fetch the string pointers first
+    const char *title =
+        (const char *)pgm_read_word(&helpPages[helpPage].title);
+    const char *text =
+        (const char *)pgm_read_word(&helpPages[helpPage].text);
+    gb.display.setColor(BLACK);
+    uint8_t titleLen = strlen_P(title);
+    gb.display.cursorX = (LCDWIDTH - titleLen * gb.display.fontWidth) / 2;
+    gb.display.cursorY = 1;
+    gb.display.print((const __FlashStringHelper *)title);
+    if (helpPage > 0)
+        gb.display.drawChar(2, 1, '\x11', 1); // left arrow
+    if (helpPage + 1 < NUM_HELP_PAGES)
+        gb.display.drawChar(LCDWIDTH - 6, 1, '\x10', 1); // right arrow
+    gb.display.textWrap = true;
+    gb.display.cursorX = 0;
+    gb.display.cursorY = 10;
+    gb.display.print((const __FlashStringHelper *)text);
+    gb.display.textWrap = false; // keep other screens unwrapped
+    uint8_t footerLen = strlen_P(helpFooter);
+    gb.display.cursorX = LCDWIDTH - footerLen * gb.display.fontWidth;
+    gb.display.cursorY = LCDHEIGHT - gb.display.fontHeight - 1;
+    gb.display.print((const __FlashStringHelper *)helpFooter);
+}
+
+static void openHelp(ScreenSource source) {
+    helpSource = source;
+    helpPage = 0;
+    phase = Phase::Help;
+}
+
+// Start menu: Play opens the side setup, Help the help pages; a cancel
+// (B/C) re-displays the menu until an option is chosen.
+static void runStartMenu() {
+    while (true) {
+        int8_t opt =
+            gb.menu(startMenu, sizeof(startMenu) / sizeof(startMenu[0]));
+        if (opt == 0) {
+            phase = Phase::Setup;
+            return;
+        }
+        if (opt == 1) {
+            openHelp(ScreenSource::StartMenu);
+            return;
+        }
+    }
+}
+
+// Title splash + start menu. The library's title screen only shows once
+// per boot (startMenuTimer); Exit from the pause menu re-displays the menu
+// without the splash.
+static void showTitle() {
+    gb.titleScreen(F("MR. JACK POCKET"));
+    gb.battery.show = false;
+    runStartMenu();
+}
+
+// Setup phase: choose the human's side; B/C cancels back to the menu.
+static void handleSetup() {
+    int8_t opt = gb.menu(sideMenu, sizeof(sideMenu) / sizeof(sideMenu[0]));
+    if (opt < 0) {
+        runStartMenu();
+        return;
+    }
+    humanSide = (opt == 0) ? HumanSide::Investigator : HumanSide::MrJack;
+    startGame();
+}
+
+// Pause menu (BTN_C on the board): Resume keeps playing, Help opens the
+// help pages (returning here), Exit re-displays the start menu.
+static void handlePause() {
+    int8_t opt = gb.menu(pauseMenu, sizeof(pauseMenu) / sizeof(pauseMenu[0]));
+    if (opt == 1) {
+        openHelp(ScreenSource::Playing);
+    } else if (opt == 2) {
+        runStartMenu();
+    }
+    // Resume (0) or a cancel: stay in the game
+}
+
+// Start a fresh game with a random seed on the chosen side; clears any
+// leftover AI key playback and the appeal stage.
+static void startGame() {
+    initGame(&gameState, pickRandomSeed());
+    appealStage = AppealStage::Off;
+    aiQueueActive = false;
+    aiKeyCount = 0;
+    aiKeyPos = 0;
+    resetPickCursor();
+    phase = Phase::Playing;
+}
+
+// Game over: A replays with a fresh random seed, B re-displays the menu.
+static void handleGameOver() {
+    if (gb.buttons.pressed(BTN_A)) {
+        startGame();
+    } else if (gb.buttons.pressed(BTN_B)) {
+        runStartMenu();
+    }
+}
+
+// Game-over screen: the winner plus the goal that decided it (rules
+// §7/§8). An Investigator win always comes with the one-suspect goal;
+// Mr. Jack wins by the six-hourglass goal or by staying unseen until
+// turn 8 ends.
+static void drawGameOver() {
+    gb.display.fillScreen(BLACK);
+    gb.display.setColor(WHITE);
+    bool investigatorWon = winner(gameState) == Investigator;
+    drawCenteredText(8, investigatorWon ? "INVESTIGATOR WINS"
+                                        : "MR JACK WINS");
+    const char *reason;
+    if (investigatorWon) {
+        reason = "ONE SUSPECT LEFT";
+    } else if (gameState.hourglasses >= JACK_GOAL_HOURLASSES) {
+        reason = "SIX HOURGLASSES";
+    } else {
+        reason = "UNSEEN UNTIL TURN 8";
+    }
+    drawCenteredText(20, reason);
+    drawCenteredText(36, "A replay  B menu");
+}
+
 void setup() {
     gb.begin();
-    gb.display.setFont(font3x5); // 3x5 digits for suspect faces
-    initGame(&gameState, DEV_SEED);
-    // TODO(step 22): title screen + menu; jump straight into the game
-    // for now so the board is on screen for the Step 18 sim eyeball.
-    phase = Phase::Playing;
+    gb.display.setFont(font3x5); // 3x5 font: suspect digits + all UI text
+    phase = Phase::Title;
+    showTitle(); // title splash + start menu (blocking); sets the phase
 }
 
 void loop() {
     if (gb.update()) {
         switch (phase) {
         case Phase::Title:
+            // Only reachable if the menu exits without a pick; re-show.
+            showTitle();
+            break;
         case Phase::Setup:
+            handleSetup(); // menu-driven; no board to draw
+            break;
         case Phase::Help:
-            // TODO: per-phase input handling and drawing (step 22)
+            handleHelp();
+            drawHelp();
             break;
         case Phase::GameOver:
-            // Minimal placeholder until step 22's game-over screen.
-            gb.display.fillScreen(BLACK);
-            gb.display.setColor(WHITE);
-            drawCenteredText(20, "GAME OVER");
+            handleGameOver();
+            if (phase == Phase::GameOver) // A/B may have left already
+                drawGameOver();
             break;
         case Phase::Playing:
+            // BTN_C opens the pause menu from the board (step 22).
+            if (gb.buttons.pressed(BTN_C)) {
+                handlePause();
+                break;
+            }
             if (appealStage == AppealStage::Result) {
                 drawAppealResult();
                 bool ack = gb.buttons.pressed(BTN_A)

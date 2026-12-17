@@ -84,8 +84,86 @@ const uint8_t TOKEN_PAIRING[TOKEN_COUNT * 2] PROGMEM = {
 // ---------------------------------------------------------------------------
 const uint8_t RING_SETUP[DETECTIVE_COUNT] PROGMEM = {11, 3, 7};
 
-// TODO: title splash, area tile sprites (suspect side / empty side),
-//       detective sprites (Holmes, Watson, Toby), action token sprites,
-//       menu strings, help pages.
+// ---------------------------------------------------------------------------
+// Plan step 22 — UI strings (all PROGMEM; read via pgm_read_word/strlen_P
+// or cast to __FlashStringHelper* for display.print).
+// ---------------------------------------------------------------------------
+
+// Start menu (gb.menu items).
+const char optPlay[] PROGMEM = "Play";
+const char optHelp[] PROGMEM = "Help";
+const char *const startMenu[] PROGMEM = {optPlay, optHelp};
+
+// Setup menu: choose the human's side.
+const char optInvestigator[] PROGMEM = "Investigator";
+const char optMrJack[] PROGMEM = "Mr. Jack";
+const char *const sideMenu[] PROGMEM = {optInvestigator, optMrJack};
+
+// Pause menu (BTN_C on the board).
+const char optResume[] PROGMEM = "Resume";
+const char optExit[] PROGMEM = "Exit";
+const char *const pauseMenu[] PROGMEM = {optResume, optHelp, optExit};
+
+// Appeal claim choice for a human Mr. Jack (rules §6): the claim is his
+// decision. gb.menu cannot be cancelled mid-appeal — the caller loops.
+const char optSeen[] PROGMEM = "Seen";
+const char optNotSeen[] PROGMEM = "Not seen";
+const char *const appealMenu[] PROGMEM = {optSeen, optNotSeen};
+
+// Help pages: a title (< 12 chars) and wrapped body text (21 chars/line
+// at font3x5, <= 5 lines). \n = newline; individual PROGMEM arrays since
+// PSTR/F are not allowed in global initializers; the page table's pointer
+// members are read with pgm_read_word (top_cap pattern).
+struct HelpPage {
+    const char *title; // PROGMEM string
+    const char *text;  // PROGMEM string
+};
+
+const char helpTitles[][12] PROGMEM = {"ABOUT", "GOAL", "TURNS", "APPEAL",
+                                       "CONTROLS"};
+
+const char helpAbout[] PROGMEM =
+    " Mr. Jack Pocket:\n"
+    "  a 2 player game\n"
+    "  of deduction.\n"
+    "  9 suspects hide\n"
+    "    Mr. Jack!";
+
+const char helpGoal[] PROGMEM =
+    "  Detectives: only\n"
+    "  1 suspect left =\n"
+    "  win. Mr. Jack:\n"
+    "  6 hourglasses in\n"
+    "    8 turns.";
+
+const char helpTurns[] PROGMEM =
+    "  4 tokens per turn:\n"
+    "  move detectives\n"
+    "  (1-2 steps), the\n"
+    "  joker, rotate or\n"
+    "  swap tiles, alibi.";
+
+const char helpAppeal[] PROGMEM =
+    "  After the 4th\n"
+    "  token, Mr. Jack\n"
+    "  says if he is\n"
+    "  seen. Tiles flip;\n"
+    "  unseen: +1 glass.";
+
+const char helpControls[] PROGMEM =
+    "  Arrows: cursor\n"
+    "  A: confirm\n"
+    "  B: cancel\n"
+    "  C: pause menu";
+
+const HelpPage helpPages[] PROGMEM = {
+    {helpTitles[0], helpAbout},   {helpTitles[1], helpGoal},
+    {helpTitles[2], helpTurns},   {helpTitles[3], helpAppeal},
+    {helpTitles[4], helpControls},
+};
+#define NUM_HELP_PAGES (sizeof(helpPages) / sizeof(helpPages[0]))
+
+// Help footer on every page: A/C goes back.
+const char helpFooter[] PROGMEM = "\25 back";
 
 #endif  // MJP_PROGMEM_H
