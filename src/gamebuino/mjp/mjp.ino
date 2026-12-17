@@ -303,8 +303,9 @@ static void drawBoard(bool appealShowing) {
         uint8_t face = tokenFaceUp(i);
         const auto frame = (face == ActionRotation || face == ActionExchange || face == ActionAlibi) ?
             bmp_token_action : bmp_token_character;
-        gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
-        if (!(selected && blinkOff)) drawTokenFace(x, y, tokenFaceUp(i));
+        gb.display.drawBitmap(x, y, frame, NOROT, NOFLIP);
+        if (!(selected && blinkOff))
+            drawTokenFace(x, y, face);
     }
 }
 
