@@ -1226,12 +1226,15 @@ void loop() {
                         phase = Phase::GameOver;
                         gameOverAtMs = millis(); // aiVsAi auto-restart
                         // Victory jingles (top_cap patterns): the fast
-                        // fanfare for an Investigator (player 0) win, the
-                        // sad trombone for a Mr Jack (player 1) win.
-                        if (winner(gameState) == Investigator)
-                            gb.sound.playPattern(patternVictory, 0);
-                        else
-                            gb.sound.playPattern(patternDefeat, 0);
+                        // fanfare when P0 wins, the sad trombone when
+                        // P1 does. In a human game P0 is whoever the
+                        // human picks (humanSide, step 22); in aiVsAi P0
+                        // is always the Investigator.
+                        bool p0Won = (winner(gameState) == Investigator)
+                            ? (aiVsAi || humanSide == HumanSide::Investigator)
+                            : (humanSide == HumanSide::MrJack);
+                        gb.sound.playPattern(
+                            p0Won ? patternVictory : patternDefeat, 0);
                     }
                 }
             } else if ((gameState.tokensUsed & 0xFu) != 0xFu) {
