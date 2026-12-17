@@ -1,8 +1,7 @@
 # Handoff: AI-turn stalls, "lost keypresses", and the stack-overflow bug
 
-Status: **W1 (stack slimming) and W3 (cooperative search) implemented and
-verified; W2 (cadence) still open — UX values need user sign-off (§8).**
-Everything below is measured on the
+Status: **diagnosed, not fixed.** This document is the complete picture for an
+agent that will implement the fix. Everything below is measured on the
 Simbuino4Web emulator (real-time ATmega328), not estimated, with the shipped
 AI config `{2, 2}`. Read `AGENTS.md` → `doc/rules.md` (logic ground truth),
 `doc/architecture.md` (layers, quirks), `.pi/skills/simbuino/SKILL.md`

@@ -299,21 +299,6 @@ Player currentPicker(const GameState &state);
 // still face-up suspects, jackIdentity never peeked; the Mr Jack AI may
 // use it. Tie-breaks and level-0 picks go through nextRandom, so a game is
 // reproducible from its seed; state->rng is advanced.
-// Optional cooperative-search hooks (handoff W3). yieldFn is called by
-// the AI search between root moves (never inside the recursion) so the UI
-// can keep drawing frames and servicing buttons while the search runs —
-// without it, a long search freezes the screen and the Gamebuino library
-// drops taps that start and end inside a frame-less window. The callback
-// must not touch the game state or the RNG: the search stays deterministic
-// (per-seed results identical). Null (the default) = no yield.
-struct AIHooks {
-    void *ctx;                    // opaque context for yieldFn
-    void (*yieldFn)(void *ctx);   // one UI frame + button service
-};
-
-// AI move choice (plan step 15). See the contract above; `hooks` is the
-// optional cooperative-search yield hook (handoff W3) — may be null.
-void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
-                  const AIHooks *hooks = nullptr);
+void aiChooseMove(GameState *state, const AIConfig &config, Move *out);
 
 #endif // MJP_CORE_H

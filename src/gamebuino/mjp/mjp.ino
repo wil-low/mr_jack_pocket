@@ -305,10 +305,6 @@ static void drawBoard(bool appealShowing) {
     }
 }
 
-// W3 (handoff): true while the AI search runs — the picker underline
-// blinks as a "thinking" marker (normally steady for the AI player).
-static bool aiSearchBusy = false;
-
 // Persistent HUD (rules §6): Mr Jack's hourglass row and the turn
 // number, top-left/bottom-left. For the Investigator the Mr Jack row
 // shows only the public turn-token part, marked '+' (his secret Alibi
@@ -345,16 +341,15 @@ static void drawHud() {
     // identity:count (or hourglass+n for the Investigator) = Mr Jack,
     // T:n = the Investigator. Hidden while the
     // appeal claim icon is up (user: no marker during the result).
-    // Blinks while the HUMAN picks (user: no blinking for the AI
-    // player — a steady line there) and while the AI search runs (W3
-    // "thinking" marker — the screen would otherwise sit still).
+    // Blinks only while the HUMAN picks (user: no blinking for the AI
+    // player — a steady line there).
     if (appealStage != AppealStage::Result) {
         Player picker = currentPicker(gameState);
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
         bool humanPicks = !aiVsAi && ((picker == MrJack)
                                           ? (humanSide == HumanSide::MrJack)
                                           : (humanSide == HumanSide::Investigator));
-        if (!humanPicks || aiSearchBusy || ((millis() >> 8) & 1u))
+        if (!humanPicks || ((millis() >> 8) & 1u)) // ~2 Hz for humans
             gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
     }
 }
@@ -834,32 +829,6 @@ static void applyAiStep(uint8_t idx) {
 // somehow ends without consuming a token (the steps set the same fields
 // handlePick() would, so this should be impossible), apply the move
 // directly so the game never stalls.
-// Cooperative-search yield (handoff W3): called by aiChooseMove between
-// root moves of the search — never inside the recursion. Keeps frames
-// drawing during the search (F2: the screen used to freeze) and runs
-// Buttons::update() (F3: taps used to be dropped in frame-less windows).
-// No RNG on this path — the search stays deterministic. aiSearchBusy
-// makes the picker underline blink as the "thinking" marker.
-//
-// The redraw is throttled to 40 ms: the display frame period is 50 ms
-// (Gamebuino timePerFrame) and every frame-end transfers the buffer and
-// CLEARS it, so a redraw must land inside one frame period or the screen
-// would flash blank. Slices between root moves are often shorter; drawing
-// more often than the refresh only burns CPU. gb.update() still runs on
-// every yield (frame pacing + button service).
-static void aiSearchYield(void *ctx) {
-    (void)ctx;
-    static uint32_t lastDrawMs = 0;
-    uint32_t now = millis();
-    if ((uint32_t)(now - lastDrawMs) >= 40) {
-        lastDrawMs = now;
-        drawBoard(false);
-        drawCursor();
-        drawHud();
-    }
-    gb.update();
-}
-
 static void aiEnsureSteps() {
     if (aiStepActive) {
         if (aiStepPos < aiStepCount) return; // still playing back
@@ -891,12 +860,7 @@ static void aiEnsureSteps() {
     SIM_LOG(t0);
     SIM_LOG(" frame=");
     SIM_LOGLN(gb.frameCount);
-    AIHooks hooks;
-    hooks.ctx = nullptr;
-    hooks.yieldFn = aiSearchYield;
-    aiSearchBusy = true;
-    aiChooseMove(&gameState, cfg, &move, &hooks);
-    aiSearchBusy = false;
+    aiChooseMove(&gameState, cfg, &move);
     SIM_LOG("SEARCH ms=");
     SIM_LOG((uint32_t)(millis() - t0));
     SIM_LOG(" frames=");
