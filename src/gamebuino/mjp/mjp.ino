@@ -157,7 +157,8 @@ enum class UiStage : uint8_t {
 static UiStage uiStage = UiStage::PickToken;
 static uint8_t uiToken;    // token slot under the cursor (PickToken)
 static uint8_t uiSteps;    // 1 or 2 (PickSteps)
-static uint8_t uiJokerDet; // detective index (PickJoker)
+static uint8_t uiJokerDet;  // detective index (PickJoker)
+static uint8_t uiJokerStep; // PickJoker: 0 = pass, 1 = move one space
 static uint8_t uiTile;     // tile slot (PickTile / Tile2 first pick)
 static uint8_t uiTile2;    // tile slot (Tile2 cursor)
 static uint8_t uiTurns;    // 1-3 (PickTurns)
@@ -297,6 +298,7 @@ static void resetPickCursor() {
     }
     uiSteps = 1;
     uiJokerDet = 0;
+    uiJokerStep = 0;
     uiTile = 0;
     uiTile2 = 0;
     uiTurns = 1;
@@ -334,10 +336,17 @@ static void drawCursor() {
         break;
     }
     case UiStage::PickJoker: {
+        // digit right of the selected token: '0' = leave the tokens in
+        // place (pass), '1' = move one space — like the character
+        // action's 1/2 steps.
+        gb.display.setColor(BLACK);
+        gb.display.drawChar(TOKEN_X + 9, TOKEN_Y0 + uiToken * TOKEN_STEP + 1,
+                            (unsigned char)('0' + uiJokerStep), 1);
+        if (uiJokerStep == 0) break; // pass: no detective cursor
         uint8_t x;
-        int8_t y;
-        detectiveRingXY(uiJokerDet, &x, &y);
-        gb.display.drawRect(x - 1, y - 1, 5, 4);
+        int8_t ry;
+        detectiveRingXY(uiJokerDet, &x, &ry);
+        gb.display.drawRect(x - 1, ry - 1, 5, 4);
         break;
     }
     case UiStage::PickTile:
@@ -391,6 +400,9 @@ static void handlePick(uint8_t btn) {
                 return;
             case ActionJoker:
                 uiJokerDet = 0;
+                // '0' (pass) only when Mr. Jack picks (rules §5.3); the
+                // Investigator's sub-pick starts in move mode.
+                uiJokerStep = (currentPicker(gameState) == MrJack) ? 0 : 1;
                 uiStage = UiStage::PickJoker;
                 return;
             case ActionRotation:
@@ -433,16 +445,35 @@ static void handlePick(uint8_t btn) {
         if (btn == BTN_A) {
             Move move;
             move.action = ActionJoker;
-            move.targetA = uiJokerDet;
-            move.targetB = 1; // exactly one space (rules §5.3)
+            if (uiJokerStep == 0) {
+                // pass: leave the three tokens where they are (Mr. Jack
+                // only — isLegalMove enforces it, rules §5.3)
+                move.targetA = 0;
+                move.targetB = 0;
+            } else {
+                move.targetA = uiJokerDet;
+                move.targetB = 1; // exactly one space (rules §5.3)
+            }
             commitMove(move);
             return;
         }
+        if (uiJokerStep == 0) {
+            // any direction key switches to '1' (move mode)
+            if (btn == BTN_UP || btn == BTN_DOWN || btn == BTN_LEFT
+                || btn == BTN_RIGHT)
+                uiJokerStep = 1;
+            return;
+        }
+        // move mode: UP/DOWN cycle the detective, LEFT/RIGHT back to '0'
+        // (pass — only offered when Mr. Jack picks).
         if (btn == BTN_UP)
             uiJokerDet = (uint8_t)((uiJokerDet + DETECTIVE_COUNT - 1)
                                    % DETECTIVE_COUNT);
         else if (btn == BTN_DOWN)
             uiJokerDet = (uint8_t)((uiJokerDet + 1) % DETECTIVE_COUNT);
+        else if ((btn == BTN_LEFT || btn == BTN_RIGHT)
+                 && currentPicker(gameState) == MrJack)
+            uiJokerStep = 0;
         return;
     }
     case UiStage::PickTile: {
@@ -569,7 +600,18 @@ static void buildAiKeys(const Move &move) {
         queueKey(BTN_A);
         break;
     case ActionJoker:
-        for (uint8_t i = 0; i < move.targetA; i++) queueKey(BTN_DOWN);
+        if (currentPicker(gameState) == MrJack) {
+            if (move.targetB != 0) {
+                queueKey(BTN_UP); // '0' -> '1' (move mode)
+                for (uint8_t i = 0; i < move.targetA; i++)
+                    queueKey(BTN_DOWN);
+            }
+            // pass: the digit already shows '0', confirm directly
+        } else {
+            // Investigator: no pass offered, the sub-pick starts in move
+            // mode ('1')
+            for (uint8_t i = 0; i < move.targetA; i++) queueKey(BTN_DOWN);
+        }
         queueKey(BTN_A);
         break;
     case ActionRotation:
