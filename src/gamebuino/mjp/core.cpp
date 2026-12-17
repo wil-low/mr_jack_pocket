@@ -10,6 +10,22 @@
 // and future AI tie-breaks go through nextRandom so games are reproducible
 // from the seed (design decision). Callers must keep the state non-zero —
 // xorshift32 stalls at 0 (initGame normalises the seed, plan step 4).
+#ifdef MJP_SP_PROBE
+// TEMP stack-headroom probe (AVR only): lowest SP seen inside the AI
+// recursion, minus the end of .data/.bss. 0 = the stack reached the globals.
+#include <avr/io.h>
+extern char __heap_start;
+extern "C" {
+#endif
+uint16_t g_mjpMinHeadroom = 0xFFFF;
+#ifdef MJP_SP_PROBE
+void mjpProbeSp() {
+    uint16_t hr = (uint16_t)SP - (uint16_t)&__heap_start;
+    if (hr < g_mjpMinHeadroom) g_mjpMinHeadroom = hr;
+}
+}
+#endif
+
 uint32_t nextRandom(GameState *state) {
     uint32_t x = state->rng;
     x ^= x << 13;
@@ -680,6 +696,9 @@ static uint8_t collectLegalActions(const GameState &state, Move *out,
 // visible / not visible. Returns the score from Mr Jack's perspective.
 static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
                     int alpha, int beta, bool peek) {
+#ifdef MJP_SP_PROBE
+    mjpProbeSp();
+#endif
     if (gameFinished(*state)) {
         if (winner(*state) == MrJack) return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);

@@ -10,6 +10,25 @@ SRC_PATH=mjp
 # list explicit-by-convention (only assets/ PNGs, no mockups elsewhere).
 ASSETS=$(wildcard ../../assets/*.png)
 
+# Debug build switches (make all FAST=1 SP=1 SERIAL=1 LEVEL=3):
+#   FAST=1   -DMJP_FAST_SIM   short AI pauses (fast sim runs; see mjp.ino)
+#   SP=1     -DMJP_SP_PROBE    track the AI's worst-case stack headroom
+#   SERIAL=1 -DMJP_SIM_SERIAL  AI-playback logs to the sim serial console
+#   LEVEL=n  -DAI_LEVEL=n      AI search level (default 2; stack probe)
+EXTRA_FLAGS=
+ifeq ($(FAST),1)
+EXTRA_FLAGS += -DMJP_FAST_SIM
+endif
+ifeq ($(SP),1)
+EXTRA_FLAGS += -DMJP_SP_PROBE
+endif
+ifeq ($(SERIAL),1)
+EXTRA_FLAGS += -DMJP_SIM_SERIAL
+endif
+ifneq ($(LEVEL),)
+EXTRA_FLAGS += -DAI_LEVEL=$(LEVEL)
+endif
+
 DEPS= \
 	$(SRC_PATH)/mjp.ino \
 	$(SRC_PATH)/core.h \
@@ -39,12 +58,26 @@ endif
 clean:
 	rm -rf bin/MJP.HEX build/*
 
-build/mjp.ino.hex: $(DEPS)
+# Rebuild whenever the debug switches change: the stamp records the flag
+# set; on a change it also drops arduino-cli's cached objects, since a
+# reused build dir silently keeps the PREVIOUS flags (the stale-hex trap
+# — the size report is the tell).
+build/flags.stamp: force
+	mkdir -p build
+	@printf '%s\n' '$(EXTRA_FLAGS)' > $@.tmp
+	@if cmp -s $@.tmp $@ 2>/dev/null; then rm -f $@.tmp; \
+	 else rm -f build/*.o build/*.elf build/*.hex build/sketch/*.o; \
+	 mv $@.tmp $@; fi
+
+force: ;
+
+build/mjp.ino.hex: build/flags.stamp $(DEPS)
 	clear
 	mkdir -p build bin
 	$(HOME)/.local/bin/arduino-cli compile \
 		--fqbn arduino:avr:uno \
 		--libraries "$(HOME)/Arduino/libraries" \
+		--build-property "build.extra_flags=$(EXTRA_FLAGS)" \
 		--build-path build \
 		$(SRC_PATH)
 
@@ -59,4 +92,4 @@ sim: bin/MJP.HEX stop_sim
 stop_sim:
 	fuser -k 8000/tcp || true
 
-.PHONY: all clean sim stop_sim
+.PHONY: all clean sim stop_sim force

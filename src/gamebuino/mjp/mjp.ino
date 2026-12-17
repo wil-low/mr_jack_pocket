@@ -7,7 +7,7 @@
 // #serial textbox), OFF by default — the UART/Print buffers cost ~260B
 // RAM. Define MJP_SIM_SERIAL (here, or -DMJP_SIM_SERIAL on the
 // arduino-cli line) to emit the AI-playback logs while debugging.
-//#define MJP_SIM_SERIAL
+//#define MJP_SIM_SERIAL // or make all SERIAL=1
 #ifdef MJP_SIM_SERIAL
 #define SIM_LOG(x) Serial.print(x)
 #define SIM_LOGLN(x) Serial.println(x)
@@ -23,6 +23,7 @@ extern const uint8_t font3x5[]; // 3x5 font (digits), part of the library
 
 Gamebuino gb;
 GameState gameState; // omniscient state; UI must mask Mr Jack's secrets
+extern uint16_t g_mjpMinHeadroom; // TEMP stack probe, core.cpp
 
 enum class Phase : uint8_t {
     Title,    // title screen / start menu
@@ -49,7 +50,14 @@ static HumanSide humanSide = HumanSide::Investigator;
 // same delay auto-dismisses the appeal result, so bot games never wait
 // on a button press.
 static bool aiVsAi = false;
+// Fast-test cadence (user: temporary, for sim runs): build with
+// -DMJP_FAST_SIM to shrink every AI pause. The shipped values are the
+// #else branch.
+#ifdef MJP_FAST_SIM
+#define AI_AUTO_MS 500u // TEMP (fast test): was 2000
+#else
 #define AI_AUTO_MS 2000u
+#endif
 
 // Where the help pages were opened from: A/C return to the start menu or
 // straight back into the game (top_cap pattern).
@@ -362,9 +370,13 @@ static void drawHud() {
 // search never peeks jackIdentity (expected-case evaluation, core.cpp).
 // Depth kept low on purpose: each aiSearch frame carries a Move[76] scratch
 // array (stack risk flagged for the step 23 memory pass).
-// TODO(step 23): tune level/depth.
-static const AIConfig AI_JACK = {2, 2};
-static const AIConfig AI_INVESTIGATOR = {2, 2};
+// TODO(step 23): tune level/depth. Build with -DAI_LEVEL=n (make all
+// LEVEL=3) to measure the AI's stack cost at a deeper search.
+#ifndef AI_LEVEL
+#define AI_LEVEL 2
+#endif
+static const AIConfig AI_JACK = {AI_LEVEL, AI_LEVEL};
+static const AIConfig AI_INVESTIGATOR = {AI_LEVEL, AI_LEVEL};
 
 // The AI plays whichever side the human does not control (or BOTH sides
 // in aiVsAi mode — aiTurns() below covers that case).
@@ -674,8 +686,13 @@ static void handlePick(uint8_t btn) {
 // raw key events and mirrored handlePick()'s navigation with while-loops,
 // which proved unreliable on the device. Real buttons are swallowed while
 // a sequence is pending, so the human cannot interleave with the AI's pick.
+#ifdef MJP_FAST_SIM
+#define AI_KEY_DELAY_MS 120 // TEMP (fast test): was 500
+#define AI_THINK_PAUSE_MS 30 // TEMP (fast test): was 100
+#else
 #define AI_KEY_DELAY_MS 500
 #define AI_THINK_PAUSE_MS 100 // pause before the blocking search (user)
+#endif
 #define AI_STEP_QUEUE 4 // token + up to two sets + commit
 
 enum AiStepKind : uint8_t {
@@ -765,7 +782,9 @@ static void buildAiSteps(const Move &move) {
 // injection is deterministic no matter what the UI was showing.
 static void applyAiStep(uint8_t idx) {
     const AiStep &s = aiStepBuf[idx];
-    SIM_LOG("step");
+    SIM_LOG("T=");
+    SIM_LOG(millis());
+    SIM_LOG(" step");
     SIM_LOG((unsigned)idx);
     SIM_LOG(" k=");
     SIM_LOG((unsigned)s.kind);
@@ -835,7 +854,24 @@ static void aiEnsureSteps() {
     // Config by WHOSE turn it is (aiVsAi mode needs both sides' configs).
     const AIConfig &cfg =
         (currentPicker(gameState) == MrJack) ? AI_JACK : AI_INVESTIGATOR;
+    uint32_t prevFrame = gb.frameCount;
+    uint32_t t0 = millis();
+    SIM_LOG("SEARCH begin T=");
+    SIM_LOG(t0);
+    SIM_LOG(" frame=");
+    SIM_LOGLN(gb.frameCount);
     aiChooseMove(&gameState, cfg, &move);
+    SIM_LOG("SEARCH ms=");
+    SIM_LOG((uint32_t)(millis() - t0));
+    SIM_LOG(" frames=");
+    SIM_LOG((uint32_t)(gb.frameCount - prevFrame));
+    SIM_LOG(" headroom=");
+    SIM_LOG(g_mjpMinHeadroom);
+    SIM_LOG(" fA=");
+    SIM_LOG(gb.frameCount);
+    SIM_LOG(" fB=");
+    SIM_LOGLN(prevFrame);
+    g_mjpMinHeadroom = 0xFFFF;
     aiPending = move;
     aiTokensAtBuild = gameState.tokensUsed;
     buildAiSteps(move);
@@ -1007,6 +1043,8 @@ static void showTitle() {
 // to the menu.
 static void handleSetup() {
     int8_t opt = gb.menu(sideMenu, sizeof(sideMenu) / sizeof(sideMenu[0]));
+    SIM_LOG("SETUP opt=");
+    SIM_LOGLN((int16_t)opt);
     if (opt < 0) {
         runStartMenu();
         return;
@@ -1036,6 +1074,8 @@ static void handlePause() {
 // Start a fresh game with a random seed on the chosen side; clears any
 // leftover AI key playback and the appeal stage.
 static void startGame() {
+    SIM_LOG("STARTGAME T=");
+    SIM_LOGLN(millis());
     initGame(&gameState, pickRandomSeed());
     appealStage = AppealStage::Off;
     aiStepActive = false;
@@ -1102,6 +1142,7 @@ void setup() {
     Serial.begin(9600); // sim console (USART.js -> #serial textbox)
 #endif
     gb.display.setFont(font3x5); // 3x5 font: suspect digits + all UI text
+    SIM_LOGLN("BOOT mjp");
     phase = Phase::Title;
     showTitle(); // title splash + start menu (blocking); sets the phase
 }

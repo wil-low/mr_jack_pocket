@@ -11,6 +11,7 @@ deduction board game. This file routes agents to the right documentation.
 | Implementation order, what to build next | `doc/plan.md` |
 | Code layout, core/UI split, domain model, AI design, library quirks | `doc/architecture.md` |
 | AI search, evaluation, hidden-info handling, known weaknesses | `doc/strategy.md` |
+| Open bug: AI-turn stalls, lost keys feel, AI stack overflow | `doc/ai-turn-stalls-handoff.md` |
 | Build, run, simulate | below, § Build & Verify |
 
 ## Repository Map
@@ -34,6 +35,8 @@ src/gamebuino/
   Makefile                    arduino-cli build (fqbn arduino:avr:uno)
   build/, bin/                generated artifacts, do not edit
 tests/                        host-side tests for core logic (run.sh)
+tools/mjp_serial_analyze.py  parses sim serial logs: search ms, frames drawn,
+                              stack headroom, planned-vs-fired AI steps
 .vscode/                      editor config (see Formatting below)
 .clang-format                 formatter configuration (not run automatically)
 ```
@@ -58,6 +61,13 @@ make sim                          # build + launch Simbuino4Web simulator
 cd tests && ./run.sh              # host-side tests (harness lands with
                                   # plan step 11; green after logic changes)
 ```
+
+Debug switches (shipped build unchanged): `make all FAST=1 SP=1 SERIAL=1
+[LEVEL=n]` — short AI pauses for sim runs, the AI stack-headroom probe, the
+playback serial logs, an AI level override; see
+`doc/ai-turn-stalls-handoff.md` §5. Changing the switches drops arduino-cli's
+cached objects (`build/flags.stamp`) — a reused `build/` silently keeps the
+PREVIOUS flags.
 
 ## Git
 
