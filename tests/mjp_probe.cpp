@@ -32,11 +32,16 @@ static const char *keyName(uint8_t k) {
     default: return "?";
     }
 }
-#define BTN_A 1
-#define BTN_UP 3
-#define BTN_DOWN 4
-#define BTN_LEFT 5
-#define BTN_RIGHT 6
+// Probe-local key codes — used only by keyName() to print names; they
+// are NOT the Gamebuino firmware IDs (those are orientation-dependent:
+// BTN_LEFT=0 in the default orientation, see settings.c). The PK_ prefix
+// keeps these names distinct from the library's BTN_* so this file can
+// never shadow them if it ever includes the Gamebuino headers.
+#define PK_A 1
+#define PK_UP 3
+#define PK_DOWN 4
+#define PK_LEFT 5
+#define PK_RIGHT 6
 
 // Simulated cursor state for key emission (mirrors resetPickCursor +
 // moveTokenCursor + handlePick transitions).
@@ -59,7 +64,7 @@ static void tokenNavKeys(const GameState &s, uint8_t from, uint8_t slot,
                          uint8_t *buf, int *n) {
     uint8_t t = from;
     while (t != slot) {
-        emitKeys(buf, n, BTN_DOWN);
+        emitKeys(buf, n, PK_DOWN);
         t = nextUnconsumed(s, t);
     }
 }
@@ -68,10 +73,10 @@ static void tokenNavKeys(const GameState &s, uint8_t from, uint8_t slot,
 static void tileNavKeys(uint8_t from, uint8_t to, uint8_t *buf, int *n) {
     int8_t dx = (int8_t)((to % 3 + 3 - from % 3) % 3);
     int8_t dy = (int8_t)((to / 3 + 3 - from / 3) % 3);
-    if (dx == 1) emitKeys(buf, n, BTN_RIGHT);
-    else if (dx == 2) emitKeys(buf, n, BTN_LEFT);
-    if (dy == 1) emitKeys(buf, n, BTN_DOWN);
-    else if (dy == 2) emitKeys(buf, n, BTN_UP);
+    if (dx == 1) emitKeys(buf, n, PK_RIGHT);
+    else if (dx == 2) emitKeys(buf, n, PK_LEFT);
+    if (dy == 1) emitKeys(buf, n, PK_DOWN);
+    else if (dy == 2) emitKeys(buf, n, PK_UP);
 }
 
 // Simplest legal human move for the current state, scanning unconsumed
@@ -154,32 +159,32 @@ int main() {
             for (uint8_t t = 0; t < 4; t++)
                 if (!((s.tokensUsed >> t) & 1u)) { curSlot = t; break; }
             tokenNavKeys(s, curSlot, (uint8_t)slot, keys, &n);
-            emitKeys(keys, &n, BTN_A); // confirm token
+            emitKeys(keys, &n, PK_A); // confirm token
             switch (move.action) {
             case ActionMoveHolmes:
             case ActionMoveWatson:
             case ActionMoveToby:
-                if (move.targetB == 2) emitKeys(keys, &n, BTN_UP);
-                emitKeys(keys, &n, BTN_A);
+                if (move.targetB == 2) emitKeys(keys, &n, PK_UP);
+                emitKeys(keys, &n, PK_A);
                 break;
             case ActionJoker:
                 for (uint8_t i = 0; i < move.targetA; i++)
-                    emitKeys(keys, &n, BTN_DOWN);
-                emitKeys(keys, &n, BTN_A);
+                    emitKeys(keys, &n, PK_DOWN);
+                emitKeys(keys, &n, PK_A);
                 break;
             case ActionRotation:
                 tileNavKeys(0, move.targetA, keys, &n);
-                emitKeys(keys, &n, BTN_A); // -> PickTurns
+                emitKeys(keys, &n, PK_A); // -> PickTurns
                 for (uint8_t i = 1; i < move.targetB; i++)
-                    emitKeys(keys, &n, BTN_UP);
-                emitKeys(keys, &n, BTN_A);
+                    emitKeys(keys, &n, PK_UP);
+                emitKeys(keys, &n, PK_A);
                 break;
             case ActionExchange:
                 tileNavKeys(0, move.targetA, keys, &n);
-                emitKeys(keys, &n, BTN_A); // -> Tile2
+                emitKeys(keys, &n, PK_A); // -> Tile2
                 tileNavKeys((uint8_t)((move.targetA + 1) % 9), move.targetB,
                             keys, &n);
-                emitKeys(keys, &n, BTN_A);
+                emitKeys(keys, &n, PK_A);
                 break;
             case ActionAlibi:
                 break; // handlePick consumes it on the token-confirm A
