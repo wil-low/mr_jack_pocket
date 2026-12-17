@@ -1,6 +1,6 @@
 ---
 name: simbuino
-description: Drive the Simbuino4Web Gamebuino emulator (localhost:8000) with keyboard input and screenshot the 84x48 LCD canvas to debug Mr. Jack Pocket UI workflows. Use when testing, inspecting, or debugging the Gamebuino app/simulator screens (title, menus, board, appeal dialog) in a browser.
+description: Drive the Simbuino4Web Gamebuino emulator (localhost:8000) with keyboard input, screenshot the 84x48 LCD canvas, and read the sketch's serial console to debug Mr. Jack Pocket UI workflows. Use when testing, inspecting, or debugging the Gamebuino app/simulator screens (title, menus, board, appeal dialog) in a browser.
 ---
 
 # Simbuino4Web control & screenshots
@@ -15,13 +15,22 @@ emulator canvas.
 
 - **Reload the page before starting any key sequence** so every scripted run
   begins from a fresh app state (stale game state skews results).
+- **Cache-bust after a rebuild**: the wrapper's browser profile persists, so
+  re-navigating to the same `?hex=` URL can run a *cached* hex and silently
+  test the wrong binary. Append a unique parameter:
+  `page.goto(".../Index.html?hex=hex/mjp.ino.hex&cb=" + Date.now())`.
 - Save screenshots to `/tmp/mjp-screenshots/` and **read the PNG back** — the
   emulator output is only readable visually.
+- **Don't squint at 84×48 for state truth.** Tiny 3×5 glyphs (token digits,
+  debug text, consumed-token shifts) are easy to misread and cost whole
+  cycles. For state/timing questions, prefer temporary instrumentation —
+  serial logs (below) or a temporary LCD overlay — and reserve screenshots
+  for layout checks.
 
 ## Helper scripts (run from this skill's directory)
 
 ```sh
-scripts/reload.sh        # navigate to the sim URL (fresh load)
+scripts/reload.sh        # navigate to the sim URL (fresh load; no cache-bust)
 scripts/key.sh K         # focus canvas, press one key ~120ms, wait 600ms
 scripts/shot.sh name     # element-screenshot canvas#canvas to /tmp/mjp-screenshots/name.png
 ```
@@ -49,14 +58,32 @@ node "$PW" run-code 'async (page) => {
 The simulated LCD is `<canvas id="canvas">` (tabindex=1, internal 84×48,
 displayed 315×180 CSS px), centered in the page below the heading (~x=319,
 y=102, ~317×182 incl. border). Below it: Reset/Loader/Unmute buttons, fps
-readout, HEX/IMG file inputs. Keydown/keyup listeners are attached to the
-canvas itself, so **the canvas must have focus**:
-`page.evaluate(() => document.getElementById("canvas").focus())` (a click on
-the canvas also focuses it).
+readout, HEX/IMG file inputs, and the serial textbox. Keydown/keyup
+listeners are attached to the canvas itself, so **the canvas must have
+focus**: `page.evaluate(() => document.getElementById("canvas").focus())`
+(a click on the canvas also focuses it).
+
+## Serial console (sim textbox)
+
+The page carries `<textarea id="serial">`, and the patched `USART.js` logs
+every write to the AVR's UDR0 — i.e. `Serial.print`/`println` from the
+sketch — into it. This is the reliable channel for state/timing truth
+(which steps fired, when, token bitmasks, picker, …).
+
+- Read it back with `return await page.evaluate(() =>
+  document.getElementById("serial").value);` — `require("fs")` is **not**
+  available inside `run-code`; return the string and read it from the tool
+  output.
+- On the sketch side the MJP logging is gated: define `MJP_SIM_SERIAL`
+  (top of `mjp.ino` or `-DMJP_SIM_SERIAL` on the arduino-cli line) to emit
+  AI-playback logs; the default build prints nothing. Note the UART/Print
+  buffers cost ~260B RAM on the ATmega328.
+- `Serial.begin(9600)` must run in `setup()`; the emulator always reports
+  the transmit buffer as empty, so prints never block.
 
 ## Workflow for UI debugging
 
-1. `scripts/reload.sh`, wait ~1–2 s for the hex to boot.
+1. Cache-busted reload (see Rules), wait ~1–2 s for the hex to boot.
 2. Focus the canvas, then send key presses one at a time, screenshotting
    between presses (`key.sh` + `shot.sh`), and read each PNG before deciding
    the next key.
@@ -71,6 +98,11 @@ async (page) => {
   await page.locator("#canvas").screenshot({path: "/tmp/mjp-screenshots/step1.png"});
 }
 ```
+
+4. To hunt stalls or verify cadence, sample the canvas densely (e.g. every
+   250–300 ms into `run-*.png`) and compare consecutive files (`cmp`/md5)
+   for identical runs — a stall shows up as a long identical stretch, and
+   the serial log shows which step fired when.
 
 ## Working out expected screens
 
@@ -93,7 +125,12 @@ than assuming. For board states, cross-check against `GameState` in
 - **`gb.menu()` is blocking and consumes the next BTN_A as a confirm of the
   default item.** Never pre-queue a BTN_A when a menu is about to appear;
   navigate with D (down) presses first, verify the highlight with a
-  screenshot, then confirm with K.
+  screenshot, then confirm with K. Note the title splash may or may not
+  consume the first press depending on timing — check a screenshot before
+  assuming which screen a press landed on.
+- **Stale hex cache** (see Rules) produced logs identical across builds
+  once; only a visible change (e.g. a `Serial.println("build N")` marker)
+  proves the new binary ran.
 - Console 404s (Deltas.js, PortRegister.js, favicon.ico) and the
   ScriptProcessorNode deprecation warning are benign; the emulator runs at
   ~62 fps regardless.
