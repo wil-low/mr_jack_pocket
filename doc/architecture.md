@@ -28,7 +28,7 @@ decision log is `progress.txt` (gitignored, never committed).
 - `Move` — packed 4+4+4 bits; per-action target semantics documented in the
   header (detective+steps, rotation turns, exchange pair, Joker pass =
   `targetB==0` and Mr Jack only).
-- `GameState` — omniscient, **POD (32 B)** so AI search snapshots with plain
+- `GameState` — omniscient, **POD (33 B on AVR)** so AI search snapshots with plain
   struct assignment. Packed bitfields: `tokensUsed:4`, `rotatedTiles:9`,
   `jackSeen:1`, `continuing:1` (rules §8 continuation mode). Carries the
   secrets `jackIdentity` and `hourglasses` (total); `hourglassesSeen` is the
