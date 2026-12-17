@@ -46,7 +46,7 @@ const uint8_t ALIBI_HOURLASSES[DECK_SIZE] PROGMEM = {
 // reverse "show[s] an Hourglass" (singular) and the numerals 1–8 are a
 // progression / start-player aid (§2.4); §6 places the taken token "hourglass
 // side up". Default: one hourglass per taken token, not its numeral.
-// TODO(confirm): verify against the physical rulebook/component.
+// CONFIRMED from the physical rulebook (Dec 2026): 1 hourglass per token.
 #define TURN_TOKEN_HOURLASSES 1
 
 // ---------------------------------------------------------------------------

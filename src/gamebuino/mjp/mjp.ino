@@ -94,13 +94,17 @@ static uint8_t helpPage;
 // every Investigator-visible path. Keep any future HUD element within
 // this policy.
 
-// Game seed (plan step 22): fixed dev seed for reproducible sim runs.
-// Games stay reproducible from their seed (design decision); initGame
-// normalises 0 anyway. TODO: re-enable boot entropy for varied games.
+// Game seed (plan step 22): shipping seeds from boot entropy (millis ^
+// frameCount at game start) so games vary. make all SEED=1 pins the fixed
+// dev seed 0x4D4A5031 for reproducible sim/test runs. initGame normalises
+// a 0 seed anyway.
 static uint32_t pickRandomSeed() {
-    // uint32_t seed = (uint32_t)millis() ^ ((uint32_t)gb.frameCount << 13);
-    // return seed ? seed : 0x4D4A5031u;
+#ifdef MJP_FIXED_SEED
     return 0x4D4A5031u;
+#else
+    uint32_t seed = (uint32_t)millis() ^ ((uint32_t)gb.frameCount << 13);
+    return seed ? seed : 0x4D4A5031u;
+#endif
 }
 
 // Board geometry in px: 3x3 tiles of 13x13 with a 1px gap (pitch 14),

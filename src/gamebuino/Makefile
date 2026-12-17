@@ -15,6 +15,7 @@ ASSETS=$(wildcard ../../assets/*.png)
 #   SP=1     -DMJP_SP_PROBE    track the AI's worst-case stack headroom
 #   SERIAL=1 -DMJP_SIM_SERIAL  AI-playback logs to the sim serial console
 #   LEVEL=n  -DAI_LEVEL=n      AI search level (default 2; stack probe)
+#   SEED=1   -DMJP_FIXED_SEED  fixed dev seed (reproducible sim runs)
 EXTRA_FLAGS=
 ifeq ($(FAST),1)
 EXTRA_FLAGS += -DMJP_FAST_SIM
@@ -27,6 +28,9 @@ EXTRA_FLAGS += -DMJP_SIM_SERIAL
 endif
 ifneq ($(LEVEL),)
 EXTRA_FLAGS += -DAI_LEVEL=$(LEVEL)
+endif
+ifeq ($(SEED),1)
+EXTRA_FLAGS += -DMJP_FIXED_SEED
 endif
 
 DEPS= \
