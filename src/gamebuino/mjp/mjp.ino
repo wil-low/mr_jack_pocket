@@ -57,9 +57,12 @@ static uint8_t helpPage;
 //     remaining suspects, core.cpp — it never peeks jackIdentity). The LOS
 //     set itself only becomes public through the appeal flips (rules §6).
 //     Nothing may preview it.
-// AUDIT (step 21): no draw path in this file reads gameState.jackIdentity
-// or gameState.hourglasses; drawAppealResult shows the CLAIM only. Keep
-// any future HUD element within this policy.
+// AUDIT (step 21): drawAppealResult shows the CLAIM only. The sole
+// exception is drawHud() for a human Mr Jack: it renders HIS OWN
+// jackIdentity and hourglass total ("<identity>:<count>", user request)
+// — a player's own secrets are never a leak, but they must stay out of
+// every Investigator-visible path. Keep any future HUD element within
+// this policy.
 
 // Game seed (plan step 22): fixed dev seed for reproducible sim runs.
 // Games stay reproducible from their seed (design decision); initGame
@@ -271,31 +274,39 @@ static void drawBoard(bool appealShowing) {
     }
 }
 
-// Persistent HUD, public info only (rules §6): Mr Jack's visible
-// hourglass count and the turn number, top-left/bottom-left — the '+'
-// marks that his secret Alibi draws may add more than we see. Swapped
-// when the human is Mr Jack (user request): hourglass bottom-left,
-// turn top-left.
+// Persistent HUD (rules §6): Mr Jack's hourglass row and the turn
+// number, top-left/bottom-left. For the Investigator the Mr Jack row
+// shows only the public turn-token part, marked '+' (his secret Alibi
+// draws may add more). When the human is Mr Jack (user request) the
+// rows swap AND he gets his own secrets back: "<identity>:<count>"
+// bottom-left — his alibi digit and his hourglass total.
 static void drawHud() {
     gb.display.setColor(BLACK);
     bool mrJackHuman = (humanSide == HumanSide::MrJack);
     uint8_t yGlass = mrJackHuman ? 39 : 3;
     uint8_t yTurn = mrJackHuman ? 3 : 39;
-    gb.display.drawChar(2, yGlass, '\35', 1); // hourglass glyph
-    // A human Mr Jack sees his own total; the Investigator only ever
-    // sees the public turn-token part, marked '+' (Alibi draws may add
-    // more) — the total is secret from him (rules §5.3, masking policy).
-    gb.display.drawChar(6, yGlass, mrJackHuman ? ':' : '+', 1);
-    gb.display.drawChar(10, yGlass, (unsigned char)('0' + (mrJackHuman
-        ? gameState.hourglasses
-        : gameState.hourglassesSeen)), 1);
+    if (mrJackHuman) {
+        // Human Mr Jack sees his own identity and total (masking policy
+        // exception: one's own secrets are fine to render to oneself).
+        gb.display.drawChar(2, yGlass,
+                            (unsigned char)('0' + gameState.jackIdentity), 1);
+        gb.display.drawChar(6, yGlass, ':', 1);
+        gb.display.drawChar(10, yGlass,
+                            (unsigned char)('0' + gameState.hourglasses), 1);
+    } else {
+        gb.display.drawChar(2, yGlass, '\35', 1); // hourglass glyph
+        gb.display.drawChar(6, yGlass, '+', 1);
+        gb.display.drawChar(10, yGlass,
+                            (unsigned char)('0' + gameState.hourglassesSeen), 1);
+    }
     gb.display.drawChar(2, yTurn, 'T', 1);
     gb.display.drawChar(6, yTurn, ':', 1);
     gb.display.drawChar(10, yTurn,
                         (unsigned char)('0' + shownTurn()), 1);
 
     // Whose move is now: underline the picking side's label —
-    // hourglass+n = Mr Jack, T:n = the Investigator. Hidden while the
+    // identity:count (or hourglass+n for the Investigator) = Mr Jack,
+    // T:n = the Investigator. Hidden while the
     // appeal claim icon is up (user: no marker during the result).
     // Blinks only while the HUMAN picks (user: no blinking for the AI
     // player — a steady line there).
