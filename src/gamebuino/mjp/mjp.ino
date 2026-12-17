@@ -163,6 +163,32 @@ static uint8_t uiTile;     // tile slot (PickTile / Tile2 first pick)
 static uint8_t uiTile2;    // tile slot (Tile2 cursor)
 static uint8_t uiTurns;    // 1-3 (PickTurns)
 
+// --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
+// Once all 4 manhunt tokens are spent the turn pauses for the Appeal: Mr.
+// Jack claims whether the Detectives see his Character, the claim flips
+// tiles, and the turn token is awarded. The claim comes straight from the
+// omniscient core (isJackVisible) — no Seen/Not-seen choice menu (user
+// decision: the game knows the visibility); the result icon
+// (bmp_visible/bmp_invisible) shows the claim as usual.
+enum class AppealStage : uint8_t {
+    Off,     // manhunt in progress
+    Result,  // showing the appeal outcome (claim + token/hourglass)
+};
+static AppealStage appealStage = AppealStage::Off;
+static bool appealJackVisible;   // the visibility claim just applied
+static bool appealJackTookToken; // Mr Jack gained the turn token
+static uint8_t appealTurn;       // turn the appeal was made on
+
+// The turn the HUD/board show: during the appeal result the turn that
+// just ended — appealForWitnesses already advanced gameState.turn when
+// the claim is applied — so the counter doesn't jump while the claim
+// icon is up. Same value drives the even-turn token hide, keeping HUD
+// and column consistent.
+static uint8_t shownTurn() {
+    return (appealStage == AppealStage::Result) ? appealTurn
+                                                : gameState.turn;
+}
+
 static void drawBoard(bool appealShowing) {
     // Set the color explicitly: drawAppealResult's banner leaves the
     // display WHITE, and the library clears the buffer to white every
@@ -232,7 +258,7 @@ static void drawBoard(bool appealShowing) {
     // blinks its GLYPH only (border stays) until the move is applied —
     // millis-based so the rate is frame-rate independent.
     bool blinkOff = !((millis() >> 8) & 1u); // ~2 Hz on/off
-    bool evenTurn = (gameState.turn & 1u) == 0u;
+    bool evenTurn = (shownTurn() & 1u) == 0u;
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
         bool spent = appealShowing || ((gameState.tokensUsed >> i) & 1u);
         if (spent && evenTurn) continue; // hidden on even turns
@@ -260,7 +286,8 @@ static void drawHud() {
     gb.display.drawChar(10, yGlass, (unsigned char)('0' + gameState.hourglassesSeen), 1);
     gb.display.drawChar(2, yTurn, 'T', 1);
     gb.display.drawChar(6, yTurn, ':', 1);
-    gb.display.drawChar(10, yTurn, (unsigned char)('0' + gameState.turn), 1);
+    gb.display.drawChar(10, yTurn,
+                        (unsigned char)('0' + shownTurn()), 1);
 }
 
 // --- Plan step 19: manhunt input flow -------------------------------------
@@ -705,21 +732,6 @@ static int8_t nextKey() {
     return -1;
 }
 
-// --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
-// Once all 4 manhunt tokens are spent the turn pauses for the Appeal: Mr.
-// Jack claims whether the Detectives see his Character, the claim flips
-// tiles, and the turn token is awarded. The claim comes straight from the
-// omniscient core (isJackVisible) — no Seen/Not-seen choice menu (user
-// decision: the game knows the visibility); the result icon
-// (bmp_visible/bmp_invisible) shows the claim as usual.
-enum class AppealStage : uint8_t {
-    Off,     // manhunt in progress
-    Result,  // showing the appeal outcome (claim + token/hourglass)
-};
-static AppealStage appealStage = AppealStage::Off;
-static bool appealJackVisible;   // the visibility claim just applied
-static bool appealJackTookToken; // Mr Jack gained the turn token
-
 // Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
 static void drawCenteredText(int8_t y, const char *text) {
     uint8_t len = 0;
@@ -737,6 +749,7 @@ static void drawCenteredText(int8_t y, const char *text) {
 static void startAppeal() {
     bool claim = isJackVisible(gameState);
     appealJackVisible = claim;
+    appealTurn = gameState.turn; // shown while the claim icon is up
     appealForWitnesses(&gameState, claim);
     appealJackTookToken = !claim; // unseen -> he takes the token
     appealStage = AppealStage::Result;
