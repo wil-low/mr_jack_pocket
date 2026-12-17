@@ -3,13 +3,13 @@
 #include "bitmap.h" // generated from art/*.png by tools/png2progmem.py
 #include <Gamebuino.h>
 
-// Mr. Jack Pocket — Gamebuino UI layer: phase state machine, input,
+// Mr Jack Pocket — Gamebuino UI layer: phase state machine, input,
 // rendering. All game logic lives in core.h/core.cpp.
 
 extern const uint8_t font3x5[]; // 3x5 font (digits), part of the library
 
 Gamebuino gb;
-GameState gameState; // omniscient state; UI must mask Mr. Jack's secrets
+GameState gameState; // omniscient state; UI must mask Mr Jack's secrets
 
 enum class Phase : uint8_t {
     Title,    // title screen / start menu
@@ -43,16 +43,16 @@ static uint8_t helpPage;
 // are secrets. Everything drawn below must mask them. POLICY:
 //   PUBLIC (renderable to either side): tile faces + rotations, detective
 //     ring positions, action-token faces + spent slots, turn number, the
-//     appeal CLAIM and the tiles it flips, the turn token Mr. Jack takes
+//     appeal CLAIM and the tiles it flips, the turn token Mr Jack takes
 //     (§6 places it "hourglass side up" in front of him — visible to all).
-//   HIDDEN from the Investigator: jackIdentity, and Mr. Jack's hourglass
+//   HIDDEN from the Investigator: jackIdentity, and Mr Jack's hourglass
 //     TOTAL — his Alibi draws are secret ("secretly ... mentally adds",
 //     rules §5.3), so `hourglasses` (Alibi + turn tokens) must never be
 //     rendered. PUBLIC: `hourglassesSeen`, the turn-token part only
 //     (rules §6 places the tokens he takes in front of him hourglass side
 //     up), drawn by drawHud() with a '+' marking that the secret Alibi
 //     draws may add more than the visible count.
-//   HIDDEN from a Mr. Jack human: never render hints about what the AI
+//   HIDDEN from a Mr Jack human: never render hints about what the AI
 //     Investigator infers (its search evaluates the expected case over the
 //     remaining suspects, core.cpp — it never peeks jackIdentity). The LOS
 //     set itself only becomes public through the appeal flips (rules §6).
@@ -241,10 +241,10 @@ static void drawBoard(bool appealShowing) {
     }
 }
 
-// Persistent HUD, public info only (rules §6): Mr. Jack's visible
+// Persistent HUD, public info only (rules §6): Mr Jack's visible
 // hourglass count and the turn number, top-left/bottom-left — the '+'
 // marks that his secret Alibi draws may add more than we see. Swapped
-// when the human is Mr. Jack (user request): hourglass bottom-left,
+// when the human is Mr Jack (user request): hourglass bottom-left,
 // turn top-left.
 static void drawHud() {
     gb.display.setColor(BLACK);
@@ -419,7 +419,7 @@ static void handlePick(uint8_t btn) {
                 return;
             case ActionJoker:
                 uiJokerDet = 0;
-                // '0' (pass) only when Mr. Jack picks (rules §5.3); the
+                // '0' (pass) only when Mr Jack picks (rules §5.3); the
                 // Investigator's sub-pick starts in move mode.
                 uiJokerStep = (currentPicker(gameState) == MrJack) ? 0 : 1;
                 uiStage = UiStage::PickJoker;
@@ -465,7 +465,7 @@ static void handlePick(uint8_t btn) {
             Move move;
             move.action = ActionJoker;
             if (uiJokerStep == 0) {
-                // pass: leave the three tokens where they are (Mr. Jack
+                // pass: leave the three tokens where they are (Mr Jack
                 // only — isLegalMove enforces it, rules §5.3)
                 move.targetA = 0;
                 move.targetB = 0;
@@ -484,7 +484,7 @@ static void handlePick(uint8_t btn) {
             return;
         }
         // move mode: UP/DOWN cycle the detective, LEFT/RIGHT back to '0'
-        // (pass — only offered when Mr. Jack picks).
+        // (pass — only offered when Mr Jack picks).
         if (btn == BTN_UP)
             uiJokerDet = (uint8_t)((uiJokerDet + DETECTIVE_COUNT - 1)
                                    % DETECTIVE_COUNT);
@@ -555,7 +555,7 @@ static void handlePick(uint8_t btn) {
 // would take from the canonical post-reset cursor state, then played back
 // one key per AI_KEY_DELAY_MS (after an initial "thinking" pause). Real
 // buttons are swallowed while a sequence is pending, so the human cannot
-// interleave with Mr. Jack's pick.
+// interleave with Mr Jack's pick.
 #define AI_KEY_DELAY_MS 500
 #define AI_THINK_DELAY_MS 500
 #define AI_KEY_QUEUE 20
@@ -652,7 +652,7 @@ static void buildAiKeys(const Move &move) {
     }
 }
 
-// Mr. Jack's turn: compile the AI's chosen move into a key sequence (once)
+// Mr Jack's turn: compile the AI's chosen move into a key sequence (once)
 // and let the pick state machine play it back. Also clears an exhausted
 // queue (called every frame while tokens remain, regardless of picker —
 // otherwise a finished queue would wedge nextKey()). If playback somehow
@@ -702,8 +702,8 @@ static uint8_t nextKey() {
 // --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
 // Once all 4 manhunt tokens are spent the turn pauses for the Appeal: Mr.
 // Jack claims whether the Detectives see his Character, the claim flips
-// tiles, and the turn token is awarded. The claim is Mr. Jack's decision —
-// a human Mr. Jack picks it (gb.menu, step 22); when the AI is Mr. Jack it
+// tiles, and the turn token is awarded. The claim is Mr Jack's decision —
+// a human Mr Jack picks it (gb.menu, step 22); when the AI is Mr Jack it
 // answers truthfully from the core's knowledge.
 enum class AppealStage : uint8_t {
     Off,     // manhunt in progress
@@ -711,7 +711,7 @@ enum class AppealStage : uint8_t {
 };
 static AppealStage appealStage = AppealStage::Off;
 static bool appealJackVisible;   // the visibility claim just applied
-static bool appealJackTookToken; // Mr. Jack gained the turn token
+static bool appealJackTookToken; // Mr Jack gained the turn token
 
 // Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
 static void drawCenteredText(int8_t y, const char *text) {
@@ -724,14 +724,14 @@ static void drawCenteredText(int8_t y, const char *text) {
 }
 
 // Rules §6: the Manhunt's 4th token landing triggers the Appeal. The
-// CLAIM is Mr. Jack's decision — the core takes it as given, so a claim
+// CLAIM is Mr Jack's decision — the core takes it as given, so a claim
 // may diverge from isJackVisible() (the AI may lie; today it answers
 // truthfully). appealForWitnesses flips the tiles, awards the turn token,
 // resets the bookkeeping and advances the turn.
 static void startAppeal() {
     bool claim;
     if (humanSide == HumanSide::MrJack) {
-        // Rules §6: the claim is Mr. Jack's decision — the human picks
+        // Rules §6: the claim is Mr Jack's decision — the human picks
         // it. The menu cannot be cancelled mid-appeal: loop until chosen.
         int8_t opt;
         do {
@@ -740,7 +740,7 @@ static void startAppeal() {
         } while (opt < 0);
         claim = (opt == 0); // 0 = Seen
     } else {
-        // Mr. Jack is the AI: answer truthfully from the core's knowledge.
+        // Mr Jack is the AI: answer truthfully from the core's knowledge.
         claim = isJackVisible(gameState);
     }
     appealJackVisible = claim;
@@ -751,7 +751,7 @@ static void startAppeal() {
 
 // Appeal outcome: the board (tiles already flipped by appealForWitnesses)
 // plus the claim icon at (4, 17) — visible.png when the Detectives see
-// Mr. Jack, invisible.png when they don't (rules §6: the claim is public).
+// Mr Jack, invisible.png when they don't (rules §6: the claim is public).
 static void drawAppealResult() {
     drawBoard(true);
     gb.display.setColor(BLACK);
@@ -844,7 +844,7 @@ static void runStartMenu() {
 // per boot (startMenuTimer); Exit from the pause menu re-displays the menu
 // without the splash.
 static void showTitle() {
-    gb.titleScreen(F("MR. JACK POCKET"));
+    gb.titleScreen(F("MR JACK POCKET"));
     gb.battery.show = false;
     runStartMenu();
 }
@@ -895,7 +895,7 @@ static void handleGameOver() {
 
 // Game-over screen: the winner plus the goal that decided it (rules
 // §7/§8). An Investigator win always comes with the one-suspect goal;
-// Mr. Jack wins by the six-hourglass goal or by staying unseen until
+// Mr Jack wins by the six-hourglass goal or by staying unseen until
 // turn 8 ends.
 static void drawGameOver() {
     gb.display.fillScreen(BLACK);

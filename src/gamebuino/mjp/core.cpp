@@ -57,7 +57,7 @@ void initGame(GameState *state, uint32_t seed) {
     }
 
     // Fisher–Yates shuffle the alibi-card deck (card index = suspect id),
-    // draw Mr. Jack's card.
+    // draw Mr Jack's card.
     // Its hourglasses do not count (rules §3); the rest stays as the draw
     // pile, deckPos one past the drawn card (rules §2.3).
     for (uint8_t i = 0; i < DECK_SIZE; i++) state->deck[i] = i;
@@ -184,7 +184,7 @@ static uint8_t tokensUsedCount(uint16_t used) {
 // Which player performs pick #n of the current turn, where n is the number
 // of picks already made (rules §5.1/§5.2): the starter picks first, the
 // other player picks the next two (order free), the starter takes the last.
-// Odd turns start with the Investigator, even turns with Mr. Jack.
+// Odd turns start with the Investigator, even turns with Mr Jack.
 // Exposed (plan step 19) so the UI input flow and the AI driver share the
 // core's pick order instead of reimplementing it.
 Player currentPicker(const GameState &state) {
@@ -198,7 +198,7 @@ Player currentPicker(const GameState &state) {
 // the up-face of an UNCONSUMED token slot (with all 4 consumed the turn is
 // over and nothing is legal), and the targets must satisfy the action's
 // rules. Who may act when is encoded via currentPicker: the Joker pass is
-// Mr. Jack's alone and the Joker move is exactly one space (rules §5.3).
+// Mr Jack's alone and the Joker move is exactly one space (rules §5.3).
 // See core.h for the per-action target semantics.
 bool isLegalMove(const GameState &state, const Move &move) {
     // The action must match some unconsumed token's up-face. Two Rotation
@@ -225,7 +225,7 @@ bool isLegalMove(const GameState &state, const Move &move) {
         case ActionJoker:
             if (move.targetA >= DETECTIVE_COUNT) return false;
             if (move.targetB == 0) {
-                // Pass: only Mr. Jack may leave the tokens in place.
+                // Pass: only Mr Jack may leave the tokens in place.
                 return currentPicker(state) == MrJack;
             }
             // Move: exactly one space clockwise (rules §5.3, literal
@@ -281,7 +281,7 @@ bool applyMove(GameState *state, const Move &move) {
                           RING_POSITIONS);
             break;
         case ActionJoker: {
-            // Mr. Jack may pass (targetB = 0) — leaving the tokens in place
+            // Mr Jack may pass (targetB = 0) — leaving the tokens in place
             // consumes the token without moving anyone (rules §5.3).
             if (move.targetB != 0) {
                 state->detectives[move.targetA] =
@@ -327,7 +327,7 @@ bool applyMove(GameState *state, const Move &move) {
                     }
                 }
             } else {
-                // Mr. Jack: mentally add the card's hourglasses (§5.3).
+                // Mr Jack: mentally add the card's hourglasses (§5.3).
                 state->hourglasses +=
                     pgm_read_byte(&ALIBI_HOURLASSES[card]);
             }
@@ -393,7 +393,7 @@ uint16_t visibleSuspects(const GameState &state) {
     return mask;
 }
 
-// True iff Mr. Jack's tile is in the current line of sight: map his alibi
+// True iff Mr Jack's tile is in the current line of sight: map his alibi
 // card to its board slot and test that bit in visibleSuspects(). The tile
 // is always on the board — flipping a tile never removes its suspect id.
 bool isJackVisible(const GameState &state) {
@@ -409,9 +409,9 @@ bool isJackVisible(const GameState &state) {
 // --- Plan step 9: Appeal for Witnesses (rules §6) ---------------------------
 
 // Number of suspects still face-up on the board (shared by steps 9/10).
-// Flips only ever remove suspects — the appeal flips tiles per Mr. Jack's
+// Flips only ever remove suspects — the appeal flips tiles per Mr Jack's
 // claim, the Investigator's Alibi draw flips the drawn suspect — and a
-// truthful appeal never flips Mr. Jack's own tile, so the count only
+// truthful appeal never flips Mr Jack's own tile, so the count only
 // decreases and stays >= 1 in honest play; <= 1 is the Investigator's
 // goal (rules §7), with 0 reachable only via a lying claim.
 static uint8_t countUpSuspects(const GameState &state) {
@@ -422,7 +422,7 @@ static uint8_t countUpSuspects(const GameState &state) {
     return n;
 }
 
-// Mr. Jack's visibility claim drives which face-up tiles cannot be him
+// Mr Jack's visibility claim drives which face-up tiles cannot be him
 // and get flipped to the Empty side; flip = identity keeps wallDir, and
 // suspect #2's Empty side becomes a crossing as a consequence (rules §1).
 // Then the turn token is awarded, the per-turn bookkeeping resets and the
@@ -432,7 +432,7 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     uint16_t los = visibleSuspects(*state);
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         bool inLos = (los & (uint16_t)(1u << s)) != 0;
-        // Visible claim: tiles outside the LOS cannot be Mr. Jack.
+        // Visible claim: tiles outside the LOS cannot be Mr Jack.
         // Not-visible claim: the tiles he WAS seen in cannot be him.
         bool flip = jackVisible ? !inLos : inLos;
         if (flip && state->board[s].suspectUp != 0) {
@@ -440,7 +440,7 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
         }
     }
 
-    // Turn token (rules §6): not visible -> Mr. Jack takes it, worth
+    // Turn token (rules §6): not visible -> Mr Jack takes it, worth
     // TURN_TOKEN_HOURLASSES hourglasses. Visible -> the Investigator
     // deprives him of it; no state change (no Investigator token count).
     if (!jackVisible) {
@@ -456,7 +456,7 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     state->turn++;
 
     // Start of the new turn (rules §5.1/§5.2): odd turns the Investigator
-    // throws the tokens (random side per token), even turns Mr. Jack flips
+    // throws the tokens (random side per token), even turns Mr Jack flips
     // them all over. initGame already threw turn 1's tokens.
     if (state->turn & 1) {
         uint8_t up = 0;
@@ -471,7 +471,7 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     // Win-detection bookkeeping (plan step 10, rules §8): remember the
     // visibility claim of THIS appeal. Both goals completed before turn 8
     // -> enter §8 continuation mode (`continuing`): the game goes on
-    // until a LATER appeal has Mr. Jack visible (then the bit clears and
+    // until a LATER appeal has Mr Jack visible (then the bit clears and
     // the Investigator has won) or turn 8 ends. The completing appeal's
     // own visibility does not count ("a subsequent turn", rules §8).
     state->jackSeen = jackVisible ? 1 : 0;
@@ -494,7 +494,7 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
 // are total and answer sensibly mid-turn too. Either goal ends the game
 // immediately (§3), EXCEPT the §8 special case: both goals in the same
 // turn before turn 8 keeps the game going (the `continuing` bit, set by
-// appealForWitnesses) until a later appeal sees Mr. Jack or turn 8 ends.
+// appealForWitnesses) until a later appeal sees Mr Jack or turn 8 ends.
 bool gameFinished(const GameState &state) {
     if (state.turn > MAX_TURNS) return true;  // turn 8 is over
     bool h6 = state.hourglasses >= JACK_GOAL_HOURLASSES;
@@ -504,12 +504,12 @@ bool gameFinished(const GameState &state) {
 }
 
 // The winner, meaningful once gameFinished() is true (rules §7/§8):
-// - one suspect remaining, Mr. Jack short of hourglasses -> Investigator
+// - one suspect remaining, Mr Jack short of hourglasses -> Investigator
 //   (his goal, reached before or at the end of turn 8);
-// - six hourglasses without the one-suspect goal -> Mr. Jack;
+// - six hourglasses without the one-suspect goal -> Mr Jack;
 // - both goals at the end of turn 8 -> the visibility of the final appeal
-//   decides (jackSeen): seen -> Investigator, unseen -> Mr. Jack (§8);
-// - Mr. Jack unseen until the end of turn 8 -> Mr. Jack wins (§8).
+//   decides (jackSeen): seen -> Investigator, unseen -> Mr Jack (§8);
+// - Mr Jack unseen until the end of turn 8 -> Mr Jack wins (§8).
 Player winner(const GameState &state) {
     bool s1 = countUpSuspects(state) <= 1;
     if (state.turn > MAX_TURNS) {
@@ -532,7 +532,7 @@ Player winner(const GameState &state) {
 // --- Plan step 15: AI skeleton (rules §5.1/§5.2 pick structure, §7/§8) ----
 
 // Search budget. One ply = one pick (the appeal after the 4th pick counts
-// as a ply too — Mr. Jack's claim decision). Depth is capped so the
+// as a ply too — Mr Jack's claim decision). Depth is capped so the
 // recursion stays small on the ATmega328 (plan step 23 re-checks the stack;
 // each aiSearch frame carries a Move[AI_MAX_MOVES] scratch array).
 #define AI_MAX_DEPTH 6
@@ -544,7 +544,7 @@ Player winner(const GameState &state) {
 #define AI_WIN_SCORE 10000
 #define AI_INF 30000
 
-// Heuristic weights (Mr. Jack's perspective, positive = good for him):
+// Heuristic weights (Mr Jack's perspective, positive = good for him):
 // suspects still face-up, his hourglass progress, and — for the
 // detective-proximity term — ring steps. Integer only, no floats.
 #define EVAL_SUSPECT_W 40
@@ -556,11 +556,11 @@ static uint8_t ringSteps(uint8_t from, uint8_t to) {
     return (uint8_t)((to + RING_POSITIONS - from) % RING_POSITIONS);
 }
 
-// Static evaluation from Mr. Jack's point of view, over the PUBLIC state
+// Static evaluation from Mr Jack's point of view, over the PUBLIC state
 // plus jackIdentity (the caller decides who may peek — see aiSearch).
 // Heuristic terms: suspects remaining (his shield), hourglass progress
 // (his goal), and each detective's clockwise distance to the nearest ring
-// position that looks at Mr. Jack's tile (close detectives pressure him).
+// position that looks at Mr Jack's tile (close detectives pressure him).
 static int aiEvaluate(const GameState &state) {
     int score = (int)countUpSuspects(state) * EVAL_SUSPECT_W;
     score += (int)state.hourglasses * EVAL_HOURLASS_W;
@@ -585,9 +585,9 @@ static int aiEvaluate(const GameState &state) {
 }
 
 // Expected-case evaluation for the Investigator's search: the mean of
-// aiEvaluate over every still face-up suspect as Mr. Jack. jackIdentity is
+// aiEvaluate over every still face-up suspect as Mr Jack. jackIdentity is
 // never read — the search stays within the public information (plan step
-// 15). Zero face-up suspects (Mr. Jack unmasked via a lie) scores as a
+// 15). Zero face-up suspects (Mr Jack unmasked via a lie) scores as a
 // lost game for him.
 static int aiEvaluateExpected(const GameState &state) {
     int total = 0;
@@ -674,10 +674,10 @@ static uint8_t collectLegalActions(const GameState &state, Move *out,
 }
 
 // Alpha-beta minimax over single picks. `peek` allows reading jackIdentity
-// — only Mr. Jack's own search may set it; the Investigator's tree
+// — only Mr Jack's own search may set it; the Investigator's tree
 // evaluates leaves through aiEvaluateExpected instead. The appeal node
-// (all 4 tokens consumed) is Mr. Jack's claim decision: he maximises over
-// visible / not visible. Returns the score from Mr. Jack's perspective.
+// (all 4 tokens consumed) is Mr Jack's claim decision: he maximises over
+// visible / not visible. Returns the score from Mr Jack's perspective.
 static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
                     int alpha, int beta, bool peek) {
     if (gameFinished(*state)) {
@@ -688,7 +688,7 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
         return peek ? aiEvaluate(*state) : aiEvaluateExpected(*state);
     }
     if (tokensUsedCount(state->tokensUsed) == TOKEN_COUNT) {
-        // Appeal node: all 4 tokens consumed — Mr. Jack claims visible or
+        // Appeal node: all 4 tokens consumed — Mr Jack claims visible or
         // not visible (§6) and maximises over the two claims (he decides,
         // whoever's tree this is). The claim's consequence (flips, turn
         // token, new turn's tokens) lands in the child states; the appeal
@@ -733,7 +733,7 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
 // AI move choice (plan step 15). See core.h for the contract: one action
 // for the current pick; level 0 = uniform random (via nextRandom);
 // level >= 1 = alpha-beta to depth = config.depth (or config.level when
-// depth is 0, capped at AI_MAX_DEPTH). Only Mr. Jack's own search peeks at
+// depth is 0, capped at AI_MAX_DEPTH). Only Mr Jack's own search peeks at
 // jackIdentity; the Investigator's tree uses the expected-case evaluation.
 // Ties are broken through nextRandom, so games stay reproducible from the
 // seed; state->rng is advanced.
@@ -758,7 +758,7 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out) {
     uint8_t depth = config.depth ? config.depth : config.level;
     if (depth > AI_MAX_DEPTH) depth = AI_MAX_DEPTH;
     bool peek = (currentPicker(*state) == MrJack);
-    bool maximizing = peek;  // Mr. Jack maximises, Investigator minimises
+    bool maximizing = peek;  // Mr Jack maximises, Investigator minimises
     int best = maximizing ? -AI_INF : AI_INF;
     uint8_t bestCount = 0;
     Move bestMoves[AI_MAX_MOVES];

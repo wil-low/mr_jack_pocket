@@ -54,7 +54,7 @@ const uint8_t ALIBI_HOURLASSES[DECK_SIZE] PROGMEM = {
 // CONFIRMED from the physical game (plan step 1 TODO resolved). The
 // pairing is const, but which side is up is NOT parity-derived: at the
 // start of each odd turn the tokens are thrown and land randomly on either
-// side (rules §5.1); at the start of each even turn Mr. Jack flips them
+// side (rules §5.1); at the start of each even turn Mr Jack flips them
 // all over (rules §5.2). The side currently up per token is stored in
 // GameState::tokenUp; initGame throws turn 1's tokens. Token t occupies
 // [2*t] = side A, [2*t+1] = side B; tokens are not flipped mid-turn
@@ -96,7 +96,7 @@ const char *const startMenu[] PROGMEM = {optPlay, optHelp};
 
 // Setup menu: choose the human's side.
 const char optInvestigator[] PROGMEM = "Investigator";
-const char optMrJack[] PROGMEM = "Mr. Jack";
+const char optMrJack[] PROGMEM = "Mr Jack";
 const char *const sideMenu[] PROGMEM = {optInvestigator, optMrJack};
 
 // Pause menu (BTN_C on the board).
@@ -104,7 +104,7 @@ const char optResume[] PROGMEM = "Resume";
 const char optExit[] PROGMEM = "Exit";
 const char *const pauseMenu[] PROGMEM = {optResume, optHelp, optExit};
 
-// Appeal claim choice for a human Mr. Jack (rules §6): the claim is his
+// Appeal claim choice for a human Mr Jack (rules §6): the claim is his
 // decision. gb.menu cannot be cancelled mid-appeal — the caller loops.
 const char optSeen[] PROGMEM = "Seen";
 const char optNotSeen[] PROGMEM = "Not seen";
@@ -123,16 +123,16 @@ const char helpTitles[][12] PROGMEM = {"ABOUT", "GOAL", "TURNS", "APPEAL",
                                        "CONTROLS"};
 
 const char helpAbout[] PROGMEM =
-    " Mr. Jack Pocket:\n"
+    " Mr Jack Pocket:\n"
     "  a 2 player game\n"
     "  of deduction.\n"
     "  9 suspects hide\n"
-    "    Mr. Jack!";
+    "    Mr Jack!";
 
 const char helpGoal[] PROGMEM =
     "  Detectives: only\n"
     "  1 suspect left =\n"
-    "  win. Mr. Jack:\n"
+    "  win. Mr Jack:\n"
     "  6 hourglasses in\n"
     "    8 turns.";
 
@@ -145,7 +145,7 @@ const char helpTurns[] PROGMEM =
 
 const char helpAppeal[] PROGMEM =
     "  After the 4th\n"
-    "  token, Mr. Jack\n"
+    "  token, Mr Jack\n"
     "  says if he is\n"
     "  seen. Tiles flip;\n"
     "  unseen: +1 glass.";
