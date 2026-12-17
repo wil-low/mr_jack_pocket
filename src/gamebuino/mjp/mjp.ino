@@ -322,7 +322,7 @@ static void drawHud() {
         // Human Mr Jack sees his own identity and total (masking policy
         // exception: one's own secrets are fine to render to oneself).
         gb.display.drawChar(2, yGlass,
-                            (unsigned char)('0' + gameState.jackIdentity), 1);
+                            (unsigned char)('1' + gameState.jackIdentity), 1);
         gb.display.drawChar(6, yGlass, ':', 1);
         gb.display.drawChar(10, yGlass,
                             (unsigned char)('0' + gameState.hourglasses), 1);
