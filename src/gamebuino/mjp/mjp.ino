@@ -3,6 +3,19 @@
 #include "bitmap.h" // generated from art/*.png by tools/png2progmem.py
 #include <Gamebuino.h>
 
+// Serial logging to the sim console (the patched USART.js feeds the
+// #serial textbox), OFF by default — the UART/Print buffers cost ~260B
+// RAM. Define MJP_SIM_SERIAL (here, or -DMJP_SIM_SERIAL on the
+// arduino-cli line) to emit the AI-playback logs while debugging.
+//#define MJP_SIM_SERIAL
+#ifdef MJP_SIM_SERIAL
+#define SIM_LOG(x) SIM_LOG(x)
+#define SIM_LOGLN(x) SIM_LOGLN(x)
+#else
+#define SIM_LOG(x)
+#define SIM_LOGLN(x)
+#endif
+
 // Mr Jack Pocket — Gamebuino UI layer: phase state machine, input,
 // rendering. All game logic lives in core.h/core.cpp.
 
@@ -323,10 +336,10 @@ static void drawHud() {
 
 // --- Plan step 19: manhunt input flow -------------------------------------
 // The AI (whichever side the human did not pick, step 22) has its picks
-// compiled by aiChooseMove and played back as the same key sequence a
-// human would press (token navigation + confirms), with per-key delays,
-// through the very same pick state machine below — so the AI visibly
-// "plays" like the human. The pick order (rules
+// compiled by aiChooseMove and played back as deterministic steps that
+// set the pick state machine's fields directly (one per AI_KEY_DELAY_MS),
+// entering the same intermediate sub-stages a human confirm would — so
+// the AI visibly "plays" the pick. The pick order (rules
 // §5.1/§5.2: starter, other, other, starter) is the core's currentPicker —
 // the UI never re-derives it. When all 4 tokens are consumed the Manhunt
 // is over and the Appeal for Witnesses (step 20) ends the turn; until
@@ -464,6 +477,39 @@ static void commitMove(const Move &move) {
     resetPickCursor();
 }
 
+// Enter the sub-stage of `face` with its default values — shared by the
+// human confirm in handlePick() and the AI replay's token step, so the
+// two can never drift apart.
+static void enterSubStage(uint8_t face) {
+    switch (face) {
+    case ActionMoveHolmes:
+    case ActionMoveWatson:
+    case ActionMoveToby:
+        uiSteps = 1;
+        uiStage = UiStage::PickSteps;
+        break;
+    case ActionJoker:
+        uiJokerDet = 0;
+        // '0' (pass) only when Mr Jack picks (rules §5.3); the
+        // Investigator's sub-pick starts in move mode.
+        uiJokerStep = (currentPicker(gameState) == MrJack) ? 0 : 1;
+        uiStage = UiStage::PickJoker;
+        break;
+    case ActionRotation:
+        uiTile = 0;
+        uiTurns = 1;
+        uiStage = UiStage::PickTile;
+        break;
+    case ActionExchange:
+        uiTile = 0;
+        uiTile2 = 1;
+        uiStage = UiStage::PickTile;
+        break;
+    default:
+        break;
+    }
+}
+
 static void handlePick(uint8_t btn) {
     if (btn == BTN_B) {
         // cancel sub-pick back to token selection
@@ -478,36 +524,12 @@ static void handlePick(uint8_t btn) {
             move.action = face;
             move.targetA = 0;
             move.targetB = 0;
-            switch (face) {
-            case ActionMoveHolmes:
-            case ActionMoveWatson:
-            case ActionMoveToby:
-                uiSteps = 1;
-                uiStage = UiStage::PickSteps;
-                return;
-            case ActionJoker:
-                uiJokerDet = 0;
-                // '0' (pass) only when Mr Jack picks (rules §5.3); the
-                // Investigator's sub-pick starts in move mode.
-                uiJokerStep = (currentPicker(gameState) == MrJack) ? 0 : 1;
-                uiStage = UiStage::PickJoker;
-                return;
-            case ActionRotation:
-                uiTile = 0;
-                uiTurns = 1;
-                uiStage = UiStage::PickTile;
-                return;
-            case ActionExchange:
-                uiTile = 0;
-                uiTile2 = 1;
-                uiStage = UiStage::PickTile;
-                return;
-            case ActionAlibi:
+            if (face == ActionAlibi) {
                 commitMove(move); // no targets
                 return;
-            default:
-                return;
             }
+            enterSubStage(face);
+            return;
         }
         if (btn == BTN_UP) moveTokenCursor(-1);
         else if (btn == BTN_DOWN) moveTokenCursor(1);
@@ -618,47 +640,63 @@ static void handlePick(uint8_t btn) {
     }
 }
 
-// --- AI key playback --------------------------------------------------------
-// The AI's move is compiled into the key sequence the pick state machine
-// would take from the canonical post-reset cursor state, then played back
-// one key per AI_KEY_DELAY_MS pause — every key, including the first
-// (the old extra "thinking" pause before the first key was removed on
-// user request). Real buttons are swallowed while a sequence is pending,
-// so the human cannot interleave with Mr Jack's pick.
+// --- AI step playback -------------------------------------------------------
+// The AI's move is compiled into a short deterministic step list that sets
+// the pick state machine's fields directly (token cursor, sub-stage,
+// sub-value) and finishes with a commit — one step per AI_KEY_DELAY_MS
+// pause, every step including the first (the old extra "thinking" pause
+// before the first step was removed on user request). The steps enter the
+// same intermediate sub-stages (PickSteps, PickTile, ...) a human confirm
+// would, via enterSubStage(), so the AI visibly "plays" the pick while the
+// injection never depends on cursor simulation: earlier revisions replayed
+// raw key events and mirrored handlePick()'s navigation with while-loops,
+// which proved unreliable on the device. Real buttons are swallowed while
+// a sequence is pending, so the human cannot interleave with the AI's pick.
 #define AI_KEY_DELAY_MS 500
-#define AI_KEY_QUEUE 20
+#define AI_STEP_QUEUE 4 // token + up to two sets + commit
 
-static uint8_t aiKeyBuf[AI_KEY_QUEUE];
-static uint8_t aiKeyCount;
-static uint8_t aiKeyPos;
-static bool aiQueueActive;
-static uint32_t aiKeyNextMs;
+enum AiStepKind : uint8_t {
+    AiStepToken,  // park the cursor on `v`, enter the face's sub-stage
+    AiStepSteps,  // uiSteps = v   (PickSteps)
+    AiStepTile,   // uiTile = v    (PickTile)
+    AiStepTurns,  // uiTurns = v   (PickTurns)
+    AiStepTile2,  // uiTile2 = v   (Tile2)
+    AiStepJoker,  // uiJokerStep = 1, uiJokerDet = v (PickJoker)
+    AiStepCommit, // commit aiPending
+};
+
+struct AiStep {
+    uint8_t kind; // AiStepKind
+    uint8_t v;
+};
+
+static AiStep aiStepBuf[AI_STEP_QUEUE];
+static uint8_t aiStepCount;
+static uint8_t aiStepPos;
+static bool aiStepActive;
+static uint32_t aiStepNextMs;
 static uint16_t aiTokensAtBuild;
 static Move aiPending;
 
-static void queueKey(uint8_t key) {
-    if (aiKeyCount < AI_KEY_QUEUE) aiKeyBuf[aiKeyCount++] = key;
+static void queueStep(uint8_t kind, uint8_t v) {
+    if (aiStepCount < AI_STEP_QUEUE) {
+        aiStepBuf[aiStepCount].kind = kind;
+        aiStepBuf[aiStepCount].v = v;
+        aiStepCount++;
+    }
 }
 
-// Navigate the 3x3 tile cursor from -> to (wrap-around), emitting keys.
-static void queueTileNav(uint8_t from, uint8_t to) {
-    int8_t dx = (int8_t)((to % 3 + 3 - from % 3) % 3);
-    int8_t dy = (int8_t)((to / 3 + 3 - from / 3) % 3);
-    if (dx == 1) queueKey(BTN_RIGHT);
-    else if (dx == 2) queueKey(BTN_LEFT);
-    if (dy == 1) queueKey(BTN_DOWN);
-    else if (dy == 2) queueKey(BTN_UP);
-}
-
-// Compile `move` into keys, mirroring handlePick()'s transitions exactly
-// (the cursor always starts at the canonical resetPickCursor state).
-static void buildAiKeys(const Move &move) {
-    aiKeyCount = 0;
-    aiKeyPos = 0;
-    // token cursor: first unconsumed slot (cur), first unconsumed slot
-    // showing the move's face (slot)
+// Compile `move` into steps, deterministically from the game state — no
+// cursor simulation, no navigation loops.
+static void buildAiSteps(const Move &move) {
+    aiStepCount = 0;
+    aiStepPos = 0;
+    if (move.action == ActionAlibi) {
+        queueStep(AiStepCommit, 0); // no sub-stage, no token visual
+        return;
+    }
+    // Token slot: first unconsumed slot showing the move's face.
     uint8_t slot = 0;
-    uint8_t cur = 0;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
         if ((gameState.tokensUsed >> t) & 1u) continue;
         if (tokenFaceUp(t) == move.action) {
@@ -666,72 +704,93 @@ static void buildAiKeys(const Move &move) {
             break;
         }
     }
-    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if (!((gameState.tokensUsed >> t) & 1u)) { cur = t; break; }
-    }
-    while (cur != slot) {
-        queueKey(BTN_DOWN);
-        // mirror moveTokenCursor(+1): advance, skipping consumed slots
-        uint8_t tries = 0;
-        do {
-            cur = (uint8_t)((cur + 1) % TOKEN_COUNT);
-        } while ((gameState.tokensUsed >> cur) & 1u && ++tries < TOKEN_COUNT);
-        if (tries >= TOKEN_COUNT) break; // defensive: never wedge
-    }
-    queueKey(BTN_A); // confirm the token
+    queueStep(AiStepToken, slot);
     switch (move.action) {
     case ActionMoveHolmes:
     case ActionMoveWatson:
     case ActionMoveToby:
-        if (move.targetB == 2) queueKey(BTN_UP); // toggle steps 1->2
-        queueKey(BTN_A);
+        if (move.targetB == 2) queueStep(AiStepSteps, move.targetB);
         break;
     case ActionJoker:
+        // Mr Jack may pass ('0'): moving needs step '1' + the detective;
+        // the Investigator starts in move mode, so only the detective can
+        // differ from the default.
         if (currentPicker(gameState) == MrJack) {
-            if (move.targetB != 0) {
-                queueKey(BTN_UP); // '0' -> '1' (move mode)
-                for (uint8_t i = 0; i < move.targetA; i++)
-                    queueKey(BTN_DOWN);
-            }
-            // pass: the digit already shows '0', confirm directly
-        } else {
-            // Investigator: no pass offered, the sub-pick starts in move
-            // mode ('1')
-            for (uint8_t i = 0; i < move.targetA; i++) queueKey(BTN_DOWN);
+            if (move.targetB != 0) queueStep(AiStepJoker, move.targetA);
+        } else if (move.targetA != 0) {
+            queueStep(AiStepJoker, move.targetA);
         }
-        queueKey(BTN_A);
         break;
     case ActionRotation:
-        queueTileNav(0, move.targetA);
-        queueKey(BTN_A); // -> PickTurns (uiTurns resets to 1)
-        for (uint8_t i = 1; i < move.targetB; i++) queueKey(BTN_UP);
-        queueKey(BTN_A);
+        queueStep(AiStepTile, move.targetA); // tile
+        if (move.targetB != 1) queueStep(AiStepTurns, move.targetB);
         break;
     case ActionExchange:
-        queueTileNav(0, move.targetA);
-        queueKey(BTN_A); // -> Tile2, cursor starts at (targetA+1)%9
-        queueTileNav((uint8_t)((move.targetA + 1) % TILE_COUNT), move.targetB);
-        queueKey(BTN_A);
+        queueStep(AiStepTile, move.targetA); // first tile
+        queueStep(AiStepTile2, move.targetB); // second tile
         break;
-    case ActionAlibi:
-        break; // handlePick consumes it on the token-confirm A (no targets)
     default:
         break;
     }
+    queueStep(AiStepCommit, 0);
 }
 
-// Mr Jack's turn: compile the AI's chosen move into a key sequence (once)
-// and let the pick state machine play it back. Also clears an exhausted
-// queue (called every frame while tokens remain, regardless of picker —
-// otherwise a finished queue would wedge nextKey()). If playback somehow
-// ends without consuming a token (the sequence mirrors the machine, so
-// this should be impossible), apply the move directly so the game never
-// stalls.
-static void aiEnsureKeys() {
-    if (aiQueueActive) {
-        if (aiKeyPos < aiKeyCount) return; // still playing back
-        aiQueueActive = false;
+// Apply one replay step: sets the pick state machine's fields directly,
+// switching on the step's own kind — never on the live uiStage — so the
+// injection is deterministic no matter what the UI was showing.
+static void applyAiStep(uint8_t idx) {
+    const AiStep &s = aiStepBuf[idx];
+    SIM_LOG("step");
+    SIM_LOG((unsigned)idx);
+    SIM_LOG(" k=");
+    SIM_LOG((unsigned)s.kind);
+    SIM_LOG(" v=");
+    SIM_LOG((unsigned)s.v);
+    SIM_LOG(" stage=");
+    SIM_LOG((unsigned)uiStage);
+    SIM_LOG(" tok0=");
+    SIM_LOG((unsigned)gameState.tokensUsed);
+    SIM_LOG(" picker=");
+    SIM_LOGLN((unsigned)(currentPicker(gameState) == MrJack));
+    switch (s.kind) {
+    case AiStepToken:
+        uiToken = s.v;
+        enterSubStage(tokenFaceUp(s.v));
+        break;
+    case AiStepSteps: uiSteps = s.v; break;
+    case AiStepTile: uiTile = s.v; break;
+    case AiStepTurns:
+        uiStage = UiStage::PickTurns; // human flow enters it via PickTile-A
+        uiTurns = s.v;
+        break;
+    case AiStepTile2:
+        uiStage = UiStage::Tile2; // second-tile pick: blink locked tile
+        uiTile2 = s.v;
+        break;
+    case AiStepJoker:
+        uiJokerStep = 1;
+        uiJokerDet = s.v;
+        break;
+    case AiStepCommit:
+        commitMove(aiPending);
+        break;
+    }
+    SIM_LOG("  -> tok=");
+    SIM_LOGLN((unsigned)gameState.tokensUsed);
+}
+
+// Compile the AI's chosen move once per pick; clears an exhausted
+// sequence (called every frame while tokens remain, regardless of picker
+// — otherwise a finished queue would wedge aiStepDue()). If playback
+// somehow ends without consuming a token (the steps set the same fields
+// handlePick() would, so this should be impossible), apply the move
+// directly so the game never stalls.
+static void aiEnsureSteps() {
+    if (aiStepActive) {
+        if (aiStepPos < aiStepCount) return; // still playing back
+        aiStepActive = false;
         if (gameState.tokensUsed == aiTokensAtBuild) {
+            SIM_LOGLN("FALLBACK direct apply");
             applyMove(&gameState, aiPending);
             resetPickCursor();
         }
@@ -743,23 +802,37 @@ static void aiEnsureKeys() {
     aiChooseMove(&gameState, cfg, &move);
     aiPending = move;
     aiTokensAtBuild = gameState.tokensUsed;
-    buildAiKeys(move);
-    aiQueueActive = true;
-    aiKeyNextMs = millis() + AI_KEY_DELAY_MS;
+    buildAiSteps(move);
+    SIM_LOG("AI pick act=");
+    SIM_LOG((unsigned)move.action);
+    SIM_LOG(" a=");
+    SIM_LOG((unsigned)move.targetA);
+    SIM_LOG(" b=");
+    SIM_LOG((unsigned)move.targetB);
+    SIM_LOG(" steps=");
+    for (uint8_t i = 0; i < aiStepCount; i++)
+        SIM_LOG((unsigned)aiStepBuf[i].kind);
+    SIM_LOG(" picker=");
+    SIM_LOG((unsigned)(currentPicker(gameState) == MrJack));
+    SIM_LOG(" tok=");
+    SIM_LOGLN((unsigned)gameState.tokensUsed);
+    aiStepActive = true;
+    aiStepNextMs = millis() + AI_KEY_DELAY_MS;
 }
 
-// Next key event: a queued AI key once its delay has elapsed, else a real
-// button press. Returns -1 when no key is due — NOT 0: BTN_LEFT is button
-// id 0 in the default orientation, so 0 would mean "no key" and swallow
-// every LEFT press (and every queued LEFT during AI playback).
+// Next replay step due this frame: its index once its delay has elapsed,
+// else -1. Exhaustion is handled by aiEnsureSteps().
+static int8_t aiStepDue() {
+    if (!aiStepActive || aiStepPos >= aiStepCount) return -1;
+    if ((int32_t)(millis() - aiStepNextMs) < 0) return -1;
+    uint8_t idx = aiStepPos++;
+    aiStepNextMs = millis() + AI_KEY_DELAY_MS;
+    return (int8_t)idx;
+}
+
+// A real button press — only reached while no AI sequence is pending (the
+// loop calls aiStepDue() first and swallows buttons while it plays).
 static int8_t nextKey() {
-    if (aiQueueActive) {
-        if (aiKeyPos >= aiKeyCount) return -1;
-        if ((int32_t)(millis() - aiKeyNextMs) < 0) return -1;
-        uint8_t key = aiKeyBuf[aiKeyPos++];
-        aiKeyNextMs = millis() + AI_KEY_DELAY_MS;
-        return (int8_t)key;
-    }
     if (gb.buttons.pressed(BTN_A)) return BTN_A;
     if (gb.buttons.pressed(BTN_B)) return BTN_B;
     if (gb.buttons.pressed(BTN_UP)) return BTN_UP;
@@ -767,9 +840,7 @@ static int8_t nextKey() {
     if (gb.buttons.pressed(BTN_LEFT)) return BTN_LEFT;
     if (gb.buttons.pressed(BTN_RIGHT)) return BTN_RIGHT;
     return -1;
-}
-
-// Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
+}// Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
 static void drawCenteredText(int8_t y, const char *text) {
     uint8_t len = 0;
     while (text[len] != '\0') len++;
@@ -922,9 +993,9 @@ static void handlePause() {
 static void startGame() {
     initGame(&gameState, pickRandomSeed());
     appealStage = AppealStage::Off;
-    aiQueueActive = false;
-    aiKeyCount = 0;
-    aiKeyPos = 0;
+    aiStepActive = false;
+    aiStepCount = 0;
+    aiStepPos = 0;
     resetPickCursor();
     phase = Phase::Playing;
 }
@@ -972,6 +1043,9 @@ static void drawGameOver() {
 
 void setup() {
     gb.begin();
+#ifdef MJP_SIM_SERIAL
+    Serial.begin(9600); // sim console (USART.js -> #serial textbox)
+#endif
     gb.display.setFont(font3x5); // 3x5 font: suspect digits + all UI text
     phase = Phase::Title;
     showTitle(); // title splash + start menu (blocking); sets the phase
@@ -1016,9 +1090,24 @@ void loop() {
                     if (gameFinished(gameState)) phase = Phase::GameOver;
                 }
             } else if ((gameState.tokensUsed & 0xFu) != 0xFu) {
-                aiEnsureKeys();
-                int8_t key = nextKey();
-                if (key >= 0) handlePick((uint8_t)key);
+                aiEnsureSteps();
+                // Input is gated on WHOSE TURN it is, not just on a
+                // pending queue: between two AI sequences (the frame a
+                // queue exhausts and the next build) aiStepActive is
+                // briefly false, and unguarded real presses used to slip
+                // into handlePick() during the AI's turn and desync the
+                // playback.
+                if (aiStepActive || currentPicker(gameState) == aiSide()) {
+                    int8_t step = aiStepDue();
+                    if (step >= 0) applyAiStep((uint8_t)step);
+                } else {
+                    int8_t key = nextKey();
+                    if (key >= 0) {
+                        SIM_LOG("human ");
+                        SIM_LOGLN((unsigned)key);
+                        handlePick((uint8_t)key);
+                    }
+                }
                 drawBoard(false);
                 drawCursor();
             } else {
