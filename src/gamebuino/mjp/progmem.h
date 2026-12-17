@@ -104,12 +104,6 @@ const char optResume[] PROGMEM = "Resume";
 const char optExit[] PROGMEM = "Exit";
 const char *const pauseMenu[] PROGMEM = {optResume, optHelp, optExit};
 
-// Appeal claim choice for a human Mr Jack (rules §6): the claim is his
-// decision. gb.menu cannot be cancelled mid-appeal — the caller loops.
-const char optSeen[] PROGMEM = "Seen";
-const char optNotSeen[] PROGMEM = "Not seen";
-const char *const appealMenu[] PROGMEM = {optSeen, optNotSeen};
-
 // Help pages: a title (< 12 chars) and wrapped body text (21 chars/line
 // at font3x5, <= 5 lines). \n = newline; individual PROGMEM arrays since
 // PSTR/F are not allowed in global initializers; the page table's pointer

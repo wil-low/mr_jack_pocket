@@ -704,9 +704,10 @@ static int8_t nextKey() {
 // --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
 // Once all 4 manhunt tokens are spent the turn pauses for the Appeal: Mr.
 // Jack claims whether the Detectives see his Character, the claim flips
-// tiles, and the turn token is awarded. The claim is Mr Jack's decision —
-// a human Mr Jack picks it (gb.menu, step 22); when the AI is Mr Jack it
-// answers truthfully from the core's knowledge.
+// tiles, and the turn token is awarded. The claim comes straight from the
+// omniscient core (isJackVisible) — no Seen/Not-seen choice menu (user
+// decision: the game knows the visibility); the result icon
+// (bmp_visible/bmp_invisible) shows the claim as usual.
 enum class AppealStage : uint8_t {
     Off,     // manhunt in progress
     Result,  // showing the appeal outcome (claim + token/hourglass)
@@ -726,25 +727,11 @@ static void drawCenteredText(int8_t y, const char *text) {
 }
 
 // Rules §6: the Manhunt's 4th token landing triggers the Appeal. The
-// CLAIM is Mr Jack's decision — the core takes it as given, so a claim
-// may diverge from isJackVisible() (the AI may lie; today it answers
-// truthfully). appealForWitnesses flips the tiles, awards the turn token,
-// resets the bookkeeping and advances the turn.
+// CLAIM is the core's knowledge (isJackVisible) — appealForWitnesses
+// takes it as given. appealForWitnesses flips the tiles, awards the turn
+// token, resets the bookkeeping and advances the turn.
 static void startAppeal() {
-    bool claim;
-    if (humanSide == HumanSide::MrJack) {
-        // Rules §6: the claim is Mr Jack's decision — the human picks
-        // it. The menu cannot be cancelled mid-appeal: loop until chosen.
-        int8_t opt;
-        do {
-            opt = gb.menu(appealMenu,
-                          sizeof(appealMenu) / sizeof(appealMenu[0]));
-        } while (opt < 0);
-        claim = (opt == 0); // 0 = Seen
-    } else {
-        // Mr Jack is the AI: answer truthfully from the core's knowledge.
-        claim = isJackVisible(gameState);
-    }
+    bool claim = isJackVisible(gameState);
     appealJackVisible = claim;
     appealForWitnesses(&gameState, claim);
     appealJackTookToken = !claim; // unseen -> he takes the token
