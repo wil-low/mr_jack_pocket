@@ -292,10 +292,15 @@ static void drawHud() {
     // Whose move is now: underline the picking side's label —
     // hourglass+n = Mr Jack, T:n = the Investigator. Hidden while the
     // appeal claim icon is up (user: no marker during the result).
+    // Blinks only while the HUMAN picks (user: no blinking for the AI
+    // player — a steady line there).
     if (appealStage != AppealStage::Result) {
         Player picker = currentPicker(gameState);
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
-        if ((millis() >> 8) & 1u) // ~2 Hz, same phase as token/icon blink
+        bool humanPicks = (picker == MrJack)
+                              ? (humanSide == HumanSide::MrJack)
+                              : (humanSide == HumanSide::Investigator);
+        if (!humanPicks || ((millis() >> 8) & 1u)) // ~2 Hz for humans
             gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
     }
 }
@@ -922,21 +927,31 @@ static void handleGameOver() {
 // Mr Jack wins by the six-hourglass goal or by staying unseen until
 // turn 8 ends.
 static void drawGameOver() {
-    gb.display.fillScreen(BLACK);
-    gb.display.setColor(WHITE);
+    // Inverted vs. the old black screen: same palette as the board now.
+    // No fill needed: Gamebuino::update() clears the buffer to white
+    // after every transfer. (And fillScreen(color) in this fork ignores
+    // the color argument — always fills black — which is what made the
+    // first inversion attempt render black-on-black.)
+    gb.display.setColor(BLACK);
     bool investigatorWon = winner(gameState) == Investigator;
     drawCenteredText(8, investigatorWon ? "INVESTIGATOR WINS"
                                         : "MR JACK WINS");
     const char *reason;
+    char reasonBuf[4]; // "<count> <hourglass glyph>", single digit (the
+                       // goal caps it at 6, worst case 7 mid-appeal)
     if (investigatorWon) {
         reason = "ONE SUSPECT LEFT";
     } else if (gameState.hourglasses >= JACK_GOAL_HOURLASSES) {
-        reason = "SIX HOURGLASSES";
+        reasonBuf[0] = (char)('0' + gameState.hourglasses);
+        reasonBuf[1] = ' ';
+        reasonBuf[2] = '\35'; // hourglass glyph, as in drawHud
+        reasonBuf[3] = '\0';
+        reason = reasonBuf;
     } else {
         reason = "UNSEEN UNTIL TURN 8";
     }
     drawCenteredText(20, reason);
-    drawCenteredText(36, "A replay  B menu");
+    drawCenteredText(36, "\25 replay  \26 menu");
 }
 
 void setup() {
