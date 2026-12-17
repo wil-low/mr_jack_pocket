@@ -741,12 +741,14 @@ static void startAppeal() {
 // Appeal outcome: the board (tiles already flipped by appealForWitnesses)
 // plus the claim icon at (4, 17) — visible.png when the Detectives see
 // Mr Jack, invisible.png when they don't (rules §6: the claim is public).
+// The icon blinks while up (~2 Hz, same phase as the token blink).
 static void drawAppealResult() {
     drawBoard(true);
     gb.display.setColor(BLACK);
-    gb.display.drawBitmap(4, 17,
-                          appealJackVisible ? bmp_visible : bmp_invisible,
-                          NOROT, NOFLIP);
+    if ((millis() >> 8) & 1u)
+        gb.display.drawBitmap(4, 17,
+                              appealJackVisible ? bmp_visible : bmp_invisible,
+                              NOROT, NOFLIP);
     // Banner kept for later — the icon carries the claim meanwhile:
     // gb.display.setColor(WHITE);
     // gb.display.fillRect(6, 14, 72, 20);
