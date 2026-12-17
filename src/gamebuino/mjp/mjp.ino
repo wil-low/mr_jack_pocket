@@ -222,8 +222,8 @@ static void drawBoard(bool appealShowing) {
     // icon is up every token stays spent — appealForWitnesses already
     // reset tokensUsed — so they slide back left only once the icon is
     // dismissed. The SELECTED token (its face confirmed, target still
-    // being picked) blinks until the move is applied — millis-based so
-    // the rate is frame-rate independent.
+    // being picked) blinks its GLYPH only (border stays) until the move
+    // is applied — millis-based so the rate is frame-rate independent.
     bool blinkOff = !((millis() >> 8) & 1u); // ~2 Hz on/off
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
         uint8_t x = TOKEN_X;
@@ -231,9 +231,8 @@ static void drawBoard(bool appealShowing) {
         bool spent = appealShowing || ((gameState.tokensUsed >> i) & 1u);
         if (spent) x += 8;
         bool selected = (uiStage != UiStage::PickToken) && (i == uiToken);
-        if (selected && blinkOff) continue;
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
-        drawTokenFace(x, y, tokenFaceUp(i));
+        if (!(selected && blinkOff)) drawTokenFace(x, y, tokenFaceUp(i));
     }
 }
 
