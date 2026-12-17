@@ -549,8 +549,11 @@ Player winner(const GameState &state) {
 
 // Search budget. One ply = one pick (the appeal after the 4th pick counts
 // as a ply too — Mr Jack's claim decision). Depth is capped so the
-// recursion stays small on the ATmega328 (plan step 23 re-checks the stack;
-// each aiSearch frame carries a Move[AI_MAX_MOVES] scratch array).
+// recursion stays small on the ATmega328 (plan step 23 re-checks the stack).
+// The search frames stay small (handoff W1): moves are enumerated one at a
+// time through forEachLegalAction — no Move[AI_MAX_MOVES] scratch array in
+// the recursion — and children at the depth horizon are scored inline via
+// aiLeafScore instead of recursing into a leaf frame.
 #define AI_MAX_DEPTH 6
 #define AI_MAX_MOVES 76  // MoveX 3x2 + Joker 3x2 + Rotation 9x3 +
                          // Exchange C(9,2) + Alibi 1 = 76 distinct actions
@@ -619,16 +622,21 @@ static int aiEvaluateExpected(const GameState &state) {
     return total / (int)n;
 }
 
-// Enumerate every distinct legal action available to the current pick into
-// out[], return the count. One entry per distinct (action, targetA,
-// targetB): the two Rotation slots share their face, so each Rotation
-// target is listed once, and Exchange uses unordered slot pairs (order is
-// irrelevant to the effect). Legality is re-checked through isLegalMove,
-// which enforces the §5.1/§5.2 pick structure (faces up, tokens
-// unconsumed, Joker pass ownership, same-tile rotation ban).
-static uint8_t collectLegalActions(const GameState &state, Move *out,
-                                   uint8_t maxMoves) {
-    uint8_t n = 0;
+// Visitor-driven move enumeration. One entry per distinct
+// (action, targetA, targetB): the two Rotation slots share their face, so
+// each Rotation target is listed once, and Exchange uses unordered slot
+// pairs (order is irrelevant to the effect). Legality is re-checked
+// through isLegalMove, which enforces the §5.1/§5.2 pick structure (faces
+// up, tokens unconsumed, Joker pass ownership, same-tile rotation ban).
+//
+// The enumeration order is FIXED (MoveX, Joker, Rotation, Exchange, Alibi)
+// — tie-breaks and reproducibility depend on it. The visitor returns false
+// to stop early (handoff W1: the AI recursion iterates moves one at a
+// time instead of filling a Move[AI_MAX_MOVES] scratch array per frame).
+typedef bool (*MoveVisitor)(const Move &move, void *ctx);
+
+static void forEachLegalAction(const GameState &state, MoveVisitor visit,
+                               void *ctx) {
     bool faceUp[TOKEN_COUNT];  // which faces the unconsumed tokens show
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) faceUp[t] = false;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
@@ -644,13 +652,11 @@ static uint8_t collectLegalActions(const GameState &state, Move *out,
     }
 #define TRY_MOVE(act, a, b)                                     \
     do {                                                           \
-        if (n < maxMoves) {                                        \
-            Move m;                                                \
-            m.action = (act);                                   \
-            m.targetA = (a);                                       \
-            m.targetB = (b);                                       \
-            if (isLegalMove(state, m)) out[n++] = m;               \
-        }                                                          \
+        Move m;                                                \
+        m.action = (act);                                   \
+        m.targetA = (a);                                       \
+        m.targetB = (b);                                       \
+        if (isLegalMove(state, m) && !visit(m, ctx)) return;    \
     } while (0)
     if (has[ActionMoveHolmes]) {
         TRY_MOVE(ActionMoveHolmes, Holmes, 1);
@@ -686,7 +692,82 @@ static uint8_t collectLegalActions(const GameState &state, Move *out,
     }
     if (has[ActionAlibi]) TRY_MOVE(ActionAlibi, 0, 0);
 #undef TRY_MOVE
-    return n;
+}
+
+// Score a node that would otherwise be reached by recursing one ply past
+// the depth horizon: the terminal check first (a finished game scores the
+// ply-adjusted win regardless of ply), then the evaluation. Inlining this
+// at ply + 1 == depth removes the deepest aiSearch frame (handoff W1).
+static int aiLeafScore(const GameState &state, uint8_t ply, bool peek) {
+#ifdef MJP_SP_PROBE
+    mjpProbeSp();  // deepest function on every path (handoff W1)
+#endif
+    if (gameFinished(state)) {
+        if (winner(state) == MrJack) return AI_WIN_SCORE - (int)ply;
+        return -(AI_WIN_SCORE - (int)ply);
+    }
+    return peek ? aiEvaluate(state) : aiEvaluateExpected(state);
+}
+
+// Forward declaration: the branch visitor below calls back into the
+// recursion (defined after the visitor helpers).
+static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
+                    int alpha, int beta, bool peek);
+
+// One aiSearch node's move-loop context (handoff W1): the node state and
+// search parameters plus pointers to the live alpha/beta, which the
+// branch visitor folds in place.
+struct AiBranchCtx {
+    const GameState *state;
+    uint8_t ply;
+    uint8_t depth;
+    bool peek;
+    bool maximizing;
+    int *alpha;
+    int *beta;
+};
+
+// Apply one legal child move, score it (inline leaf at the depth horizon
+// — no deepest aiSearch frame, handoff W1) and fold it into alpha/beta.
+// Returns false on cutoff, true to continue the enumeration.
+static bool aiSearchBranch(const Move &move, void *ctxp) {
+    AiBranchCtx *ctx = (AiBranchCtx *)ctxp;
+    GameState child = *ctx->state;  // POD snapshot (design decision)
+    if (!applyMove(&child, move)) return true;  // enumerated legal
+    int score;
+    if ((uint8_t)(ctx->ply + 1) >= ctx->depth) {
+        score = aiLeafScore(child, (uint8_t)(ctx->ply + 1), ctx->peek);
+    } else {
+        score = aiSearch(&child, (uint8_t)(ctx->ply + 1), ctx->depth,
+                         *ctx->alpha, *ctx->beta, ctx->peek);
+    }
+    if (ctx->maximizing) {
+        if (score > *ctx->alpha) {
+            *ctx->alpha = score;
+            if (*ctx->alpha >= *ctx->beta) return false;
+        }
+    } else {
+        if (score < *ctx->beta) {
+            *ctx->beta = score;
+            if (*ctx->alpha >= *ctx->beta) return false;
+        }
+    }
+    return true;
+}
+
+// aiChooseMove's collector: fills the root Move[] list (the only place a
+// move array may live — one instance, not per recursion frame).
+struct AiCollectCtx {
+    Move *moves;
+    uint8_t maxMoves;
+    uint8_t count;
+};
+
+static bool aiCollectMove(const Move &move, void *ctxp) {
+    AiCollectCtx *ctx = (AiCollectCtx *)ctxp;
+    if (ctx->count >= ctx->maxMoves) return false;
+    ctx->moves[ctx->count++] = move;
+    return true;
 }
 
 // Alpha-beta minimax over single picks. `peek` allows reading jackIdentity
@@ -711,42 +792,44 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
         // not visible (§6) and maximises over the two claims (he decides,
         // whoever's tree this is). The claim's consequence (flips, turn
         // token, new turn's tokens) lands in the child states; the appeal
-        // itself counts as one ply.
+        // itself counts as one ply. One child buffer, reused for both
+        // claims; the horizon children are scored inline (handoff W1).
         GameState child = *state;
         appealForWitnesses(&child, true);
-        int best = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
+        int best;
+        if ((uint8_t)(ply + 1) >= depth) {
+            best = aiLeafScore(child, (uint8_t)(ply + 1), peek);
+        } else {
+            best = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
                             peek);
+        }
         if (best >= beta) return best;  // cutoff: no branch beats this
-        GameState child2 = *state;
-        appealForWitnesses(&child2, false);
-        int score = aiSearch(&child2, (uint8_t)(ply + 1), depth, alpha, beta,
+        child = *state;
+        appealForWitnesses(&child, false);
+        int score;
+        if ((uint8_t)(ply + 1) >= depth) {
+            score = aiLeafScore(child, (uint8_t)(ply + 1), peek);
+        } else {
+            score = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
                              peek);
+        }
         if (score > best) best = score;
         return best;
     }
-    Move moves[AI_MAX_MOVES];
-    uint8_t count = collectLegalActions(*state, moves, AI_MAX_MOVES);
-    if (count == 0) {
-        // Unreachable: tokensUsed full is handled by the appeal node above.
-        return peek ? aiEvaluate(*state) : aiEvaluateExpected(*state);
-    }
-    bool maximizing = (currentPicker(*state) == MrJack);
-    int best = maximizing ? -AI_INF : AI_INF;
-    for (uint8_t i = 0; i < count; i++) {
-        GameState child = *state;  // POD snapshot (design decision)
-        if (!applyMove(&child, moves[i])) continue;  // enumerated legal
-        int score = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
-                             peek);
-        if (maximizing) {
-            if (score > best) best = score;
-            if (best > alpha) alpha = best;
-        } else {
-            if (score < best) best = score;
-            if (best < beta) beta = best;
-        }
-        if (alpha >= beta) break;  // cutoff
-    }
-    return best;
+    // Move loop via the visitor — one move at a time, no scratch array in
+    // this frame (handoff W1). alpha/beta are folded in place by the
+    // branch visitor; the returned value is the final alpha (maximising)
+    // or beta (minimising), exactly the tracked best of the old loop.
+    AiBranchCtx ctx;
+    ctx.state = state;
+    ctx.ply = ply;
+    ctx.depth = depth;
+    ctx.peek = peek;
+    ctx.maximizing = (currentPicker(*state) == MrJack);
+    ctx.alpha = &alpha;
+    ctx.beta = &beta;
+    forEachLegalAction(*state, aiSearchBranch, &ctx);
+    return ctx.maximizing ? alpha : beta;
 }
 
 // AI move choice (plan step 15). See core.h for the contract: one action
@@ -758,7 +841,12 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
 // seed; state->rng is advanced.
 void aiChooseMove(GameState *state, const AIConfig &config, Move *out) {
     Move moves[AI_MAX_MOVES];
-    uint8_t count = collectLegalActions(*state, moves, AI_MAX_MOVES);
+    AiCollectCtx ctx;
+    ctx.moves = moves;
+    ctx.maxMoves = AI_MAX_MOVES;
+    ctx.count = 0;
+    forEachLegalAction(*state, aiCollectMove, &ctx);
+    uint8_t count = ctx.count;
     if (count == 0) {
         // Nothing legal: the Manhunt is complete — the appeal ends the
         // turn (rules §5). Hand back a harmless ActionNone move.
@@ -780,21 +868,30 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out) {
     bool maximizing = peek;  // Mr Jack maximises, Investigator minimises
     int best = maximizing ? -AI_INF : AI_INF;
     uint8_t bestCount = 0;
-    Move bestMoves[AI_MAX_MOVES];
+    // Tie candidates as indices into moves[] (handoff W1: 76 B instead of
+    // the 152 B Move[] copy — same order, same tie-break).
+    uint8_t bestIdx[AI_MAX_MOVES];
     for (uint8_t i = 0; i < count; i++) {
         GameState child = *state;
         if (!applyMove(&child, moves[i])) continue;
-        int score = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+        int score;
+        if (depth <= 1) {
+            // ply 1 is already at the horizon — score the child inline,
+            // no recursion (handoff W1)
+            score = aiLeafScore(child, 1, peek);
+        } else {
+            score = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+        }
         bool better = maximizing ? (score > best) : (score < best);
         if (better || score == best) {
             if (better) {
                 best = score;
                 bestCount = 0;
             }
-            if (bestCount < AI_MAX_MOVES) bestMoves[bestCount++] = moves[i];
+            if (bestCount < AI_MAX_MOVES) bestIdx[bestCount++] = i;
         }
     }
     // Tie-break through nextRandom — reproducible (design decision).
-    *out = bestMoves[nextRandom(state) % bestCount];
+    *out = moves[bestIdx[nextRandom(state) % bestCount]];
 }
 
