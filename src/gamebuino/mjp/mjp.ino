@@ -377,10 +377,12 @@ static void drawHud() {
 // AI config for the side the AI plays (plan step 22: whichever side the
 // human did not pick). Same budget both sides for now — the Investigator
 // search never peeks jackIdentity (expected-case evaluation, core.cpp).
-// Depth kept low on purpose: each aiSearch frame carries a Move[76] scratch
-// array (stack risk flagged for the step 23 memory pass).
-// TODO(step 23): tune level/depth. Build with -DAI_LEVEL=n (make all
-// LEVEL=3) to measure the AI's stack cost at a deeper search.
+// Depth kept low on purpose: the search chain is stack-bound on the
+// ATmega328 (see doc/architecture.md "AI stack budget (handoff W1)"; only
+// aiChooseMove keeps a Move[76] scratch array — the recursion does not).
+// Step 23 tuning DONE: shipping stays LEVEL=2 (min headroom 385 B over 10
+// bot games); LEVEL=3 completes at 264 B min headroom, below the 300 B
+// target. Measure with -DAI_LEVEL=n (make all LEVEL=n) after SP=1 builds.
 #ifndef AI_LEVEL
 #define AI_LEVEL 2
 #endif
