@@ -290,17 +290,14 @@ static void drawHud() {
                         (unsigned char)('0' + shownTurn()), 1);
 
     // Whose move is now: underline the picking side's label —
-    // hourglass+n = Mr Jack, T:n = the Investigator. During the appeal
-    // result the turn on screen is the one that just ended (all picks
-    // spent), so the line marks its starter instead of the live picker.
-    Player picker;
-    if (appealStage == AppealStage::Result)
-        picker = (appealTurn & 1) ? Investigator : MrJack;
-    else
-        picker = currentPicker(gameState);
-    uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
-    if ((millis() >> 8) & 1u) // ~2 Hz, same phase as token/icon blink
-        gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
+    // hourglass+n = Mr Jack, T:n = the Investigator. Hidden while the
+    // appeal claim icon is up (user: no marker during the result).
+    if (appealStage != AppealStage::Result) {
+        Player picker = currentPicker(gameState);
+        uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
+        if ((millis() >> 8) & 1u) // ~2 Hz, same phase as token/icon blink
+            gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
+    }
 }
 
 // --- Plan step 19: manhunt input flow -------------------------------------
