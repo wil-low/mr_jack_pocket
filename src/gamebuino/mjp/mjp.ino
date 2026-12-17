@@ -9,8 +9,8 @@
 // arduino-cli line) to emit the AI-playback logs while debugging.
 //#define MJP_SIM_SERIAL
 #ifdef MJP_SIM_SERIAL
-#define SIM_LOG(x) SIM_LOG(x)
-#define SIM_LOGLN(x) SIM_LOGLN(x)
+#define SIM_LOG(x) Serial.print(x)
+#define SIM_LOGLN(x) Serial.println(x)
 #else
 #define SIM_LOG(x)
 #define SIM_LOGLN(x)
@@ -41,6 +41,15 @@ enum class HumanSide : uint8_t {
     MrJack,
 };
 static HumanSide humanSide = HumanSide::Investigator;
+
+// "AI battle" mode (setup-menu option after Play): NO human side — both
+// sides are
+// driven by the AI. startGame() keeps this flag, so the game-over screen
+// auto-restarts after AI_AUTO_MS (user: demo mode loops itself). The
+// same delay auto-dismisses the appeal result, so bot games never wait
+// on a button press.
+static bool aiVsAi = false;
+#define AI_AUTO_MS 2000u
 
 // Where the help pages were opened from: A/C return to the start menu or
 // straight back into the game (top_cap pattern).
@@ -194,6 +203,7 @@ static AppealStage appealStage = AppealStage::Off;
 static bool appealJackVisible;   // the visibility claim just applied
 static bool appealJackTookToken; // Mr Jack gained the turn token
 static uint8_t appealTurn;       // turn the appeal was made on
+static uint32_t appealAtMs;      // when the claim went up (aiVsAi auto)
 
 // The turn the HUD/board show: during the appeal result the turn that
 // just ended — appealForWitnesses already advanced gameState.turn when
@@ -295,7 +305,9 @@ static void drawBoard(bool appealShowing) {
 // bottom-left — his alibi digit and his hourglass total.
 static void drawHud() {
     gb.display.setColor(BLACK);
-    bool mrJackHuman = (humanSide == HumanSide::MrJack);
+    // In aiVsAi mode there is no human to grant secrets to — mask as for
+    // the Investigator (public hourglass view only).
+    bool mrJackHuman = !aiVsAi && (humanSide == HumanSide::MrJack);
     uint8_t yGlass = mrJackHuman ? 39 : 3;
     uint8_t yTurn = mrJackHuman ? 3 : 39;
     if (mrJackHuman) {
@@ -326,9 +338,9 @@ static void drawHud() {
     if (appealStage != AppealStage::Result) {
         Player picker = currentPicker(gameState);
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
-        bool humanPicks = (picker == MrJack)
-                              ? (humanSide == HumanSide::MrJack)
-                              : (humanSide == HumanSide::Investigator);
+        bool humanPicks = !aiVsAi && ((picker == MrJack)
+                                          ? (humanSide == HumanSide::MrJack)
+                                          : (humanSide == HumanSide::Investigator));
         if (!humanPicks || ((millis() >> 8) & 1u)) // ~2 Hz for humans
             gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
     }
@@ -354,9 +366,16 @@ static void drawHud() {
 static const AIConfig AI_JACK = {2, 2};
 static const AIConfig AI_INVESTIGATOR = {2, 2};
 
-// The AI plays whichever side the human does not control.
+// The AI plays whichever side the human does not control (or BOTH sides
+// in aiVsAi mode — aiTurns() below covers that case).
 static Player aiSide() {
     return (humanSide == HumanSide::Investigator) ? MrJack : Investigator;
+}
+
+// True when the AI must act now: normal mode only on its own side's turn,
+// aiVsAi mode on every turn.
+static bool aiTurns() {
+    return aiVsAi || currentPicker(gameState) == aiSide();
 }
 
 // Move the token cursor to the next/previous unconsumed token slot.
@@ -802,7 +821,7 @@ static void aiEnsureSteps() {
         }
         return;
     }
-    if (currentPicker(gameState) != aiSide()) return;
+    if (currentPicker(gameState) != aiSide() && !aiVsAi) return;
     // 100 ms "thinking" pause before the blocking search, so the parked
     // cursor is on screen for a beat first (user request).
     if (!aiThinking) {
@@ -813,7 +832,9 @@ static void aiEnsureSteps() {
     if ((int32_t)(millis() - aiThinkNextMs) < 0) return;
     aiThinking = false;
     Move move;
-    const AIConfig &cfg = (aiSide() == MrJack) ? AI_JACK : AI_INVESTIGATOR;
+    // Config by WHOSE turn it is (aiVsAi mode needs both sides' configs).
+    const AIConfig &cfg =
+        (currentPicker(gameState) == MrJack) ? AI_JACK : AI_INVESTIGATOR;
     aiChooseMove(&gameState, cfg, &move);
     aiPending = move;
     aiTokensAtBuild = gameState.tokensUsed;
@@ -875,6 +896,7 @@ static void startAppeal() {
     appealTurn = gameState.turn; // shown while the claim icon is up
     appealForWitnesses(&gameState, claim);
     appealJackTookToken = !claim; // unseen -> he takes the token
+    appealAtMs = millis();
     appealStage = AppealStage::Result;
 }
 
@@ -954,8 +976,9 @@ static void openHelp(ScreenSource source) {
     phase = Phase::Help;
 }
 
-// Start menu: Play opens the side setup, Help the help pages; a cancel
-// (B/C) re-displays the menu until an option is chosen.
+// Start menu: Play opens the setup menu (side choice or AI battle),
+// Help opens the help pages; a cancel (B/C) re-displays the menu until
+// an option is chosen.
 static void runStartMenu() {
     while (true) {
         int8_t opt =
@@ -980,13 +1003,20 @@ static void showTitle() {
     runStartMenu();
 }
 
-// Setup phase: choose the human's side; B/C cancels back to the menu.
+// Setup phase: choose the human's side or "AI battle"; B/C cancels back
+// to the menu.
 static void handleSetup() {
     int8_t opt = gb.menu(sideMenu, sizeof(sideMenu) / sizeof(sideMenu[0]));
     if (opt < 0) {
         runStartMenu();
         return;
     }
+    if (opt == 2) {
+        aiVsAi = true; // no human side; bots play both
+        startGame();
+        return;
+    }
+    aiVsAi = false; // normal one-human game
     humanSide = (opt == 0) ? HumanSide::Investigator : HumanSide::MrJack;
     startGame();
 }
@@ -1017,10 +1047,19 @@ static void startGame() {
 }
 
 // Game over: A replays with a fresh random seed, B re-displays the menu.
+// In aiVsAi mode the screen also auto-dismisses after AI_AUTO_MS
+// and starts the next game (user: the bot demo loops itself); A/B stay
+// available until then.
+static uint32_t gameOverAtMs;
 static void handleGameOver() {
+    if (aiVsAi && (uint32_t)(millis() - gameOverAtMs) >= AI_AUTO_MS) {
+        startGame();
+        return;
+    }
     if (gb.buttons.pressed(BTN_A)) {
         startGame();
     } else if (gb.buttons.pressed(BTN_B)) {
+        aiVsAi = false;
         runStartMenu();
     }
 }
@@ -1099,12 +1138,16 @@ void loop() {
                     || gb.buttons.pressed(BTN_UP)
                     || gb.buttons.pressed(BTN_DOWN)
                     || gb.buttons.pressed(BTN_LEFT)
-                    || gb.buttons.pressed(BTN_RIGHT);
+                    || gb.buttons.pressed(BTN_RIGHT)
+                    || (aiVsAi
+                        && (uint32_t)(millis() - appealAtMs)
+                               >= AI_AUTO_MS); // bot demo: no waiting
                 if (ack) {
                     appealStage = AppealStage::Off;
                     resetPickCursor();
                     if (gameFinished(gameState)) {
                         phase = Phase::GameOver;
+                        gameOverAtMs = millis(); // aiVsAi auto-restart
                         // Victory jingles (top_cap patterns): the fast
                         // fanfare for an Investigator (player 0) win, the
                         // sad trombone for a Mr Jack (player 1) win.
@@ -1122,7 +1165,7 @@ void loop() {
                 // briefly false, and unguarded real presses used to slip
                 // into handlePick() during the AI's turn and desync the
                 // playback.
-                if (aiStepActive || currentPicker(gameState) == aiSide()) {
+                if (aiStepActive || aiTurns()) {
                     int8_t step = aiStepDue();
                     if (step >= 0) applyAiStep((uint8_t)step);
                 } else {

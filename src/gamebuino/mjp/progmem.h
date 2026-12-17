@@ -94,10 +94,13 @@ const char optPlay[] PROGMEM = "Play";
 const char optHelp[] PROGMEM = "Help";
 const char *const startMenu[] PROGMEM = {optPlay, optHelp};
 
-// Setup menu: choose the human's side.
+// Setup menu: choose the human's side — or "AI battle" (no human,
+// both sides bot-driven, game over auto-restarts after AI_AUTO_MS).
 const char optInvestigator[] PROGMEM = "Investigator";
 const char optMrJack[] PROGMEM = "Mr Jack";
-const char *const sideMenu[] PROGMEM = {optInvestigator, optMrJack};
+const char optAiBattle[] PROGMEM = "AI battle";
+const char *const sideMenu[] PROGMEM = {optInvestigator, optMrJack,
+                                        optAiBattle};
 
 // Pause menu (BTN_C on the board).
 const char optResume[] PROGMEM = "Resume";
