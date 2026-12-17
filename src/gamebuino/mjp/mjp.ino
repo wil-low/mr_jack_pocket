@@ -75,7 +75,7 @@ static uint32_t pickRandomSeed() {
 // diagram); detectives are 3x2 sprites, tokens are 7x7 frames in a
 // column right of the ring. Placement is approximate on purpose —
 // eyeball-corrected in the simulator (Step 18).
-#define BOARD_X 19
+#define BOARD_X 20
 #define BOARD_Y 3
 #define PITCH 14
 #define TOKEN_X 68
@@ -282,8 +282,13 @@ static void drawHud() {
     uint8_t yGlass = mrJackHuman ? 39 : 3;
     uint8_t yTurn = mrJackHuman ? 3 : 39;
     gb.display.drawChar(2, yGlass, '\35', 1); // hourglass glyph
-    gb.display.drawChar(6, yGlass, '+', 1);
-    gb.display.drawChar(10, yGlass, (unsigned char)('0' + gameState.hourglassesSeen), 1);
+    // A human Mr Jack sees his own total; the Investigator only ever
+    // sees the public turn-token part, marked '+' (Alibi draws may add
+    // more) — the total is secret from him (rules §5.3, masking policy).
+    gb.display.drawChar(6, yGlass, mrJackHuman ? ':' : '+', 1);
+    gb.display.drawChar(10, yGlass, (unsigned char)('0' + (mrJackHuman
+        ? gameState.hourglasses
+        : gameState.hourglassesSeen)), 1);
     gb.display.drawChar(2, yTurn, 'T', 1);
     gb.display.drawChar(6, yTurn, ':', 1);
     gb.display.drawChar(10, yTurn,

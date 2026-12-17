@@ -117,7 +117,7 @@ const char helpTitles[][12] PROGMEM = {"ABOUT", "GOAL", "TURNS", "APPEAL",
                                        "CONTROLS"};
 
 const char helpAbout[] PROGMEM =
-    " Mr Jack Pocket:\n"
+    "  Mr Jack Pocket:\n"
     "  a 2 player game\n"
     "  of deduction.\n"
     "  9 suspects hide\n"
@@ -126,9 +126,8 @@ const char helpAbout[] PROGMEM =
 const char helpGoal[] PROGMEM =
     "  Detectives: only\n"
     "  1 suspect left =\n"
-    "  win. Mr Jack:\n"
-    "  6 hourglasses in\n"
-    "    8 turns.";
+    "  win. Mr Jack: get\n"
+    "  6 \35 in 8 turns.";
 
 const char helpTurns[] PROGMEM =
     "  4 tokens per turn:\n"
@@ -142,13 +141,13 @@ const char helpAppeal[] PROGMEM =
     "  token, Mr Jack\n"
     "  says if he is\n"
     "  seen. Tiles flip;\n"
-    "  unseen: +1 glass.";
+    "  unseen: +1 \35.";
 
 const char helpControls[] PROGMEM =
     "  Arrows: cursor\n"
-    "  A: confirm\n"
-    "  B: cancel\n"
-    "  C: pause menu";
+    "  \25  confirm\n"
+    "   \26 cancel\n"
+    "  \27  pause menu";
 
 const HelpPage helpPages[] PROGMEM = {
     {helpTitles[0], helpAbout},   {helpTitles[1], helpGoal},
