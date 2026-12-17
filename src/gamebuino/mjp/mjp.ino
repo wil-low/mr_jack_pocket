@@ -91,10 +91,10 @@ static uint32_t pickRandomSeed() {
 // diagram); detectives are 3x2 sprites, tokens are 7x7 frames in a
 // column right of the ring. Placement is approximate on purpose —
 // eyeball-corrected in the simulator (Step 18).
-#define BOARD_X 20
+#define BOARD_X 21
 #define BOARD_Y 3
 #define PITCH 14
-#define TOKEN_X 68
+#define TOKEN_X 69
 #define TOKEN_Y0 3
 #define TOKEN_STEP 11
 
@@ -280,7 +280,7 @@ static void drawBoard(bool appealShowing) {
         if (spent && evenTurn) continue; // hidden on even turns
         uint8_t x = TOKEN_X;
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
-        if (spent) x += 8;
+        if (spent) x += 7;
         bool selected = (uiStage != UiStage::PickToken) && (i == uiToken);
         gb.display.drawBitmap(x, y, bmp_token_action, NOROT, NOFLIP);
         if (!(selected && blinkOff)) drawTokenFace(x, y, tokenFaceUp(i));
