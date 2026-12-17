@@ -839,7 +839,8 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
 // jackIdentity; the Investigator's tree uses the expected-case evaluation.
 // Ties are broken through nextRandom, so games stay reproducible from the
 // seed; state->rng is advanced.
-void aiChooseMove(GameState *state, const AIConfig &config, Move *out) {
+void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
+                  const AIHooks *hooks) {
     Move moves[AI_MAX_MOVES];
     AiCollectCtx ctx;
     ctx.moves = moves;
@@ -872,6 +873,9 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out) {
     // the 152 B Move[] copy — same order, same tie-break).
     uint8_t bestIdx[AI_MAX_MOVES];
     for (uint8_t i = 0; i < count; i++) {
+        // Cooperative yield (handoff W3): between root moves only — never
+        // inside the recursion. No RNG on this path: determinism holds.
+        if (hooks && hooks->yieldFn && i != 0) hooks->yieldFn(hooks->ctx);
         GameState child = *state;
         if (!applyMove(&child, moves[i])) continue;
         int score;

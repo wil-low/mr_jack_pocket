@@ -149,6 +149,23 @@ inside the first search) now completes with headroom min 264 B.
 Determinism: identical move sequences vs the pre-W1 code over levels 1-4
 × 200 seeds (every pick + final state byte-identical); `tests/run.sh` green.
 
+### Cooperative AI search (handoff W3)
+
+`aiChooseMove` takes an optional `AIHooks *` (core.h): `yieldFn` is called
+**between root moves only** — never inside the recursion — so the search
+never blocks the frame loop for longer than one root subtree. `mjp.ino`
+implements it as a 40 ms-throttled board redraw (`drawBoard`/`drawCursor`/
+`drawHud`) plus `gb.update()` on every yield; the 40 ms throttle stays
+inside the 50 ms display frame period, whose frame-end path transfers and
+**clears** the buffer, so the screen can never flash blank. `aiSearchBusy`
+makes the picker underline blink while the search runs (the "thinking"
+marker — normally steady for the AI). The yield path touches no RNG: per-
+seed results are identical to the non-yielding build (levels 1-4 × 200
+seeds, byte-identical dumps). Measured (sim, 10 bot games): every search
+> 100 ms draws frames (was 0/219 before W3), no `gb.frameCount`
+corruption, headroom min 377 B, replay queue intact. Search wall time rises
+(mean 149 → 232 ms at LEVEL=2) — the price of a live screen.
+
 ## Gamebuino fork quirks (verified against library source)
 
 - `fillScreen(color)` **ignores the color argument** — it always memsets
