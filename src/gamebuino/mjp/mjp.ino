@@ -61,13 +61,13 @@ static uint8_t helpPage;
 // or gameState.hourglasses; drawAppealResult shows the CLAIM only. Keep
 // any future HUD element within this policy.
 
-// Random game seed (plan step 22): boot entropy — millis() and the frame
-// counter (the title screen's display time shifts it) both vary between
-// power cycles. Games stay reproducible from their seed (design decision);
-// initGame normalises 0 anyway.
+// Game seed (plan step 22): fixed dev seed for reproducible sim runs.
+// Games stay reproducible from their seed (design decision); initGame
+// normalises 0 anyway. TODO: re-enable boot entropy for varied games.
 static uint32_t pickRandomSeed() {
-    uint32_t seed = (uint32_t)millis() ^ ((uint32_t)gb.frameCount << 13);
-    return seed ? seed : 0x4D4A5031u;
+    // uint32_t seed = (uint32_t)millis() ^ ((uint32_t)gb.frameCount << 13);
+    // return seed ? seed : 0x4D4A5031u;
+    return 0x4D4A5031u;
 }
 
 // Board geometry in px: 3x3 tiles of 13x13 with a 1px gap (pitch 14),
