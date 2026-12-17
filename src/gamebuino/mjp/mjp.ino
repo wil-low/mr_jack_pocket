@@ -237,16 +237,21 @@ static void drawBoard(bool appealShowing) {
 }
 
 // Persistent HUD, public info only (rules §6): Mr. Jack's visible
-// hourglass count top-left — the '+' marks that his secret Alibi draws
-// may add more than we see — and the turn number bottom-left.
+// hourglass count and the turn number, top-left/bottom-left — the '+'
+// marks that his secret Alibi draws may add more than we see. Swapped
+// when the human is Mr. Jack (user request): hourglass bottom-left,
+// turn top-left.
 static void drawHud() {
     gb.display.setColor(BLACK);
-    gb.display.drawChar(2, 3, '\35', 1); // hourglass glyph
-    gb.display.drawChar(6, 3, '+', 1);
-    gb.display.drawChar(10, 3, (unsigned char)('0' + gameState.hourglassesSeen), 1);
-    gb.display.drawChar(2, 39, 'T', 1);
-    gb.display.drawChar(6, 39, ':', 1);
-    gb.display.drawChar(10, 39, (unsigned char)('0' + gameState.turn), 1);
+    bool mrJackHuman = (humanSide == HumanSide::MrJack);
+    uint8_t yGlass = mrJackHuman ? 39 : 3;
+    uint8_t yTurn = mrJackHuman ? 3 : 39;
+    gb.display.drawChar(2, yGlass, '\35', 1); // hourglass glyph
+    gb.display.drawChar(6, yGlass, '+', 1);
+    gb.display.drawChar(10, yGlass, (unsigned char)('0' + gameState.hourglassesSeen), 1);
+    gb.display.drawChar(2, yTurn, 'T', 1);
+    gb.display.drawChar(6, yTurn, ':', 1);
+    gb.display.drawChar(10, yTurn, (unsigned char)('0' + gameState.turn), 1);
 }
 
 // --- Plan step 19: manhunt input flow -------------------------------------
