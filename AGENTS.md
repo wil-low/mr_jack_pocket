@@ -9,10 +9,9 @@ deduction board game. This file routes agents to the right documentation.
 |-------|------|
 | Game rules, setup, turn structure, win conditions | `doc/rules.md` |
 | Implementation order, what to build next | `doc/plan.md` |
+| Code layout, core/UI split, domain model, AI design, library quirks | `doc/architecture.md` |
+| AI search, evaluation, hidden-info handling, known weaknesses | `doc/strategy.md` |
 | Build, run, simulate | below, § Build & Verify |
-
-(No `doc/architecture.md`, `doc/strategy.md` etc. yet — add them as the
-design solidifies.)
 
 ## Repository Map
 
@@ -20,6 +19,10 @@ design solidifies.)
 doc/
   rules.md                    the game rules (ground truth for logic)
   plan.md                     step-by-step implementation plan (1..23)
+  architecture.md             layer split, domain model, AI, UI flow,
+                              library quirks, build/test layout
+  strategy.md                 AI search, evaluation, no-peek rule,
+                              known weaknesses and tuning notes
 assets/                       art assets for the port (PNGs -> progmem
                               bitmaps via tools/png2progmem.py)
 tools/png2progmem.py          PNG -> bitmap.h/bitmap_data.cpp converter
