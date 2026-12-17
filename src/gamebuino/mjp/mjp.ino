@@ -681,14 +681,16 @@ static void aiEnsureKeys() {
 }
 
 // Next key event: a queued AI key once its delay has elapsed, else a real
-// button press. Returns 0 when no key is due.
-static uint8_t nextKey() {
+// button press. Returns -1 when no key is due — NOT 0: BTN_LEFT is button
+// id 0 in the default orientation, so 0 would mean "no key" and swallow
+// every LEFT press (and every queued LEFT during AI playback).
+static int8_t nextKey() {
     if (aiQueueActive) {
-        if (aiKeyPos >= aiKeyCount) return 0;
-        if ((int32_t)(millis() - aiKeyNextMs) < 0) return 0;
+        if (aiKeyPos >= aiKeyCount) return -1;
+        if ((int32_t)(millis() - aiKeyNextMs) < 0) return -1;
         uint8_t key = aiKeyBuf[aiKeyPos++];
         aiKeyNextMs = millis() + AI_KEY_DELAY_MS;
-        return key;
+        return (int8_t)key;
     }
     if (gb.buttons.pressed(BTN_A)) return BTN_A;
     if (gb.buttons.pressed(BTN_B)) return BTN_B;
@@ -696,7 +698,7 @@ static uint8_t nextKey() {
     if (gb.buttons.pressed(BTN_DOWN)) return BTN_DOWN;
     if (gb.buttons.pressed(BTN_LEFT)) return BTN_LEFT;
     if (gb.buttons.pressed(BTN_RIGHT)) return BTN_RIGHT;
-    return 0;
+    return -1;
 }
 
 // --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
@@ -962,8 +964,8 @@ void loop() {
                 }
             } else if ((gameState.tokensUsed & 0xFu) != 0xFu) {
                 aiEnsureKeys();
-                uint8_t key = nextKey();
-                if (key) handlePick(key);
+                int8_t key = nextKey();
+                if (key >= 0) handlePick((uint8_t)key);
                 drawBoard(false);
                 drawCursor();
             } else {
