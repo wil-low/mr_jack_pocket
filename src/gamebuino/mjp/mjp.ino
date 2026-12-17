@@ -353,6 +353,12 @@ static void detectiveRingXY(uint8_t d, uint8_t *x, int8_t *y) {
 }
 
 static void drawCursor() {
+    // Manhunt complete (all 4 tokens consumed): nothing left to point
+    // at. The frame the 4th token lands still draws board + cursor
+    // (the loop checked tokensUsed before handlePick), and
+    // resetPickCursor parks uiToken on slot 0 — a stray cursor that
+    // would flash until the claim icon appears. Draw nothing.
+    if (gameState.tokensUsed == 0xFu) return;
     gb.display.setColor(GRAY);
     switch (uiStage) {
     case UiStage::PickToken: {
