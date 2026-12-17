@@ -343,6 +343,7 @@ static void drawCursor() {
         gb.display.drawChar(TOKEN_X + 9, TOKEN_Y0 + uiToken * TOKEN_STEP + 1,
                             (unsigned char)('0' + uiJokerStep), 1);
         if (uiJokerStep == 0) break; // pass: no detective cursor
+        gb.display.setColor(GRAY); // digit above is black; cursor gray
         uint8_t x;
         int8_t ry;
         detectiveRingXY(uiJokerDet, &x, &ry);
