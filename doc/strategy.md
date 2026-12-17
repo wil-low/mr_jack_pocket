@@ -81,6 +81,21 @@ ATmega328 stack — the reason in-game depth stays at 2 despite the cap of 6
 - Depth-5 Jack went 3/8 vs L1 (small sample: over-commit at depth or noise).
 - Heuristic weights are untuned; the matrix plays appeals truthfully, so
   the claim-decision node is measured only inside the tree.
+- **Known even-turn faces are never exploited.** The tree does model turn
+  transitions — the appeal node applies the deterministic `tokenUp ^= 0xF`
+  on even turns (the re-throw on odd turns) and later plies enumerate
+  exactly those faces — but one ply = one pick and the appeal is ply 4:
+  in-game depth 2 stops before it, and even matrix L4 (depth 4) evaluates
+  leaves right after the transition without simulating the new turn's
+  picks. Only depth 5+ would plan with the known faces (and depth 5 was
+  the over-commit case above). Compounding it, `aiEvaluate` is
+  face-blind (suspects, hourglasses, ring distance — never `tokenUp`), so
+  face knowledge only matters through simulated future picks, not at
+  leaves; and the odd-turn re-throw is a point estimate (each branch
+  assumes the single `nextRandom` outcome of the copied rng, not an
+  expected case), unlike the exact even-turn flip. Levers if we ever want
+  it: deeper search within the stack budget, or a face-aware heuristic
+  term.
 
 These are tuning notes for a later pass (step-23 neighborhood), not
 blockers: every game terminates within the turn cap, no crashes.
