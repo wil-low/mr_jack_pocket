@@ -196,6 +196,19 @@ model cannot read screenshots ⇒ trust the serial console.
   the yield path; tests `tests/run.sh` must stay green, per-seed results
   identical).
 
+**W3 v2 (flicker-free re-fix).** The first W3 (commit 9d77e96, reverted) called
+`gb.update()` on *every* yield while redrawing only every 40 ms. The display
+frame-end path (`Gamebuino::update()` → `Display::update()` + `clear()`)
+transfers the buffer **and clears it**, so a frame-end landing without a
+fresh draw in between puts a blank (cleared) buffer on screen — the blank
+flash the user saw as flicker. v2 invariant: **`gb.update()` runs only
+immediately after a redraw** (same 40 ms throttle), so every transferred
+buffer was drawn by that very call; throttled yields do nothing at all.
+Verified (60 s sim, 2 bot games): 0 blank frames over 395 canvas samples,
+every search > 40 ms draws frames (12 zero-frame searches remain, all
+< 40 ms), headroom min 361 B, step drift max 76 ms, frames between steps
+min 10, tests green. Shipping build 861 B RAM.
+
 **Verification checklist after each workstream**
 `cd src/gamebuino && make all` (clean, sizes recorded) → `cd tests && ./run.sh`
 (matrix thresholds green) → `make all FAST=1 SP=1 SERIAL=1 [LEVEL=3]` + sim

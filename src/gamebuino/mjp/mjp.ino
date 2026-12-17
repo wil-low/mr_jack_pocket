@@ -305,6 +305,10 @@ static void drawBoard(bool appealShowing) {
     }
 }
 
+// W3 (handoff): true while the AI search runs — the picker underline
+// blinks as a "thinking" marker (normally steady for the AI player).
+static bool aiSearchBusy = false;
+
 // Persistent HUD (rules §6): Mr Jack's hourglass row and the turn
 // number, top-left/bottom-left. For the Investigator the Mr Jack row
 // shows only the public turn-token part, marked '+' (his secret Alibi
@@ -341,15 +345,16 @@ static void drawHud() {
     // identity:count (or hourglass+n for the Investigator) = Mr Jack,
     // T:n = the Investigator. Hidden while the
     // appeal claim icon is up (user: no marker during the result).
-    // Blinks only while the HUMAN picks (user: no blinking for the AI
-    // player — a steady line there).
+    // Blinks while the HUMAN picks (user: no blinking for the AI
+    // player — a steady line there) and while the AI search runs (W3
+    // "thinking" marker — the screen would otherwise sit still).
     if (appealStage != AppealStage::Result) {
         Player picker = currentPicker(gameState);
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
         bool humanPicks = !aiVsAi && ((picker == MrJack)
                                           ? (humanSide == HumanSide::MrJack)
                                           : (humanSide == HumanSide::Investigator));
-        if (!humanPicks || ((millis() >> 8) & 1u)) // ~2 Hz for humans
+        if (!humanPicks || aiSearchBusy || ((millis() >> 8) & 1u))
             gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
     }
 }
@@ -795,7 +800,9 @@ static void applyAiStep(uint8_t idx) {
     SIM_LOG(" tok0=");
     SIM_LOG((unsigned)gameState.tokensUsed);
     SIM_LOG(" picker=");
-    SIM_LOGLN((unsigned)(currentPicker(gameState) == MrJack));
+    SIM_LOG((unsigned)(currentPicker(gameState) == MrJack));
+    SIM_LOG(" frame=");
+    SIM_LOGLN(gb.frameCount);
     switch (s.kind) {
     case AiStepToken:
         uiToken = s.v;
@@ -829,6 +836,35 @@ static void applyAiStep(uint8_t idx) {
 // somehow ends without consuming a token (the steps set the same fields
 // handlePick() would, so this should be impossible), apply the move
 // directly so the game never stalls.
+// Cooperative-search yield (handoff W3, v2): called by aiChooseMove
+// between root moves of the search — never inside the recursion. Keeps
+// frames drawing during the search (F2: the screen used to freeze) and
+// runs Buttons::update() (F3: taps used to be dropped in frame-less
+// windows). No RNG on this path — the search stays deterministic.
+// aiSearchBusy makes the picker underline blink as the "thinking"
+// marker.
+//
+// FLICKER-FREE INVARIANT: the display frame-end path transfers the
+// buffer AND clears it (Gamebuino::update() -> Display::update() +
+// clear()), so a transfer without a fresh draw in between puts a blank
+// frame on screen — that blank flash is the flicker that killed the
+// first W3, which called gb.update() on every yield while redrawing
+// only every 40 ms. Here gb.update() runs ONLY right after a redraw
+// (throttled to 40 ms, inside the 50 ms frame period), so every
+// transferred buffer was drawn by this very call.
+static void aiSearchYield(void *ctx) {
+    (void)ctx;
+    static uint32_t lastDrawMs = 0;
+    uint32_t now = millis();
+    if ((uint32_t)(now - lastDrawMs) < 40)
+        return; // no draw, no update: nothing on screen changes
+    lastDrawMs = now;
+    drawBoard(false);
+    drawCursor();
+    drawHud();
+    gb.update();
+}
+
 static void aiEnsureSteps() {
     if (aiStepActive) {
         if (aiStepPos < aiStepCount) return; // still playing back
@@ -860,7 +896,12 @@ static void aiEnsureSteps() {
     SIM_LOG(t0);
     SIM_LOG(" frame=");
     SIM_LOGLN(gb.frameCount);
-    aiChooseMove(&gameState, cfg, &move);
+    AIHooks hooks;
+    hooks.ctx = nullptr;
+    hooks.yieldFn = aiSearchYield;
+    aiSearchBusy = true;
+    aiChooseMove(&gameState, cfg, &move, &hooks);
+    aiSearchBusy = false;
     SIM_LOG("SEARCH ms=");
     SIM_LOG((uint32_t)(millis() - t0));
     SIM_LOG(" frames=");
@@ -890,6 +931,20 @@ static void aiEnsureSteps() {
     SIM_LOGLN((unsigned)gameState.tokensUsed);
     aiStepActive = true;
     aiStepNextMs = millis() + AI_KEY_DELAY_MS;
+    // Planned schedule of the queue just built, with the frame count at
+    // arm time: step i is due at arm + (i+1) * AI_KEY_DELAY_MS. The
+    // fired-step lines carry their own frame counts, so the analyzer can
+    // compare planned vs. actual time AND frames per step.
+    SIM_LOG("PLAN T=");
+    SIM_LOG(millis());
+    SIM_LOG(" frame=");
+    SIM_LOG(gb.frameCount);
+    SIM_LOG(" at=");
+    for (uint8_t i = 0; i < aiStepCount; i++) {
+        if (i) SIM_LOG(",");
+        SIM_LOG((uint32_t)(millis() + (uint32_t)(i + 1) * AI_KEY_DELAY_MS));
+    }
+    SIM_LOGLN("");
 }
 
 // Next replay step due this frame: its index once its delay has elapsed,

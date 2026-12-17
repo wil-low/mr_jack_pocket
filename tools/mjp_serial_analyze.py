@@ -11,7 +11,8 @@ The log format is produced by the sketch's SIM_LOG lines (make all SERIAL=1):
   SEARCH begin T=<millis> frame=<gb.frameCount>
   SEARCH ms=<dur> frames=<frames drawn> headroom=<B> fA=<frameCount> fB=<prev>
   AI pick act=A a=A b=B steps=<step kinds> picker=<0 Inv|1 Jack> tok=<tokensUsed>
-  T=<millis> step<pos> k=<kind> v=<val> stage=<uiStage> tok0=<tok> picker=<p>
+  PLAN T=<millis> frame=<gb.frameCount> at=<p0,p1,...>  (planned fire ms per step)
+  T=<millis> step<pos> k=<kind> v=<val> stage=<uiStage> tok0=<tok> picker=<p> frame=<gb.frameCount>
   human <btn>
 
 Usage: tools/mjp_serial_analyze.py LOG [LOG ...]
@@ -84,9 +85,22 @@ def parse(lines):
             )
             picks.append(cur)
             continue
-        m = re.match(r"T=(\d+) step(\d+) k=(\d+)", line)
+        m = re.match(
+            r"T=(\d+) step(\d+) k=(\d+)(?:.* frame=(\d+))?", line
+        )
         if m and picks:
-            picks[-1]["fired"].append((int(m.group(1)), int(m.group(3))))
+            picks[-1]["fired"].append(
+                (int(m.group(1)), int(m.group(3)),
+                 int(m.group(4)) if m.group(4) else None)
+            )
+            continue
+        m = re.match(r"PLAN T=(\d+) frame=(\d+) at=([\d,]+)", line)
+        if m and picks:
+            picks[-1]["plan_t"] = int(m.group(1))
+            picks[-1]["plan_frame"] = int(m.group(2))
+            picks[-1]["plan_at"] = [
+                int(x) for x in m.group(3).split(",") if x != ""
+            ]
             continue
         m = re.match(r"STARTGAME T=(\d+)", line)
         if m:
@@ -148,12 +162,41 @@ def main():
                 "fired",
                 [STEP_KINDS[k[1]] for k in p["fired"]],
             )
+        drift = []
+        fdelta0 = []   # frames from PLAN arm to first fired step
+        fdelta = []    # frames between consecutive fired steps
+        zero_gap = 0   # step intervals that drew no frame at all
+        for p in picks:
+            for (t, k, f), at in zip(p["fired"], p.get("plan_at", [])):
+                drift.append(t - at)
+            fs = [f for _, _, f in p["fired"] if f is not None]
+            if p.get("plan_frame") is not None and fs:
+                fdelta0.append(fs[0] - p["plan_frame"])
+            for a, b in zip(fs, fs[1:]):
+                fdelta.append(b - a)
+                if b - a == 0:
+                    zero_gap += 1
+        if drift:
+            print(
+                f"   step drift (fired - planned ms): max {max(drift)}  "
+                f"mean {sum(drift)//len(drift)}  late(>250): {sum(1 for d in drift if d > 250)}"
+            )
+        if fdelta:
+            print(
+                f"   frames between steps: min {min(fdelta)}  mean {sum(fdelta)//len(fdelta)}  "
+                f"zero-frame intervals: {zero_gap}/{len(fdelta)}"
+            )
+            if fdelta0:
+                print(
+                    f"   frames arm->first step: min {min(fdelta0)}  "
+                    f"mean {sum(fdelta0)//len(fdelta0)}"
+                )
         gaps = Counter()
         gapmax = {}
         seq = []
         for p in picks:
             seq.append(("search", p["t0"]))
-            for t, k in p["fired"]:
+            for t, k, _f in p["fired"]:
                 seq.append((STEP_KINDS[k], t))
         for i in range(1, len(seq)):
             key = (seq[i - 1][0], seq[i][0])
