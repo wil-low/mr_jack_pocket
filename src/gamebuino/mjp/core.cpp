@@ -898,10 +898,16 @@ static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) 
     int total = 0;
     uint8_t n = 0;
     GameState probe = state;
+    // Shield, exposure and grouping never read jackIdentity — hoist them
+    // out of the per-suspect loop (plan step 2). Integer sum is
+    // order/associativity invariant, so the leaf scores stay identical;
+    // only the per-probe work drops to aiDistTerm.
+    int shared =
+        aiShieldTerm(state) + aiExposureTerm(state) + aiGroupTerm(state);
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (probe.board[s].suspectUp == 0) continue;
         probe.jackIdentity = probe.board[s].suspect;
-        total += aiEvaluateCore(probe);
+        total += shared + aiDistTerm(probe);
         n++;
     }
     if (n == 0) return -AI_WIN_SCORE;
