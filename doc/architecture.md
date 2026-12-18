@@ -131,22 +131,26 @@ The AI search frames are kept small so the deepest point never reaches the
 globals (`gb` first — see `doc/ai-turn-stalls-handoff.md` F4):
 
 - `aiSearch` iterates moves one at a time through `forEachLegalAction`
-  (visitor + `AiBranchCtx`, ~10 B) — no `Move[AI_MAX_MOVES]` scratch array
-  in the recursion; children at the depth horizon are scored inline via
-  `aiLeafScore` instead of recursing into a leaf frame; the appeal node
-  reuses one `GameState` buffer for both claims.
-- `aiChooseMove` keeps the only root `Move moves[67]` (134 B) and tracks
-  tie candidates as `uint8_t bestIdx[67]` (67 B, was a 152 B `Move[]`).
+  (visitor + `AiBranchCtx`, ~10 B) — no scratch array in the recursion;
+  children at the depth horizon are scored via `aiLeafScore` instead of
+  recursing into a leaf frame; the appeal node reuses one `GameState`
+  buffer for both claims.
+- `aiChooseMove` keeps the only root scratch: `Move moves[67]` (67 B —
+  moves are canonical 1-byte IDs) and `uint8_t bestIdx[67]` (67 B). LTO
+  (`-Os -flto`) inlines it into `main`, so both live in `main`'s frame.
+- The eval chain (`aiLeafScore`, `aiEvaluate`, `aiEvaluateCore`,
+  `aiEvaluateExpected`) is `noinline` (LTO insurance, top_cap pattern): a
+  fat leaf frame merged into the recursion would be paid per level. They
+  are separate symbols today; the attribute pins that.
 
-Measured frame sizes (avr-objdump prologue scan): `aiSearch` ≈ 49 B,
-`aiSearchBranch` ≈ 40 B (holds the 33 B `GameState` child),
-`forEachLegalAction` ≈ 26 B, `aiChooseMove` ≈ 268 B, `aiLeafScore` ≈ 4 B.
-Worst-case chain (LEVEL=2): `loop`/`aiEnsureSteps` → `aiChooseMove` →
-`aiSearch` → `aiSearchBranch` → `aiLeafScore`/`aiEvaluate(Expected)` ≈
-450 B incl. ISR head, vs 811 B for locals in the `SP=1` debug build.
-Verified with `tools/mjp_serial_analyze.py --min-headroom=300` over 10 bot
-games: headroom min 385 B (shipping ≈ 766 B). LEVEL=3 (previously crashed
-inside the first search) now completes with headroom min 264 B.
+Measured frame sizes (avr-objdump prologue scan, post-Move-ID): `main`
+(absorbs `aiChooseMove`) ≈ 177 B, `aiSearch` ≈ 49 B, `aiSearchBranch` ≈ 40 B
+(holds the 33 B `GameState` child), `aiLeafScore` ≈ 4 B. Worst-case chain
+(LEVEL=2): `main` → `aiSearch` → `aiSearchBranch` → `aiLeafScore`/
+`aiEvaluate(Expected)`. Pre-Move-ID (W1 verification, 2-byte moves):
+`tools/mjp_serial_analyze.py --min-headroom=300` over 10 bot games gave
+headroom min 385 B (shipping ≈ 766 B); LEVEL=3 completed at 264 B min.
+Re-measure with `make all SP=1 SERIAL=1 LEVEL=2` + the analyzer.
 Determinism: identical move sequences vs the pre-W1 code over levels 1-4
 × 200 seeds (every pick + final state byte-identical); `tests/run.sh` green.
 

@@ -72,22 +72,29 @@ struct Tile {
     uint8_t suspectUp : 1; // 1 = suspect side up, 0 = empty side up
 };
 
-// One action within a turn, packed compactly so the AI can enumerate,
-// legality-check, apply and undo moves. GameState stays a plain POD that
-// snapshots with struct assignment.
+// One action within a turn, as a single byte: a canonical ID over the 74
+// distinct (action, targetA, targetB) shapes the game can express. Invalid
+// field combinations are unrepresentable — mjpMoveEncode() validates and
+// returns MJP_MOVE_INVALID — so any Move value that exists is a valid
+// shape by construction; isLegalMove still checks the state-dependent
+// parts (up-face, pick seat, per-turn Rotation limit). The tokens are
+// double-sided (TOKEN_PAIRING), so no pick state ever needs more than
+// AI_MAX_MOVES = 67 of the 74. GameState stays a plain POD that snapshots
+// with struct assignment.
 //
-//   targetA / targetB semantics per action:
-//   ActionMoveHolmes/Watson/Toby: a = detective index, b = steps (1 or 2)
-//   ActionJoker:                  a = detective index, b = 1 (one clockwise
-//                                 space) or 0 (pass — Mr Jack only, a = 0)
-//   ActionRotation:               a = tile slot, b = turns clockwise (1..3)
-//   ActionExchange:               a, b = the two tile slots to swap
-//   ActionAlibi:                  no targets
-struct Move {
-    uint8_t action : 4;  // ActionKind
-    uint8_t targetA : 4; // primary target (see above)
-    uint8_t targetB : 4; // secondary target (see above)
-};
+// Canonical ID layout (mjpMoveDecode inverts it):
+//   0..5    MoveX:  (action - ActionMoveHolmes) * 2 + (steps - 1), steps 1..2
+//   6..8    Joker move: detective index (exactly one clockwise space)
+//   9       Joker pass (Mr Jack only — isLegalMove checks the seat)
+//   10..36  Rotation: tile * 3 + (turns - 1), turns 1..3
+//   37..72  Exchange: unordered pair index of the two tile slots (a < b)
+//   73      Alibi
+typedef uint8_t Move;
+#define MJP_MOVE_COUNT 74     // distinct canonical moves
+#define MJP_MOVE_INVALID 0xFF // mjpMoveEncode's rejection marker
+
+uint8_t mjpMoveEncode(uint8_t action, uint8_t a, uint8_t b);
+void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b);
 
 // Full game state. Omniscient: it knows Mr Jack's secret identity and
 // hourglass total; the UI layer must mask them from the Investigator.

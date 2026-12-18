@@ -93,7 +93,8 @@ must not move the expected-case score.
 
 The recursion frames stay slim (handoff W1): moves are enumerated one at a
 time through `forEachLegalAction`, and only the root `aiChooseMove` carries
-`Move moves[AI_MAX_MOVES]` (~134 B) plus `bestIdx[67]`; measured frame
+`Move moves[AI_MAX_MOVES]` (~67 B — moves are 1-byte IDs) plus
+`bestIdx[67]`; measured frame
 sizes and the worst-case stack chain live in `doc/architecture.md` § "AI
 stack budget". In-game depth stays at 2 despite the cap of 6 — LEVEL=3
 completes at 264 B min headroom, below the 300 B target.

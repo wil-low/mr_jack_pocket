@@ -53,7 +53,7 @@ static int playGame(GameState *s, int aiLevel, int oppLevel, uint32_t seed,
         cfg.depth = 0;  // derive depth from level (capped internally)
         Move m;
         aiChooseMove(s, cfg, &m);
-        if (m.action == ActionNone) return -1;  // tokens left: broken
+        if (m == MJP_MOVE_INVALID) return -1;  // tokens left: broken
         if (!applyMove(s, m)) return -1;        // enumerated legal: broken
     }
     if (!gameFinished(*s)) return -1;  // timeout

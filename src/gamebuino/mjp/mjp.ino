@@ -398,7 +398,8 @@ static void drawHud() {
 // search never peeks jackIdentity (expected-case evaluation, core.cpp).
 // Depth kept low on purpose: the search chain is stack-bound on the
 // ATmega328 (see doc/architecture.md "AI stack budget (handoff W1)"; only
-// aiChooseMove keeps a Move[76] scratch array — the recursion does not).
+// aiChooseMove keeps the move scratch array (67 × 1 B — moves are
+// canonical 1-byte IDs) — the recursion does not).
 // Step 23 tuning DONE: shipping stays LEVEL=2 (min headroom 385 B over 10
 // bot games); LEVEL=3 completes at 264 B min headroom, below the 300 B
 // target. Measure with -DAI_LEVEL=n (make all LEVEL=n) after SP=1 builds.
@@ -584,12 +585,8 @@ static void handlePick(uint8_t btn) {
     case UiStage::PickToken: {
         uint8_t face = tokenFaceUp(uiToken);
         if (btn == BTN_A) {
-            Move move;
-            move.action = face;
-            move.targetA = 0;
-            move.targetB = 0;
             if (face == ActionAlibi) {
-                commitMove(move); // no targets
+                commitMove(mjpMoveEncode(ActionAlibi, 0, 0)); // no targets
                 return;
             }
             enterSubStage(face);
@@ -601,11 +598,10 @@ static void handlePick(uint8_t btn) {
     }
     case UiStage::PickSteps: {
         if (btn == BTN_A) {
-            Move move;
-            move.action = tokenFaceUp(uiToken);
-            move.targetA = (uint8_t)(move.action - ActionMoveHolmes);
-            move.targetB = uiSteps;
-            commitMove(move);
+            uint8_t face = tokenFaceUp(uiToken);
+            commitMove(mjpMoveEncode(face,
+                                     (uint8_t)(face - ActionMoveHolmes),
+                                     uiSteps));
             return;
         }
         if (btn == BTN_LEFT || btn == BTN_RIGHT || btn == BTN_UP
@@ -616,18 +612,14 @@ static void handlePick(uint8_t btn) {
     }
     case UiStage::PickJoker: {
         if (btn == BTN_A) {
-            Move move;
-            move.action = ActionJoker;
             if (uiJokerStep == 0) {
                 // pass: leave the three tokens where they are (Mr Jack
                 // only — isLegalMove enforces it, rules §5.3)
-                move.targetA = 0;
-                move.targetB = 0;
+                commitMove(mjpMoveEncode(ActionJoker, 0, 0));
             } else {
-                move.targetA = uiJokerDet;
-                move.targetB = 1; // exactly one space (rules §5.3)
+                // exactly one space clockwise (rules §5.3)
+                commitMove(mjpMoveEncode(ActionJoker, uiJokerDet, 1));
             }
-            commitMove(move);
             return;
         }
         if (uiJokerStep == 0) {
@@ -673,11 +665,7 @@ static void handlePick(uint8_t btn) {
     }
     case UiStage::PickTurns: {
         if (btn == BTN_A) {
-            Move move;
-            move.action = ActionRotation;
-            move.targetA = uiTile;
-            move.targetB = uiTurns;
-            commitMove(move);
+            commitMove(mjpMoveEncode(ActionRotation, uiTile, uiTurns));
             return;
         }
         if (btn == BTN_UP || btn == BTN_DOWN || btn == BTN_LEFT
@@ -688,11 +676,7 @@ static void handlePick(uint8_t btn) {
     }
     case UiStage::Tile2: {
         if (btn == BTN_A) {
-            Move move;
-            move.action = ActionExchange;
-            move.targetA = uiTile;
-            move.targetB = uiTile2;
-            commitMove(move);
+            commitMove(mjpMoveEncode(ActionExchange, uiTile, uiTile2));
             return;
         }
         if (btn == BTN_LEFT) moveTileCursor(&uiTile2, -1, 0);
@@ -763,7 +747,9 @@ static void queueStep(uint8_t kind, uint8_t v) {
 static void buildAiSteps(const Move &move) {
     aiStepCount = 0;
     aiStepPos = 0;
-    if (move.action == ActionAlibi) {
+    uint8_t action, targetA, targetB;
+    mjpMoveDecode(move, &action, &targetA, &targetB);
+    if (action == ActionAlibi) {
         queueStep(AiStepCommit, 0); // no sub-stage, no token visual
         return;
     }
@@ -771,35 +757,35 @@ static void buildAiSteps(const Move &move) {
     uint8_t slot = 0;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
         if ((gameState.tokensUsed >> t) & 1u) continue;
-        if (tokenFaceUp(t) == move.action) {
+        if (tokenFaceUp(t) == action) {
             slot = t;
             break;
         }
     }
     queueStep(AiStepToken, slot);
-    switch (move.action) {
+    switch (action) {
     case ActionMoveHolmes:
     case ActionMoveWatson:
     case ActionMoveToby:
-        if (move.targetB == 2) queueStep(AiStepSteps, move.targetB);
+        if (targetB == 2) queueStep(AiStepSteps, targetB);
         break;
     case ActionJoker:
         // Mr Jack may pass ('0'): moving needs step '1' + the detective;
         // the Investigator starts in move mode, so only the detective can
         // differ from the default.
         if (currentPicker(gameState) == MrJack) {
-            if (move.targetB != 0) queueStep(AiStepJoker, move.targetA);
-        } else if (move.targetA != 0) {
-            queueStep(AiStepJoker, move.targetA);
+            if (targetB != 0) queueStep(AiStepJoker, targetA);
+        } else if (targetA != 0) {
+            queueStep(AiStepJoker, targetA);
         }
         break;
     case ActionRotation:
-        queueStep(AiStepTile, move.targetA); // tile
-        if (move.targetB != 1) queueStep(AiStepTurns, move.targetB);
+        queueStep(AiStepTile, targetA); // tile
+        if (targetB != 1) queueStep(AiStepTurns, targetB);
         break;
     case ActionExchange:
-        queueStep(AiStepTile, move.targetA); // first tile
-        queueStep(AiStepTile2, move.targetB); // second tile
+        queueStep(AiStepTile, targetA); // first tile
+        queueStep(AiStepTile2, targetB); // second tile
         break;
     default:
         break;
@@ -942,11 +928,13 @@ static void aiEnsureSteps() {
     aiTokensAtBuild = gameState.tokensUsed;
     buildAiSteps(move);
     SIM_LOG("AI pick act=");
-    SIM_LOG((unsigned)move.action);
+    uint8_t logAct, logA, logB;
+    mjpMoveDecode(move, &logAct, &logA, &logB);  // keep the log format
+    SIM_LOG((unsigned)logAct);
     SIM_LOG(" a=");
-    SIM_LOG((unsigned)move.targetA);
+    SIM_LOG((unsigned)logA);
     SIM_LOG(" b=");
-    SIM_LOG((unsigned)move.targetB);
+    SIM_LOG((unsigned)logB);
     SIM_LOG(" steps=");
     for (uint8_t i = 0; i < aiStepCount; i++)
         SIM_LOG((unsigned)aiStepBuf[i].kind);

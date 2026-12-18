@@ -19,11 +19,7 @@ static int checks = 0;
     } while (0)
 
 static Move mv(uint8_t action, uint8_t a = 0, uint8_t b = 0) {
-    Move m;
-    m.action = action;
-    m.targetA = a;
-    m.targetB = b;
-    return m;
+    return mjpMoveEncode(action, a, b);
 }
 
 // --- Step 6: isLegalMove ---------------------------------------------------
@@ -1166,11 +1162,10 @@ static void test_section8Playthrough() {
 
 // --- Step 15: AI skeleton ---------------------------------------------------
 
-// Move identity for comparisons (action + both targets).
-static uint16_t moveKey(const Move &m) {
-    return (uint16_t)(((uint16_t)m.action << 8) | ((uint16_t)m.targetA << 4) |
-                      m.targetB);
-}
+// Move identity for comparisons — the canonical ID is bijective with the
+// valid (action, targetA, targetB) shapes (invalid fields encode to
+// MJP_MOVE_INVALID and never reach here).
+static uint16_t moveKey(const Move &m) { return m; }
 
 static void test_aiChooseMove() {
     AIConfig cfg;

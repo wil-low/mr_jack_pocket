@@ -210,61 +210,129 @@ Player currentPicker(const GameState &state) {
     return starter;
 }
 
+// --- Move encoding: canonical 1-byte IDs (layout in core.h) ----------------
+
+uint8_t mjpMoveEncode(uint8_t action, uint8_t a, uint8_t b) {
+    switch (action) {
+        case ActionMoveHolmes:
+        case ActionMoveWatson:
+        case ActionMoveToby:
+            // a must be this action's detective; b = steps 1..2.
+            if (a != (uint8_t)(action - ActionMoveHolmes))
+                return MJP_MOVE_INVALID;
+            if (b < 1 || b > 2) return MJP_MOVE_INVALID;
+            return (uint8_t)((action - ActionMoveHolmes) * 2 + (b - 1));
+        case ActionJoker:
+            if (a >= DETECTIVE_COUNT) return MJP_MOVE_INVALID;
+            if (b == 0) return 9;                // pass — one canonical ID
+            if (b == 1) return (uint8_t)(6 + a); // one clockwise space
+            return MJP_MOVE_INVALID;
+        case ActionRotation:
+            if (a >= TILE_COUNT || b < 1 || b > 3) return MJP_MOVE_INVALID;
+            return (uint8_t)(10 + a * 3 + (b - 1));
+        case ActionExchange: {
+            if (a >= TILE_COUNT || b >= TILE_COUNT || a == b)
+                return MJP_MOVE_INVALID;
+            if (a > b) {  // unordered pair — canonicalize a < b
+                uint8_t t = a;
+                a = b;
+                b = t;
+            }
+            // Index of (a, b) among a < b pairs: first element x has
+            // (8 - x) partners; earlier firsts' blocks come first.
+            uint8_t p = (uint8_t)(8 * a - (a * (a - 1)) / 2 + (b - a - 1));
+            return (uint8_t)(37 + p);
+        }
+        case ActionAlibi:
+            if (a != 0 || b != 0) return MJP_MOVE_INVALID;
+            return 73;
+        default:
+            return MJP_MOVE_INVALID;
+    }
+}
+
+void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b) {
+    *a = 0;
+    *b = 0;
+    if (move >= MJP_MOVE_COUNT) {  // invalid marker or corruption
+        *action = ActionNone;
+        return;
+    }
+    if (move < 6) {  // MoveX
+        *action = (uint8_t)(ActionMoveHolmes + move / 2);
+        *a = (uint8_t)(move / 2);
+        *b = (uint8_t)(move % 2 + 1);
+        return;
+    }
+    if (move < 10) {  // Joker
+        *action = ActionJoker;
+        if (move == 9) return;  // pass
+        *a = (uint8_t)(move - 6);
+        *b = 1;
+        return;
+    }
+    if (move < 37) {  // Rotation
+        uint8_t r = (uint8_t)(move - 10);
+        *action = ActionRotation;
+        *a = (uint8_t)(r / 3);
+        *b = (uint8_t)(r % 3 + 1);
+        return;
+    }
+    if (move <= 72) {  // Exchange
+        *action = ActionExchange;
+        uint8_t p = (uint8_t)(move - 37);
+        uint8_t x = 0;
+        while (p >= (uint8_t)(8 - x)) {  // skip earlier firsts' blocks
+            p = (uint8_t)(p - (8 - x));
+            x++;
+        }
+        *a = x;
+        *b = (uint8_t)(x + 1 + p);
+        return;
+    }
+    *action = ActionAlibi;  // move == 73
+}
+
 // Legality of a single action within the current turn. The action must be
 // the up-face of an UNCONSUMED token slot (with all 4 consumed the turn is
-// over and nothing is legal), and the targets must satisfy the action's
-// rules. Who may act when is encoded via currentPicker: the Joker pass is
-// Mr Jack's alone and the Joker move is exactly one space (rules §5.3).
-// See core.h for the per-action target semantics.
+// over and nothing is legal), and the state-dependent parts must hold: the
+// Joker pass is Mr Jack's alone, and a tile may not be rotated twice in one
+// turn. Field validity (steps 1–2, turns 1–3, distinct tiles, matching
+// detective) is structural in the canonical ID space — mjpMoveEncode
+// rejects anything else — so it is not re-checked here.
+// See core.h for the ID layout. Who may act when is encoded via
+// currentPicker: the Joker pass is Mr Jack's alone (rules §5.3).
 bool isLegalMove(const GameState &state, const Move &move) {
+    if (move >= MJP_MOVE_COUNT) return false;  // not a canonical shape
+    uint8_t action, targetA, targetB;
+    mjpMoveDecode(move, &action, &targetA, &targetB);
+
     // The action must match some unconsumed token's up-face. Two Rotation
     // slots are interchangeable — either suffices here; the same-tile
     // prohibition is enforced per-move via rotatedTiles below.
     bool slotFound = false;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
         if ((state.tokensUsed >> t) & 1u) continue;
-        if (tokenFace(state.tokenUp, t) == move.action) {
+        if (tokenFace(state.tokenUp, t) == action) {
             slotFound = true;
             break;
         }
     }
     if (!slotFound) return false;
 
-    switch (move.action) {
-        case ActionMoveHolmes:
-        case ActionMoveWatson:
-        case ActionMoveToby:
-            // targetA must be this action's detective, targetB 1 or 2
-            // clockwise steps (ring positions wrap, never invalid).
-            return move.targetA == (uint8_t)(move.action - ActionMoveHolmes) &&
-                   move.targetB >= 1 && move.targetB <= 2;
+    switch (action) {
         case ActionJoker:
-            if (move.targetA >= DETECTIVE_COUNT) return false;
-            if (move.targetB == 0) {
-                // Pass: only Mr Jack may leave the tokens in place.
-                return currentPicker(state) == MrJack;
-            }
-            // Move: exactly one space clockwise (rules §5.3, literal
-            // reading — the 1–2 range belongs to the detective faces;
-            // plan step 6's "Joker 1–2" wording is superseded).
-            return move.targetB == 1;
+            // Pass: only Mr Jack may leave the tokens in place. The
+            // move/pass shape itself is canonical (exactly one space).
+            return targetB != 0 || currentPicker(state) == MrJack;
         case ActionRotation:
-            // Slot on board, 1–3 clockwise turns, not already rotated
-            // this turn (the two Rotation tokens may not share a tile).
-            if (move.targetA >= TILE_COUNT) return false;
-            if (move.targetB < 1 || move.targetB > 3) return false;
-            return (state.rotatedTiles & (uint16_t)(1u << move.targetA)) == 0;
-        case ActionExchange:
-            // Two distinct slots on the board.
-            if (move.targetA >= TILE_COUNT || move.targetB >= TILE_COUNT) {
-                return false;
-            }
-            return move.targetA != move.targetB;
-        case ActionAlibi:
-            // No targets.
-            return move.targetA == 0 && move.targetB == 0;
+            // Not already rotated this turn (the two Rotation tokens may
+            // not share a tile — rules §5.3).
+            return (state.rotatedTiles & (uint16_t)(1u << targetA)) == 0;
         default:
-            return false;  // ActionNone or out of range
+            // MoveX / Exchange / Alibi: shape canonical, nothing
+            // state-dependent left to check.
+            return true;
     }
 }
 
@@ -278,30 +346,33 @@ bool isLegalMove(const GameState &state, const Move &move) {
 bool applyMove(GameState *state, const Move &move) {
     if (!isLegalMove(*state, move)) return false;
 
+    uint8_t action, targetA, targetB;
+    mjpMoveDecode(move, &action, &targetA, &targetB);
+
     // The token slot whose up-face matches this action (isLegalMove
     // guaranteed one exists and is unconsumed; the two Rotation slots are
     // interchangeable, so the first free match is used).
     uint8_t slot = 0xFF;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
         if ((state->tokensUsed >> t) & 1u) continue;
-        if (tokenFace(state->tokenUp, t) == move.action) { slot = t; break; }
+        if (tokenFace(state->tokenUp, t) == action) { slot = t; break; }
     }
 
-    switch (move.action) {
+    switch (action) {
         case ActionMoveHolmes:
         case ActionMoveWatson:
         case ActionMoveToby:
             // Move detective targetA by targetB clockwise ring steps.
-            state->detectives[move.targetA] =
-                (uint8_t)((state->detectives[move.targetA] + move.targetB) %
+            state->detectives[targetA] =
+                (uint8_t)((state->detectives[targetA] + targetB) %
                           RING_POSITIONS);
             break;
         case ActionJoker: {
             // Mr Jack may pass (targetB = 0) — leaving the tokens in place
             // consumes the token without moving anyone (rules §5.3).
-            if (move.targetB != 0) {
-                state->detectives[move.targetA] =
-                    (uint8_t)((state->detectives[move.targetA] + move.targetB) %
+            if (targetB != 0) {
+                state->detectives[targetA] =
+                    (uint8_t)((state->detectives[targetA] + targetB) %
                               RING_POSITIONS);
             }
             break;
@@ -311,17 +382,17 @@ bool applyMove(GameState *state, const Move &move) {
             // orientation, so rotation is plain addition mod 4. Mark the
             // slot rotated so the second Rotation token can't reuse it
             // (rules §5.3).
-            state->board[move.targetA].wallDir =
-                (uint8_t)((state->board[move.targetA].wallDir + move.targetB) & 3);
-            state->rotatedTiles |= (uint16_t)(1u << move.targetA);
+            state->board[targetA].wallDir =
+                (uint8_t)((state->board[targetA].wallDir + targetB) & 3);
+            state->rotatedTiles |= (uint16_t)(1u << targetA);
             break;
         case ActionExchange:
             // Swap the two tiles whole — wallDir is absolute, so each
             // tile keeps its own orientation (rules §5.3, step-1 revision).
             {
-                Tile tmp = state->board[move.targetA];
-                state->board[move.targetA] = state->board[move.targetB];
-                state->board[move.targetB] = tmp;
+                Tile tmp = state->board[targetA];
+                state->board[targetA] = state->board[targetB];
+                state->board[targetB] = tmp;
             }
             break;
         case ActionAlibi: {
@@ -687,13 +758,19 @@ static int aiGroupTerm(const GameState &state) {
 // are added by the caller with the hourglass count the seat may know
 // (hourglassTerm) — keeping them out of the core lets the Investigator's
 // expected-case evaluation use the public part only (no-peek, plan step 15).
-static int aiEvaluateCore(const GameState &state) {
+//
+// noinline (LTO insurance, top_cap pattern): -Os -flto must never inline
+// the evaluation chain into aiSearch/aiSearchBranch — a fat leaf frame
+// merged into the recursion would be paid per level. The chain is separate
+// symbols today; the attribute pins that against future LTO decisions.
+static __attribute__((noinline)) int aiEvaluateCore(const GameState &state) {
     return aiShieldTerm(state) + aiDistTerm(state) + aiExposureTerm(state) +
            aiGroupTerm(state);
 }
 
 // Mr Jack's own evaluation: his tree may use his true hourglass total.
-static int aiEvaluate(const GameState &state) {
+// noinline: see aiEvaluateCore.
+static __attribute__((noinline)) int aiEvaluate(const GameState &state) {
     return aiEvaluateCore(state) + hourglassTerm(state, state.hourglasses);
 }
 
@@ -704,8 +781,9 @@ static int aiEvaluate(const GameState &state) {
 // (plan step 15); in particular Mr Jack's secret Alibi draws (which live
 // in state.hourglasses) must not leak into this seat's leaves. Zero
 // face-up suspects (Mr Jack unmasked via a lie) scores as a lost game
-// for him.
-static int aiEvaluateExpected(const GameState &state) {
+// for him. noinline: see aiEvaluateCore — the probe GameState copy must
+// stay out of the recursion's frame.
+static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) {
     int total = 0;
     uint8_t n = 0;
     GameState probe = state;
@@ -772,10 +850,7 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
     }
 #define TRY_MOVE(act, a, b)                                     \
     do {                                                           \
-        Move m;                                                \
-        m.action = (act);                                   \
-        m.targetA = (a);                                       \
-        m.targetB = (b);                                       \
+        Move m = mjpMoveEncode((act), (a), (b));                  \
         if (isLegalMove(state, m) && !visit(m, ctx)) return;    \
     } while (0)
     if (has[ActionMoveHolmes]) {
@@ -820,9 +895,12 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
 
 // Score a node that would otherwise be reached by recursing one ply past
 // the depth horizon: the terminal check first (a finished game scores the
-// ply-adjusted win regardless of ply), then the evaluation. Inlining this
+// ply-adjusted win regardless of ply), then the evaluation. Calling this
 // at ply + 1 == depth removes the deepest aiSearch frame (handoff W1).
-static int aiLeafScore(const GameState &state, uint8_t ply, bool peek) {
+// noinline (LTO insurance, top_cap pattern): the recursion must call this,
+// never absorb it — see aiEvaluateCore.
+static __attribute__((noinline)) int aiLeafScore(const GameState &state,
+                                                 uint8_t ply, bool peek) {
 #ifdef MJP_SP_PROBE
     mjpProbeSp();  // deepest function on every path (handoff W1)
 #endif
@@ -974,12 +1052,9 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
     uint8_t count = ctx.count;
     if (count == 0) {
         // Nothing legal: the Manhunt is complete — the appeal ends the
-        // turn (rules §5). Hand back a harmless ActionNone move.
-        Move none;
-        none.action = ActionNone;
-        none.targetA = 0;
-        none.targetB = 0;
-        *out = none;
+        // turn (rules §5). Hand back the invalid marker: isLegalMove
+        // rejects it, so callers that replay it are harmless no-ops.
+        *out = MJP_MOVE_INVALID;
         return;
     }
     if (config.level == 0) {
