@@ -146,19 +146,41 @@ static uint8_t neighbourSlot(uint8_t slot, uint8_t dir) {
 // Edge between two orthogonally adjacent slots is open iff BOTH tiles show
 // an opening on the facing sides — a street continues only while both sides
 // agree (rules §6). Out-of-range slots or non-adjacent slots -> closed.
-bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB) {
-    if (slotA >= TILE_COUNT || slotB >= TILE_COUNT) return false;
-    // Find the direction from A to B by probing the four sides.
-    uint8_t dir = 0xFF;
-    for (uint8_t d = 0; d < 4; d++) {
-        if (neighbourSlot(slotA, d) == slotB) { dir = d; break; }
-    }
-    if (dir == 0xFF) return false;  // not adjacent
+// Edge between two orthogonally adjacent slots is open iff BOTH tiles show
+// an opening on the facing sides — a street continues only while both sides
+// agree (rules §6). dir is the direction from slotA to slotB; the caller
+// guarantees adjacency and in-range slots.
+static inline bool edgeOpenDir(const GameState &state, uint8_t slotA,
+                               uint8_t slotB, uint8_t dir) {
     uint8_t maskA = tileStreetMask(state.board[slotA]);
     uint8_t maskB = tileStreetMask(state.board[slotB]);
     uint8_t bitAB = (uint8_t)(1u << dir);
     uint8_t bitBA = (uint8_t)(1u << (dir ^ 2));  // opposite side
     return (maskA & bitAB) != 0 && (maskB & bitBA) != 0;
+}
+
+// Edge between two orthogonally adjacent slots is open iff BOTH tiles show
+// an opening on the facing sides — a street continues only while both sides
+// agree (rules §6). Out-of-range slots or non-adjacent slots -> closed.
+bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB) {
+    if (slotA >= TILE_COUNT || slotB >= TILE_COUNT) return false;
+    // Direction A->B by 3x3 grid arithmetic instead of probing the four
+    // sides with neighbourSlot (the board geometry is fixed; see the
+    // neighbourSlot mapping: dir 0=N up a row, 2=S down, 1=E +1 col,
+    // 3=W -1 col). Non-adjacent (incl. diagonal) -> false, as before.
+    uint8_t rowA = slotA / BOARD_SIZE, colA = slotA % BOARD_SIZE;
+    uint8_t rowB = slotB / BOARD_SIZE, colB = slotB % BOARD_SIZE;
+    uint8_t dir;
+    if (colA != colB) {
+        if (rowA != rowB) return false;  // diagonal: not adjacent
+        dir = (colA + 1 == colB) ? 1 : ((colB + 1 == colA) ? 3 : 0xFF);
+        if (dir == 0xFF) return false;   // same row, >1 column apart
+    } else {
+        if (rowA + 1 == rowB) dir = 2;
+        else if (rowB + 1 == rowA) dir = 0;
+        else return false;  // same slot or >1 row apart
+    }
+    return edgeOpenDir(state, slotA, slotB, dir);
 }
 
 // Write the orthogonal neighbours of `slot` into out[] (order N,E,S,W,
@@ -581,7 +603,7 @@ static uint16_t detectiveLos(const GameState &state, uint8_t d) {
     for (uint8_t step = 0; step < 2; step++) {
         uint8_t next = neighbourSlot(slot, dir);
         if (next == 0xFF) break;  // board edge
-        if (!edgeOpen(state, slot, next)) break;  // wall ahead
+        if (!edgeOpenDir(state, slot, next, dir)) break;  // wall ahead
         slot = next;
         mask |= (uint16_t)(1u << slot);
     }
