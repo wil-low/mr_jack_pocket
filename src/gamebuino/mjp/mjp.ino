@@ -629,8 +629,12 @@ static void enterSubStage(uint8_t face) {
 
 static void handlePick(uint8_t btn) {
     if (btn == BTN_B) {
-        // cancel sub-pick back to token selection
-        if (uiStage != UiStage::PickToken) resetPickCursor();
+        // Cancel sub-pick back to token selection — the cursor stays
+        // around the token the player picked (uiToken), not the first
+        // available one (user): resetPickCursor would park it on slot 0.
+        // Sub-stage values are re-initialised by enterSubStage on the
+        // next A press, so only the stage needs resetting here.
+        if (uiStage != UiStage::PickToken) uiStage = UiStage::PickToken;
         return;
     }
     switch (uiStage) {
