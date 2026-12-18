@@ -435,38 +435,50 @@ void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b) {
 // rejects anything else — so it is not re-checked here.
 // See core.h for the ID layout. Who may act when is encoded via
 // currentPicker: the Joker pass is Mr Jack's alone (rules §5.3).
-bool isLegalMove(const GameState &state, const Move &move) {
-    if (move >= MJP_MOVE_COUNT) return false;  // not a canonical shape
-    uint8_t action, targetA, targetB;
-    mjpMoveDecode(move, &action, &targetA, &targetB);
-
+//
+// Shared body for isLegalMove and applyMove: the caller decodes the move
+// once, so a legality check followed by an apply doesn't decode twice. On
+// success, *slotOut (if non-null) receives the first free token slot whose
+// up-face matches the action — the slot applyMove must consume.
+static bool isLegalMoveDecoded(const GameState &state, uint8_t action,
+                               uint8_t targetA, uint8_t targetB,
+                               uint8_t *slotOut) {
     // The action must match some unconsumed token's up-face. Two Rotation
     // slots are interchangeable — either suffices here; the same-tile
     // prohibition is enforced per-move via rotatedTiles below.
-    bool slotFound = false;
+    uint8_t slot = 0xFF;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
         if ((state.tokensUsed >> t) & 1u) continue;
-        if (tokenFace(state.tokenUp, t) == action) {
-            slotFound = true;
-            break;
-        }
+        if (tokenFace(state.tokenUp, t) == action) { slot = t; break; }
     }
-    if (!slotFound) return false;
+    if (slot == 0xFF) return false;
 
     switch (action) {
         case ActionJoker:
             // Pass: only Mr Jack may leave the tokens in place. The
             // move/pass shape itself is canonical (exactly one space).
-            return targetB != 0 || currentPicker(state) == MrJack;
+            if (targetB == 0 && currentPicker(state) != MrJack) return false;
+            break;
         case ActionRotation:
             // Not already rotated this turn (the two Rotation tokens may
             // not share a tile — rules §5.3).
-            return (state.rotatedTiles & (uint16_t)(1u << targetA)) == 0;
+            if ((state.rotatedTiles & (uint16_t)(1u << targetA)) != 0)
+                return false;
+            break;
         default:
             // MoveX / Exchange / Alibi: shape canonical, nothing
             // state-dependent left to check.
-            return true;
+            break;
     }
+    if (slotOut) *slotOut = slot;
+    return true;
+}
+
+bool isLegalMove(const GameState &state, const Move &move) {
+    if (move >= MJP_MOVE_COUNT) return false;  // not a canonical shape
+    uint8_t action, targetA, targetB;
+    mjpMoveDecode(move, &action, &targetA, &targetB);
+    return isLegalMoveDecoded(state, action, targetA, targetB, nullptr);
 }
 
 // --- Plan step 7: apply a legal action (rules §5) ---------------------------
@@ -477,19 +489,16 @@ bool isLegalMove(const GameState &state, const Move &move) {
 // `turn` is never advanced here — the appeal for witnesses (step 9) ends the
 // turn, even once all 4 tokens are consumed.
 bool applyMove(GameState *state, const Move &move) {
-    if (!isLegalMove(*state, move)) return false;
-
+    if (move >= MJP_MOVE_COUNT) return false;  // not a canonical shape
     uint8_t action, targetA, targetB;
     mjpMoveDecode(move, &action, &targetA, &targetB);
 
-    // The token slot whose up-face matches this action (isLegalMove
-    // guaranteed one exists and is unconsumed; the two Rotation slots are
+    // Legality check and the token-slot scan in one pass: isLegalMove
+    // guarantees a free matching slot exists (the two Rotation slots are
     // interchangeable, so the first free match is used).
-    uint8_t slot = 0xFF;
-    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if ((state->tokensUsed >> t) & 1u) continue;
-        if (tokenFace(state->tokenUp, t) == action) { slot = t; break; }
-    }
+    uint8_t slot;
+    if (!isLegalMoveDecoded(*state, action, targetA, targetB, &slot))
+        return false;
 
     switch (action) {
         case ActionMoveHolmes:
