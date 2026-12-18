@@ -274,8 +274,14 @@ static void drawBoard(bool appealShowing) {
             continue;
         uint8_t x = BOARD_X + (s % 3) * PITCH;
         uint8_t y = BOARD_Y + (s / 3) * PITCH;
+        uint8_t wd = gameState.board[s].wallDir;
+        // PickTurns live preview: the picked (blinking) tile is drawn
+        // rotated clockwise by the turns digit right of the selected
+        // token — exactly the wallDir + turns the commit will apply.
+        if (uiStage == UiStage::PickTurns && s == uiTile)
+            wd = (uint8_t)((wd + uiTurns) & 3);
         gb.display.drawBitmap(x, y, bmp_tile,
-                              tileRotation(gameState.board[s].wallDir),
+                              tileRotation(wd),
                               NOFLIP);
         if (gameState.board[s].suspectUp) {
             drawSuspectFace(x, y, gameState.board[s].suspect);
@@ -286,7 +292,6 @@ static void drawBoard(bool appealShowing) {
             // white-fill that arm — 3px-wide street, 5px from the tile
             // edge to the centre band (rows/cols 5..7 of the art).
             gb.display.setColor(WHITE);
-            uint8_t wd = gameState.board[s].wallDir;
             if (wd == 0)      gb.display.fillRect(x + 5, y,     3, 5);
             else if (wd == 1) gb.display.fillRect(x + 8, y + 5, 5, 3);
             else if (wd == 2) gb.display.fillRect(x + 5, y + 8, 3, 5);
