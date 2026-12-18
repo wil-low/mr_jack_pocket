@@ -24,6 +24,9 @@ extern const uint8_t font3x5[]; // 3x5 font (digits), part of the library
 Gamebuino gb;
 GameState gameState; // omniscient state; UI must mask Mr Jack's secrets
 extern uint16_t g_mjpMinHeadroom; // TEMP stack probe, core.cpp
+#ifdef MJP_SP_PROBE
+extern "C" void mjpProbeSp(); // core.cpp: lowest SP seen (SP=1 builds)
+#endif
 
 enum class Phase : uint8_t {
     Title,    // title screen / start menu
@@ -228,6 +231,11 @@ static uint8_t shownTurn() {
 }
 
 static void drawBoard(bool appealShowing) {
+#ifdef MJP_SP_PROBE
+    // Yield-path draws sit on top of the deepest recursion frame — the
+    // min-headroom probe must see them, not just the search entries.
+    mjpProbeSp();
+#endif
     // Set the color explicitly: drawAppealResult's banner leaves the
     // display WHITE, and the library clears the buffer to white every
     // frame — inheriting the caller's color would draw this black-on-
@@ -315,9 +323,14 @@ static void drawBoard(bool appealShowing) {
     }
 }
 
-// W3 (handoff): true while the AI search runs — the picker underline
-// blinks as a "thinking" marker (normally steady for the AI player).
+// W3 (handoff): true while the AI search runs; aiThinking covers the
+// pre-search pause. Together they mark "the AI is thinking about its
+// next move": the pick cursor is hidden and the picker underline grows
+// as the "thinking" marker (top_cap style; normally steady for the AI
+// player).
 static bool aiSearchBusy = false;
+static bool aiThinking;
+static uint32_t aiThinkNextMs;
 
 // Persistent HUD (rules §6): Mr Jack's hourglass row and the turn
 // number, top-left/bottom-left. For the Investigator the Mr Jack row
@@ -356,16 +369,22 @@ static void drawHud() {
     // T:n = the Investigator. Hidden while the
     // appeal claim icon is up (user: no marker during the result).
     // Blinks while the HUMAN picks (user: no blinking for the AI
-    // player — a steady line there) and while the AI search runs (W3
-    // "thinking" marker — the screen would otherwise sit still).
+    // player — a steady line there). While the AI THINKS (pause +
+    // search) the line instead GROWS 1->11 px, one stage per drawn
+    // frame, then restarts (top_cap thinking marker); it is steady
+    // full width again once the move is chosen and played back.
     if (appealStage != AppealStage::Result) {
         Player picker = currentPicker(gameState);
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
         bool humanPicks = !aiVsAi && ((picker == MrJack)
                                           ? (humanSide == HumanSide::MrJack)
                                           : (humanSide == HumanSide::Investigator));
-        if (!humanPicks || aiSearchBusy || ((millis() >> 8) & 1u))
+        if (aiThinking || aiSearchBusy) {
+            uint8_t w = (uint8_t)(gb.frameCount % 11) + 1;
+            gb.display.drawLine(2, yLine + 6, 1 + w, yLine + 6);
+        } else if (!humanPicks || ((millis() >> 8) & 1u)) {
             gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
+        }
     }
 }
 
@@ -454,6 +473,9 @@ static void detectiveRingXY(uint8_t d, uint8_t *x, int8_t *y) {
 }
 
 static void drawCursor() {
+    // The AI is thinking about its next move: hide the pick cursor —
+    // the animated picker underline (drawHud) is the only marker.
+    if (aiThinking || aiSearchBusy) return;
     // Manhunt complete (all 4 tokens consumed): nothing left to point
     // at. The frame the 4th token lands still draws board + cursor
     // (the loop checked tokensUsed before handlePick), and
@@ -723,8 +745,6 @@ static uint8_t aiStepCount;
 static uint8_t aiStepPos;
 static bool aiStepActive;
 static uint32_t aiStepNextMs;
-static bool aiThinking;
-static uint32_t aiThinkNextMs;
 static uint16_t aiTokensAtBuild;
 static Move aiPending;
 
@@ -842,12 +862,14 @@ static void applyAiStep(uint8_t idx) {
 // handlePick() would, so this should be impossible), apply the move
 // directly so the game never stalls.
 // Cooperative-search yield (handoff W3, v2): called by aiChooseMove
-// between root moves of the search — never inside the recursion. Keeps
-// frames drawing during the search (F2: the screen used to freeze) and
-// runs Buttons::update() (F3: taps used to be dropped in frame-less
-// windows). No RNG on this path — the search stays deterministic.
-// aiSearchBusy makes the picker underline blink as the "thinking"
-// marker.
+// between root moves AND every AI_YIELD_NODES branch visits inside the
+// recursion (core.cpp, 2026-12-18: more often than per-root-move, so the
+// screen keeps up during one long root subtree). Keeps frames drawing
+// during the search (F2: the screen used to freeze) and services input
+// (F3: taps used to be dropped in frame-less windows). No RNG on this
+// path — the search stays deterministic.
+// aiThinking/aiSearchBusy mark the AI's turn as "thinking": the pick
+// cursor is hidden and the picker underline grows (drawHud).
 //
 // FLICKER-FREE INVARIANT: the display frame-end path transfers the
 // buffer AND clears it (Gamebuino::update() -> Display::update() +
@@ -859,9 +881,13 @@ static void applyAiStep(uint8_t idx) {
 // transferred buffer was drawn by this very call.
 static void aiSearchYield(void *ctx) {
     (void)ctx;
-    // TEMP DEBUG: per-root-move SP-probe min (crash hunt, remove after).
-    SIM_LOG("Y hr=");
-    SIM_LOGLN(g_mjpMinHeadroom);
+#ifdef MJP_SP_PROBE
+    // The yield chain (recursion + this callback) is deeper than any
+    // probed search frame — probe it (SP=1 builds). The old per-yield
+    // "Y hr" debug log is gone: in-recursion yields would emit thousands
+    // of lines per search.
+    mjpProbeSp();
+#endif
     static uint32_t lastDrawMs = 0;
     uint32_t now = millis();
     if ((uint32_t)(now - lastDrawMs) < 40)
@@ -885,8 +911,9 @@ static void aiEnsureSteps() {
         return;
     }
     if (currentPicker(gameState) != aiSide() && !aiVsAi) return;
-    // 100 ms "thinking" pause before the blocking search, so the parked
-    // cursor is on screen for a beat first (user request).
+    // 100 ms "thinking" pause before the blocking search — part of the
+    // thinking marker (cursor hidden, underline grows), so the beat
+    // reads as the AI deliberating rather than a stall.
     if (!aiThinking) {
         aiThinking = true;
         aiThinkNextMs = millis() + AI_THINK_PAUSE_MS;

@@ -238,6 +238,17 @@ every search > 40 ms draws frames (12 zero-frame searches remain, all
 < 40 ms), headroom min 361 B, step drift max 76 ms, frames between steps
 min 10, tests green. Shipping build 861 B RAM.
 
+**W3 v3 (in-recursion yield; 2026-12-18).** User: yield more often.
+`aiSearchBranch` now calls the published hook every `AI_YIELD_NODES` (64)
+branch visits (core.cpp), on top of the between-root-moves yields. The
+yield draw chain sits on top of the deepest branch frame: same-seed
+hostview A/B at LEVEL=4 measured min headroom 240 → 196 B (chain ≈ 44 B),
+zero-frame searches 12/49 → 0/43, move sequences identical, tests green.
+Platform note: the browser sim's AtmelProcessor enters an emulated-CPU
+TypeError loop on this sketch at LEVEL=4 (pure HEAD included) — measure
+via `~/prj/nextui/gamebuino-classic-libretro` `tests/hostview` with
+`--opts "gbuc_logging=On"` (serial TX mirrored to stderr).
+
 **Verification checklist after each workstream**
 `cd src/gamebuino && make all` (clean, sizes recorded) → `cd tests && ./run.sh`
 (matrix thresholds green) → `make all FAST=1 SP=1 SERIAL=1 [LEVEL=3]` + sim

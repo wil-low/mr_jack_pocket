@@ -1091,10 +1091,29 @@ struct AiBranchCtx {
     int *beta;
 };
 
+// Cooperative in-recursion yield (2026-12-18 user request: yield more
+// often than per-root-move). aiChooseMove publishes the hook for the
+// duration of its root loop; every AI_YIELD_NODES branch visits calls it,
+// so the screen keeps drawing while one root move's subtree runs. Same
+// contract as AIHooks.yieldFn: must not touch state or RNG (the search
+// stays deterministic); the UI callback throttles its own draws.
+// STACK: the callback's draw chain lands on top of this frame — the
+// deepest point the SP probe sees (doc/architecture.md "AI stack budget").
+#ifndef AI_YIELD_NODES
+#define AI_YIELD_NODES 1024
+#endif
+static void (*s_yieldFn)(void *ctx);
+static void *s_yieldCtx;
+static uint16_t s_yieldTick;
+
 // Apply one legal child move, score it (inline leaf at the depth horizon
 // — no deepest aiSearch frame, handoff W1) and fold it into alpha/beta.
 // Returns false on cutoff, true to continue the enumeration.
 static bool aiSearchBranch(const Move &move, void *ctxp) {
+    if (s_yieldFn && ++s_yieldTick >= AI_YIELD_NODES) {
+        s_yieldTick = 0;
+        s_yieldFn(s_yieldCtx);
+    }
     AiBranchCtx *ctx = (AiBranchCtx *)ctxp;
     GameState child = *ctx->state;  // POD snapshot (design decision)
     if (!applyMove(&child, move)) return true;  // enumerated legal
@@ -1291,9 +1310,16 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
     // Tie candidates as indices into moves[] (handoff W1: 67 B instead of
     // the 152 B Move[] copy — same order, same tie-break).
     uint8_t bestIdx[AI_MAX_MOVES];
+    // Publish the yield hook for the root loop: between root moves (here)
+    // AND every AI_YIELD_NODES branch visits inside the recursion
+    // (aiSearchBranch). Cleared before the tie-break return.
+    s_yieldFn = hooks ? hooks->yieldFn : nullptr;
+    s_yieldCtx = hooks ? hooks->ctx : nullptr;
+    s_yieldTick = 0;
     for (uint8_t i = 0; i < count; i++) {
-        // Cooperative yield (handoff W3): between root moves only — never
-        // inside the recursion. No RNG on this path: determinism holds.
+        // Cooperative yield (handoff W3): between root moves; the
+        // in-recursion yields (aiSearchBranch) cover the subtree time.
+        // No RNG on this path: determinism holds.
         if (hooks && hooks->yieldFn && i != 0) hooks->yieldFn(hooks->ctx);
         GameState child = *state;
         if (!applyMove(&child, moves[i])) continue;
@@ -1335,6 +1361,7 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
             if (bestCount < AI_MAX_MOVES) bestIdx[bestCount++] = i;
         }
     }
+    s_yieldFn = nullptr;
     // Tie-break through nextRandom — reproducible (design decision).
     *out = moves[bestIdx[nextRandom(state) % bestCount]];
 }

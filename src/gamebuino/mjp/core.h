@@ -307,8 +307,9 @@ Player currentPicker(const GameState &state);
 // use it. Tie-breaks and level-0 picks go through nextRandom, so a game is
 // reproducible from its seed; state->rng is advanced.
 // Optional cooperative-search hooks (handoff W3). yieldFn is called by
-// the AI search between root moves (never inside the recursion) so the UI
-// can keep drawing frames and servicing buttons while the search runs —
+// the AI search between root moves AND every AI_YIELD_NODES branch visits
+// inside the recursion (core.cpp), so the UI can keep drawing frames and
+// servicing buttons while the search runs —
 // without it, a long search freezes the screen and the Gamebuino library
 // drops taps that start and end inside a frame-less window. The callback
 // must not touch the game state or the RNG: the search stays deterministic

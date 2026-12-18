@@ -158,7 +158,25 @@ SERIAL=1`, 4096-frame runs + `tools/mjp_serial_analyze.py`): LEVEL=2
 min **474 B** (mean 496), LEVEL=3 min **355 B** (mean 386), LEVEL=4
 min **234 B** (mean 285) — LEVEL=4 is below the 300 B target but ships
 (user device-tested, 2026-12-18). Re-measure the same way, or
-`make all SP=1 SERIAL=1 LEVEL=4` + the analyzer in the sim.
+`make all SP=1 SERIAL=1 LEVEL=4` + the analyzer — in the **libretro host
+harness**, not the browser sim (see below).
+
+In-recursion yield (2026-12-18, user: "yield more often"): `aiSearchBranch`
+now also calls the published `AIHooks.yieldFn` every `AI_YIELD_NODES` (64)
+branch visits (core.cpp), so the screen keeps drawing during one root
+move's subtree. The yield's draw chain (`aiSearchYield` → `drawBoard` →
+`gb.update()`) can sit on top of the deepest branch frame. Same-seed A/B
+on `tests/hostview` (4096 frames, LEVEL=4, identical probe layer, HEAD
+core vs the yield change): min headroom **240 → 196 B** (mean 289 → 256)
+— the chain costs ≈ 44 B at the deepest point; zero-frame searches
+12/49 → 0/43; move sequences identical.
+
+Measurement platform: the browser sim's AtmelProcessor enters an
+emulated-CPU TypeError loop on this sketch at LEVEL=4 (pure HEAD included)
+— use `~/prj/nextui/gamebuino-classic-libretro` instead: `tests/hostview
+build/gbuc_libretro.so <hex> 4096 <out> --opts "gbuc_logging=On"` mirrors
+the sketch's serial TX to stderr as `gbuc: usart tx: <line>`; strip the
+prefix and feed `tools/mjp_serial_analyze.py`.
 Determinism: identical move sequences vs the pre-W1 code over levels 1-4
 × 200 seeds (every pick + final state byte-identical); `tests/run.sh` green.
 
