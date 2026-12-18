@@ -865,6 +865,9 @@ static void applyAiStep(uint8_t idx) {
 // transferred buffer was drawn by this very call.
 static void aiSearchYield(void *ctx) {
     (void)ctx;
+    // TEMP DEBUG: per-root-move SP-probe min (crash hunt, remove after).
+    SIM_LOG("Y hr=");
+    SIM_LOGLN(g_mjpMinHeadroom);
     static uint32_t lastDrawMs = 0;
     uint32_t now = millis();
     if ((uint32_t)(now - lastDrawMs) < 40)
@@ -1164,12 +1167,14 @@ static void handleGameOver() {
         startGame();
         return;
     }
+#ifndef MJP_AUTO_AI
     if (gb.buttons.pressed(BTN_A)) {
         startGame();
     } else if (gb.buttons.pressed(BTN_B)) {
         aiVsAi = false;
         runStartMenu();
     }
+#endif
 }
 
 // Game-over screen: the winner plus the goal that decided it (rules
@@ -1211,8 +1216,16 @@ void setup() {
 #endif
     gb.display.setFont(font3x5); // 3x5 font: suspect digits + all UI text
     SIM_LOGLN("BOOT mjp");
+#ifdef MJP_AUTO_AI
+    // AIBATTLE=1: boot straight into an AI-vs-AI game — for headless
+    // measurement runs (GBUC hostview, sim bot demos) where a scripted
+    // button source must not leave the menus or desync the playback.
+    aiVsAi = true;
+    startGame(); // sets phase = Playing
+#else
     phase = Phase::Title;
     showTitle(); // title splash + start menu (blocking); sets the phase
+#endif
 }
 
 void loop() {
@@ -1236,21 +1249,26 @@ void loop() {
             break;
         case Phase::Playing:
             // BTN_C opens the pause menu from the board (step 22).
+#ifndef MJP_AUTO_AI
             if (gb.buttons.pressed(BTN_C)) {
                 handlePause();
                 break;
             }
+#endif
             if (appealStage == AppealStage::Result) {
                 drawAppealResult();
-                bool ack = gb.buttons.pressed(BTN_A)
+                bool ack = false;
+#ifndef MJP_AUTO_AI
+                ack = gb.buttons.pressed(BTN_A)
                     || gb.buttons.pressed(BTN_B)
                     || gb.buttons.pressed(BTN_UP)
                     || gb.buttons.pressed(BTN_DOWN)
                     || gb.buttons.pressed(BTN_LEFT)
-                    || gb.buttons.pressed(BTN_RIGHT)
-                    || (aiVsAi
-                        && (uint32_t)(millis() - appealAtMs)
-                               >= AI_AUTO_MS); // bot demo: no waiting
+                    || gb.buttons.pressed(BTN_RIGHT);
+#endif
+                ack = ack || (aiVsAi
+                                  && (uint32_t)(millis() - appealAtMs)
+                                         >= AI_AUTO_MS); // bot demo: no waiting
                 if (ack) {
                     appealStage = AppealStage::Off;
                     resetPickCursor();
