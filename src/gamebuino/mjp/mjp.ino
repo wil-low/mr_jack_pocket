@@ -1045,6 +1045,9 @@ static void startAppeal() {
     appealForWitnesses(&gameState, claim);
     appealJackTookToken = !claim; // unseen -> he takes the token
     appealAtMs = millis();
+    // Appeal stinger: "A-ha!" when Jack is seen, low groan when not
+    // (same channel-0 one-shot as the victory jingles).
+    gb.sound.playPattern(claim ? patternAppealSeen : patternAppealHidden, 0);
     appealStage = AppealStage::Result;
 }
 
