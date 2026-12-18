@@ -1,12 +1,41 @@
 # Handoff: AI-turn stalls, "lost keypresses", and the stack-overflow bug
 
-Status: **diagnosed, not fixed.** This document is the complete picture for an
-agent that will implement the fix. Everything below is measured on the
-Simbuino4Web emulator (real-time ATmega328), not estimated, with the shipped
-AI config `{2, 2}`. Read `AGENTS.md` → `doc/rules.md` (logic ground truth),
-`doc/architecture.md` (layers, quirks), `.pi/skills/simbuino/SKILL.md`
-(sim driving) before touching code. The running log of decisions is
-`progress.txt` (gitignored).
+Status: **resolved on device (2026-12-18)** — the device-side stalls had an
+external root cause (GBUC emulator core bug, fixed + verified); the sim-side
+findings below (F1–F3) still inform cadence/UX decisions. This document is
+the complete diagnostic record; see §0 for the resolution. Everything below
+§0 is measured on the Simbuino4Web emulator (real-time ATmega328), not
+estimated, with the shipped AI config `{2, 2}`. Read `AGENTS.md` →
+`doc/rules.md` (logic ground truth), `doc/architecture.md` (layers, quirks),
+`.pi/skills/simbuino/SKILL.md` (sim driving) before touching code. The
+running log of decisions is `progress.txt` (gitignored).
+
+## 0. Resolution (2026-12-18)
+
+- **Device-side stalls ("AI turn stuck ~10 s" on the NextUI handheld running
+  the GBUC emulator core): root cause was external to this repo.** The GBUC
+  libretro core passed SBIW's borrow formula as ADIW's C flag, so the Arduino
+  core's 32-bit `millis()` increment (`adiw r24,2; adc …`) consumed the
+  inverse carry out of bit 15 → word-boundary corruption of the guest counter
+  (+65538/−65534 jumps) → `aiStepDue()` and the appeal/game-over timeouts
+  misfired. Fixed in gamebuino-classic-libretro `3145ac9` (flaws §F23);
+  verified end-to-end (run-tests rc=0 + golden unmoved, cpu_test 475/0,
+  monotonic millis probes, MJP analyzer rc=0) and **confirmed by the user on
+  the physical console — no more stalls**. Repro/diagnosis: that repo's
+  `doc/HANDOFF-millis-corruption.md` + this repo's `src/gamebuino/millisprobe*/`
+  sketches (AIBATTLE=1 headless runs via their hostview).
+- **F4 (AI stack reaching the globals): neutralized.** W1 slimming + the
+  Move→1-byte-ID refactor. Post-refactor headroom (GBUC hostview, 4096-frame
+  AIBATTLE runs + the analyzer): LEVEL=2 min **474 B** (mean 496), LEVEL=3
+  min **355 B** (mean 386) — both above the 300 B target (previously: 29 B
+  in the debug build, LEVEL=3 crashing the device).
+- **W3 (cooperative search): done** (v2, flicker-free — §7). **W1: done.**
+  All of it since committed (latest: `575afe8` probes + AIBATTLE switch).
+- **W2 (cadence): still an open UX call** — the shipped 100/500/2000 ms
+  values stand until the user signs off (§7/§8).
+- The sim-side findings F1–F3 (cadence arithmetic, blocking search, dropped
+  taps) were measured on Simbuino4Web and still apply to the sim UX; the
+  device stalls were never about those.
 
 ## 1. Symptom as reported by the user
 

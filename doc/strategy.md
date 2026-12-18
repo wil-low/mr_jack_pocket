@@ -96,8 +96,10 @@ time through `forEachLegalAction`, and only the root `aiChooseMove` carries
 `Move moves[AI_MAX_MOVES]` (~67 B — moves are 1-byte IDs) plus
 `bestIdx[67]`; measured frame
 sizes and the worst-case stack chain live in `doc/architecture.md` § "AI
-stack budget". In-game depth stays at 2 despite the cap of 6 — LEVEL=3
-completes at 264 B min headroom, below the 300 B target.
+stack budget". In-game depth stays at 2 despite the cap of 6; LEVEL=3
+once completed at 264 B min headroom (below the 300 B target), but after
+the Move→1-byte-ID slimming it completes at 355 B — above target, so a
+level bump is now a free tuning decision (shipping remains LEVEL=2).
 
 ## Known weaknesses (step-16 matrix, see progress.txt)
 

@@ -401,8 +401,10 @@ static void drawHud() {
 // aiChooseMove keeps the move scratch array (67 × 1 B — moves are
 // canonical 1-byte IDs) — the recursion does not).
 // Step 23 tuning DONE: shipping stays LEVEL=2 (min headroom 385 B over 10
-// bot games); LEVEL=3 completes at 264 B min headroom, below the 300 B
-// target. Measure with -DAI_LEVEL=n (make all LEVEL=n) after SP=1 builds.
+// bot games, pre-Move-ID). Post-Move-ID (1-byte move IDs): LEVEL=2 min
+// 474 B, LEVEL=3 min 355 B — both above the 300 B target, so LEVEL=3 is
+// now a free tuning decision (doc/architecture.md "AI stack budget").
+// Measure with -DAI_LEVEL=n (make all LEVEL=n) after SP=1 builds.
 #ifndef AI_LEVEL
 #define AI_LEVEL 2
 #endif
