@@ -250,6 +250,15 @@ static uint8_t shownTurn() {
                                                 : gameState.turn;
 }
 
+// The ONE blink phase (user: the ON state lasts twice as long as OFF —
+// millis-based so the rate is frame-rate independent): ~768 ms period,
+// 256 ms off then 512 ms on. The picker underline, the selected tile,
+// the selected token's glyph and the appeal claim icon all blink on
+// this shared phase (unified so they can never drift apart).
+static bool blinkOn() {
+    return (millis() & 0x300u) != 0u;
+}
+
 static void drawBoard(bool appealShowing) {
 #ifdef MJP_SP_PROBE
     // Yield-path draws sit on top of the deepest recursion frame — the
@@ -270,7 +279,7 @@ static void drawBoard(bool appealShowing) {
         // (Tile2): the locked first tile; Rotation (PickTurns): the tile
         // picked in PickTile, while the turn count is chosen.
         if ((uiStage == UiStage::Tile2 || uiStage == UiStage::PickTurns)
-            && s == uiTile && !((millis() >> 8) & 1u))
+            && s == uiTile && !blinkOn())
             continue;
         uint8_t x = BOARD_X + (s % 3) * PITCH;
         uint8_t y = BOARD_Y + (s / 3) * PITCH;
@@ -330,7 +339,7 @@ static void drawBoard(bool appealShowing) {
     // The SELECTED token (its face confirmed, target still being picked)
     // blinks its GLYPH only (border stays) until the move is applied —
     // millis-based so the rate is frame-rate independent.
-    bool blinkOff = !((millis() >> 8) & 1u); // ~2 Hz on/off
+    bool blinkOff = !blinkOn(); // shared ~2 Hz phase (blinkOn)
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
         bool spent = appealShowing || ((gameState.tokensUsed >> i) & 1u);
         uint8_t x = TOKEN_X;
@@ -415,7 +424,7 @@ static void drawHud() {
             gb.display.drawLine(2, yLine + 6, 1 + w, yLine + 6);
         } else {
             prevThinking = false;
-            if (!humanPicks || ((millis() >> 8) & 1u))
+            if (!humanPicks || blinkOn())
                 gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
         }
     }
@@ -1078,7 +1087,7 @@ static void startAppeal() {
 static void drawAppealResult() {
     drawBoard(true);
     gb.display.setColor(BLACK);
-    if ((millis() >> 8) & 1u)
+    if (blinkOn())
         gb.display.drawBitmap(4, 20,
                               appealJackVisible ? bmp_visible : bmp_invisible,
                               NOROT, NOFLIP);
