@@ -11,7 +11,7 @@ the layer split is `doc/architecture.md`; the decision log is
 current pick** — picks alternate mid-turn (starter / other / other /
 starter, `currentPicker`), so a call never owns a whole turn; the UI calls
 it per pick and replays the result as key presses. In game both seats run
-`{level 2, depth 2}` (`AI_INVESTIGATOR` / `AI_JACK`): the AI takes whichever
+`{level 4, depth 4}` (`AI_INVESTIGATOR` / `AI_JACK`): the AI takes whichever
 seat the human didn't pick.
 
 ## Move generation
@@ -96,10 +96,10 @@ time through `forEachLegalAction`, and only the root `aiChooseMove` carries
 `Move moves[AI_MAX_MOVES]` (~67 B — moves are 1-byte IDs) plus
 `bestIdx[67]`; measured frame
 sizes and the worst-case stack chain live in `doc/architecture.md` § "AI
-stack budget". In-game depth stays at 2 despite the cap of 6; LEVEL=3
-once completed at 264 B min headroom (below the 300 B target), but after
-the Move→1-byte-ID slimming it completes at 355 B — above target, so a
-level bump is now a free tuning decision (shipping remains LEVEL=2).
+stack budget". In-game depth is 4 despite the cap of 6: post-Move-ID
+headroom is 474 B min at LEVEL=2, 355 B at LEVEL=3 and **234 B at LEVEL=4**
+(sim `AIBATTLE SP=1` + analyzer) — below the 300 B target, but the user
+device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
 
 ## Known weaknesses (step-16 matrix, see progress.txt)
 
@@ -120,9 +120,8 @@ level bump is now a free tuning decision (shipping remains LEVEL=2).
   transitions — the appeal node applies the deterministic `tokenUp ^= 0xF`
   on even turns (the re-throw on odd turns) and later plies enumerate
   exactly those faces — but one ply = one pick and the appeal is ply 4:
-  in-game depth 2 stops before it, and even matrix L4 (depth 4) evaluates
-  leaves right after the transition without simulating the new turn's
-  picks. Only depth 5+ would plan with the known faces (and depth 5 was
+  in-game depth 4 reaches the transition but evaluates leaves right after
+  it without simulating the new turn's picks. Only depth 5+ would plan with the known faces (and depth 5 was
   the over-commit case above). Compounding it, `aiEvaluate` is
   face-blind (suspects, hourglasses, ring distance — never `tokenUp`), so
   face knowledge only matters through simulated future picks, not at

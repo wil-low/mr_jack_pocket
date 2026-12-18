@@ -406,9 +406,15 @@ static void drawHud() {
 // bot games, pre-Move-ID). Post-Move-ID (1-byte move IDs): LEVEL=2 min
 // 474 B, LEVEL=3 min 355 B — both above the 300 B target, so LEVEL=3 is
 // now a free tuning decision (doc/architecture.md "AI stack budget").
+// Shipping moved to depth 4 (user decision, 2026-12-18, device-tested):
+// LEVEL=4 measured (AIBATTLE SP=1 sim + mjp_serial_analyze.py) at min
+// headroom 234 B — below the 300 B target — and mean/max search
+// 2312/6781 ms per pick (LEVEL=2: 145/909 ms); the user ran it on the
+// device and accepted both. The deferred eval work (ai-performance plan
+// step 8) stays the lever if deeper search or cheaper turns are wanted.
 // Measure with -DAI_LEVEL=n (make all LEVEL=n) after SP=1 builds.
 #ifndef AI_LEVEL
-#define AI_LEVEL 2
+#define AI_LEVEL 4
 #endif
 static const AIConfig AI_JACK = {AI_LEVEL, AI_LEVEL};
 static const AIConfig AI_INVESTIGATOR = {AI_LEVEL, AI_LEVEL};

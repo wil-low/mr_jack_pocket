@@ -155,9 +155,10 @@ headroom min 385 B (shipping ≈ 766 B); LEVEL=3 completed at 264 B min —
 below the 300 B target. Post-Move-ID (1-byte move IDs + eval-chain
 noinline), re-measured on the GBUC host harness (`AIBATTLE=1 SP=1
 SERIAL=1`, 4096-frame runs + `tools/mjp_serial_analyze.py`): LEVEL=2
-min **474 B** (mean 496), LEVEL=3 min **355 B** (mean 386) — both above
-target. Re-measure the same way, or `make all SP=1 SERIAL=1 LEVEL=2` +
-the analyzer in the sim.
+min **474 B** (mean 496), LEVEL=3 min **355 B** (mean 386), LEVEL=4
+min **234 B** (mean 285) — LEVEL=4 is below the 300 B target but ships
+(user device-tested, 2026-12-18). Re-measure the same way, or
+`make all SP=1 SERIAL=1 LEVEL=4` + the analyzer in the sim.
 Determinism: identical move sequences vs the pre-W1 code over levels 1-4
 × 200 seeds (every pick + final state byte-identical); `tests/run.sh` green.
 

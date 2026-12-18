@@ -14,7 +14,7 @@ ASSETS=$(wildcard ../../assets/*.png)
 #   FAST=1   -DMJP_FAST_SIM   short AI pauses (fast sim runs; see mjp.ino)
 #   SP=1     -DMJP_SP_PROBE    track the AI's worst-case stack headroom
 #   SERIAL=1 -DMJP_SIM_SERIAL  AI-playback logs to the sim serial console
-#   LEVEL=n  -DAI_LEVEL=n      AI search level (default 2; stack probe)
+#   LEVEL=n  -DAI_LEVEL=n      AI search level (default 4; stack probe)
 #   SEED=1   -DMJP_FIXED_SEED  fixed dev seed (reproducible sim runs)
 #   ARITH=1  -DMJP_MOVE_ARITH  arithmetic move decoder (fallback; the
 #                              progmem table is the default)
