@@ -377,11 +377,21 @@ static void drawHud() {
         bool humanPicks = !aiVsAi && ((picker == MrJack)
                                           ? (humanSide == HumanSide::MrJack)
                                           : (humanSide == HumanSide::Investigator));
+        // The growth is anchored to the frame thinking began (user,
+        // 2026-12-18: gb.frameCount % 11 would start the line
+        // mid-cycle instead of short), so every thinking phase opens
+        // with a 1 px line.
+        static uint32_t thinkStartFrame;
+        static bool prevThinking;
         if (aiThinking || aiSearchBusy) {
-            uint8_t w = (uint8_t)(gb.frameCount % 11) + 1;
+            if (!prevThinking) thinkStartFrame = gb.frameCount;
+            prevThinking = true;
+            uint8_t w = (uint8_t)((gb.frameCount - thinkStartFrame) % 11) + 1;
             gb.display.drawLine(2, yLine + 6, 1 + w, yLine + 6);
-        } else if (!humanPicks || ((millis() >> 8) & 1u)) {
-            gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
+        } else {
+            prevThinking = false;
+            if (!humanPicks || ((millis() >> 8) & 1u))
+                gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
         }
     }
 }
