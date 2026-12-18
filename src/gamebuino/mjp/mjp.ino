@@ -158,13 +158,6 @@ static void drawTokenFace(uint8_t x, uint8_t y, uint8_t face) {
 
 static void drawBoard(bool appealShowing);
 
-// Face currently up on token slot `slot` (rules §5.1: tokenUp picks the
-// side of the fixed TOKEN_PAIRING).
-static uint8_t tokenFaceUp(uint8_t slot) {
-    return pgm_read_byte(
-        &TOKEN_PAIRING[2 * slot + ((gameState.tokenUp >> slot) & 1)]);
-}
-
 // Base pixel of the k-th of n detectives sharing ring position `pos`
 // (shared positions fan out along the ring tangent: k*4-(n-1)*2 px).
 static void ringPosXY(uint8_t pos, uint8_t k, uint8_t n, uint8_t *x,
@@ -219,6 +212,22 @@ static bool appealJackVisible;   // the visibility claim just applied
 static bool appealJackTookToken; // Mr Jack gained the turn token
 static uint8_t appealTurn;       // turn the appeal was made on
 static uint32_t appealAtMs;      // when the claim went up (aiVsAi auto)
+
+// Face currently up on token slot `slot` (rules §5.1: tokenUp picks the
+// side of the fixed TOKEN_PAIRING). appealForWitnesses throws/flips
+// tokenUp for the NEW turn the moment the claim goes up, but the faces
+// shown during the appeal phase must stay the ones from the manhunt
+// that just ended (user, 2026-12-18): startAppeal snapshots tokenUp
+// before the appeal runs and tokenFaceUp returns those faces while the
+// result icon is up. Every logic use of tokenFaceUp (buildAiSteps, pick
+// handling) only runs on non-Result frames, so the override is
+// render-only.
+static uint8_t appealTokenUp;
+static uint8_t tokenFaceUp(uint8_t slot) {
+    uint8_t up = (appealStage == AppealStage::Result) ? appealTokenUp
+                                                      : gameState.tokenUp;
+    return pgm_read_byte(&TOKEN_PAIRING[2 * slot + ((up >> slot) & 1)]);
+}
 
 // The turn the HUD/board show: during the appeal result the turn that
 // just ended — appealForWitnesses already advanced gameState.turn when
@@ -1032,6 +1041,7 @@ static void startAppeal() {
     bool claim = isJackVisible(gameState);
     appealJackVisible = claim;
     appealTurn = gameState.turn; // shown while the claim icon is up
+    appealTokenUp = gameState.tokenUp; // keep these faces until the appeal ends
     appealForWitnesses(&gameState, claim);
     appealJackTookToken = !claim; // unseen -> he takes the token
     appealAtMs = millis();
