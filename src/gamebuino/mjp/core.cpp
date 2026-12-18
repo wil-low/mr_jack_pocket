@@ -796,9 +796,11 @@ static int hourglassTerm(const GameState &state, uint8_t hg) {
 // Convex suspect shield: the value of the face-up suspect count, from a
 // table whose marginal grows as the count shrinks — one remaining suspect
 // is the Investigator's goal (rules §7), so the last suspects are worth
-// the most (the old linear x40 mispriced the endgame).
-static int aiShieldTerm(const GameState &state) {
-    return (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[countUpSuspects(state)]);
+// the most (the old linear x40 mispriced the endgame). Takes the count
+// directly (plan step 3): shield and exposure share one countUpSuspects
+// scan per leaf.
+static int aiShieldTerm(uint8_t n) {
+    return (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[n]);
 }
 
 // Detective proximity: each detective's clockwise ring steps to the
@@ -831,14 +833,14 @@ static int aiDistTerm(const GameState &state) {
 // loss peaks near k = n/2 — penalise min(k, n-k). Mr Jack's tree steers
 // away from it (scatter the suspects, "one in each street, not in a
 // line"); the Investigator's minimisation steers towards it ("half light,
-// half dark").
-static int aiExposureTerm(const GameState &state) {
+// half dark"). Los and count are passed in (plan step 3) — the caller
+// computes visibleSuspects/countUpSuspects once per leaf and shares them
+// with aiShieldTerm.
+static int aiExposureTerm(const GameState &state, uint16_t los, uint8_t n) {
     uint16_t faceUp = 0;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (state.board[s].suspectUp != 0) faceUp |= (uint16_t)(1u << s);
     }
-    uint16_t los = visibleSuspects(state);
-    uint8_t n = countUpSuspects(state);
     uint8_t k = 0;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if ((los & (uint16_t)(1u << s)) && (faceUp & (uint16_t)(1u << s))) {
@@ -875,8 +877,10 @@ static int aiGroupTerm(const GameState &state) {
 // merged into the recursion would be paid per level. The chain is separate
 // symbols today; the attribute pins that against future LTO decisions.
 static __attribute__((noinline)) int aiEvaluateCore(const GameState &state) {
-    return aiShieldTerm(state) + aiDistTerm(state) + aiExposureTerm(state) +
-           aiGroupTerm(state);
+    uint16_t los = visibleSuspects(state);
+    uint8_t n = countUpSuspects(state);
+    return aiShieldTerm(n) + aiDistTerm(state) +
+           aiExposureTerm(state, los, n) + aiGroupTerm(state);
 }
 
 // Mr Jack's own evaluation: his tree may use his true hourglass total.
@@ -896,19 +900,22 @@ static __attribute__((noinline)) int aiEvaluate(const GameState &state) {
 // stay out of the recursion's frame.
 static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) {
     int total = 0;
-    uint8_t n = 0;
     GameState probe = state;
     // Shield, exposure and grouping never read jackIdentity — hoist them
     // out of the per-suspect loop (plan step 2). Integer sum is
     // order/associativity invariant, so the leaf scores stay identical;
-    // only the per-probe work drops to aiDistTerm.
+    // only the per-probe work drops to aiDistTerm. Los and count are
+    // computed once here too (plan step 3) and shared with aiShieldTerm;
+    // n doubles as the probe count (countUpSuspects counts exactly the
+    // suspectUp != 0 tiles the loop iterates).
+    uint16_t los = visibleSuspects(state);
+    uint8_t n = countUpSuspects(state);
     int shared =
-        aiShieldTerm(state) + aiExposureTerm(state) + aiGroupTerm(state);
+        aiShieldTerm(n) + aiExposureTerm(state, los, n) + aiGroupTerm(state);
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (probe.board[s].suspectUp == 0) continue;
         probe.jackIdentity = probe.board[s].suspect;
         total += shared + aiDistTerm(probe);
-        n++;
     }
     if (n == 0) return -AI_WIN_SCORE;
     return total / (int)n + hourglassTerm(state, state.hourglassesSeen);
@@ -922,12 +929,14 @@ static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) 
 // face-up suspects, see aiEvaluateExpected).
 struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat) {
     struct MjpEvalTerms t;
-    t.shield = aiShieldTerm(*state);
+    uint16_t los = visibleSuspects(*state);
+    uint8_t n = countUpSuspects(*state);
+    t.shield = aiShieldTerm(n);
     t.hourglasses =
         hourglassTerm(*state,
                       jackSeat ? state->hourglasses : state->hourglassesSeen);
     t.distance = aiDistTerm(*state);
-    t.exposure = aiExposureTerm(*state);
+    t.exposure = aiExposureTerm(*state, los, n);
     t.grouping = aiGroupTerm(*state);
     return t;
 }
