@@ -550,13 +550,8 @@ static void drawCursor() {
         gb.display.drawRect(x - 1, ry - 1, 5, 4);
         break;
     }
-    case UiStage::PickTurns: {
-        // digit right of the selected token: 1-3 clockwise turns
-        uint8_t y = TOKEN_Y0 + uiToken * TOKEN_STEP + 1;
-        gb.display.setColor(BLACK);
-        gb.display.drawChar(TOKEN_X + 9, y, (unsigned char)('0' + uiTurns), 1);
-        break;
-    }
+    // PickTurns draws no digit right of the token anymore: the selected
+    // tile's live rotation preview (drawBoard) carries the 1-3 turns.
     case UiStage::PickJoker: {
         // digit right of the selected token: '0' = leave the tokens in
         // place (pass), '1' = move one space — like the character
