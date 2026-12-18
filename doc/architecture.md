@@ -98,7 +98,9 @@ decision log is `progress.txt` (gitignored, never committed).
 - **Drawing conventions**: tiles 13x13 at pitch 14, origin (19,3);
   detectives on the 12 ring positions with shared-position fan-out;
   token column at x68 — consumed tokens slide +8 px on odd turns, are
-  hidden on even turns (user request); blink phase everywhere is
+  hidden on even turns (user request); the locked first tile (Exchange
+  Tile2) and the rotation-selected tile (PickTurns) blink whole;
+  blink phase everywhere is
   `(millis() >> 8) & 1` (~2 Hz, frame-rate independent); HUD = hourglass
   count + `T:turn`, positions swapped when the human is Mr Jack, plus a
   move-marker underline under the picking side's label (blinks for the

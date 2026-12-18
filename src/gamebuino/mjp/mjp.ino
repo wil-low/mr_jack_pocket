@@ -245,10 +245,12 @@ static void drawBoard(bool appealShowing) {
     // rect + digit, the empty side is plain art (rules §2.1: flip =
     // identity, only suspectUp changes).
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        // Exchange (Tile2): blink the locked first tile — the WHOLE tile
-        // toggles (no cursor frame), same phase as the token blink.
-        if (uiStage == UiStage::Tile2 && s == uiTile
-            && !((millis() >> 8) & 1u))
+        // Blink the locked/selected tile — the WHOLE tile toggles (no
+        // cursor frame), same phase as the token blink. Exchange
+        // (Tile2): the locked first tile; Rotation (PickTurns): the tile
+        // picked in PickTile, while the turn count is chosen.
+        if ((uiStage == UiStage::Tile2 || uiStage == UiStage::PickTurns)
+            && s == uiTile && !((millis() >> 8) & 1u))
             continue;
         uint8_t x = BOARD_X + (s % 3) * PITCH;
         uint8_t y = BOARD_Y + (s / 3) * PITCH;
