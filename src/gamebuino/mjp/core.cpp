@@ -1196,6 +1196,57 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
     return ctx.maximizing ? alpha : beta;
 }
 
+// Root move ordering (ai-performance plan step 6): one static child
+// score per root move, best-first for the seat to move, stable sort so
+// equal scores keep enumeration order. Search-efficiency only — the
+// alpha-beta result and the nextRandom tie-break are untouched (equal
+// scores still tie in the root loop and break through nextRandom).
+//
+// noinline is a STACK requirement, not LTO insurance: the score array
+// (2 x AI_MAX_MOVES bytes) plus the child snapshot must not live in
+// aiChooseMove's frame while the recursion runs — handoff W1's headroom
+// is measured at the deepest frame, and this pass finishes and releases
+// its frame before alpha-beta starts. Scores fit int16_t: eval terms are
+// small integers, win scores are bounded by AI_WIN_SCORE, AI_INF clamps.
+static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
+                                                        uint8_t count,
+                                                        const GameState *state,
+                                                        bool peek) {
+#ifdef MJP_SP_PROBE
+    mjpProbeSp();  // same pattern as aiLeafScore/aiSearch (handoff W1)
+#endif
+    int16_t scores[AI_MAX_MOVES];
+    for (uint8_t i = 0; i < count; i++) {
+        GameState child = *state;
+        if (!applyMove(&child, moves[i])) {
+            // Unreachable through forEachLegalAction (enumerated legal);
+            // sink the move defensively so it orders last.
+            scores[i] = peek ? (int16_t)-AI_INF : (int16_t)AI_INF;
+            continue;
+        }
+        int s = aiLeafScore(child, 1, peek);
+        if (s > AI_INF) s = AI_INF;
+        if (s < -AI_INF) s = -AI_INF;
+        scores[i] = (int16_t)s;
+    }
+    // Stable insertion sort, best-first: descending for Mr Jack (he
+    // maximises), ascending for the Investigator (he minimises).
+    for (uint8_t i = 1; i < count; i++) {
+        Move m = moves[i];
+        int16_t s = scores[i];
+        uint8_t j = i;
+        while (j > 0) {
+            bool shift = peek ? (scores[j - 1] < s) : (scores[j - 1] > s);
+            if (!shift) break;
+            moves[j] = moves[j - 1];
+            scores[j] = scores[j - 1];
+            j--;
+        }
+        moves[j] = m;
+        scores[j] = s;
+    }
+}
+
 // AI move choice (plan step 15). See core.h for the contract: one action
 // for the current pick; level 0 = uniform random (via nextRandom);
 // level >= 1 = alpha-beta to depth = config.depth (or config.level when
@@ -1228,6 +1279,13 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
     if (depth > AI_MAX_DEPTH) depth = AI_MAX_DEPTH;
     bool peek = (currentPicker(*state) == MrJack);
     bool maximizing = peek;  // Mr Jack maximises, Investigator minimises
+    if (depth > 1) {
+        // Order the root moves best-first so alpha-beta prunes earlier
+        // (ai-performance plan step 6). Skipped at depth 1: no tree to
+        // prune — the loop below scores every child regardless, and the
+        // ordering would only add a duplicate scoring pass.
+        aiOrderRootMoves(moves, count, state, peek);
+    }
     int best = maximizing ? -AI_INF : AI_INF;
     uint8_t bestCount = 0;
     // Tie candidates as indices into moves[] (handoff W1: 67 B instead of
@@ -1244,8 +1302,29 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
             // ply 1 is already at the horizon — score the child inline,
             // no recursion (handoff W1)
             score = aiLeafScore(child, 1, peek);
-        } else {
+        } else if (best == (maximizing ? -AI_INF : AI_INF)) {
+            // First child: full window (no bound to narrow against yet).
             score = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+        } else {
+            // Root narrowing (plan step 6): search the child in the
+            // width-2 window (best-1, best+1) around the current best.
+            // With a full window no cutoff can fire inside the subtree at
+            // all; the tight two-sided window is where the pruning comes
+            // from (the static ordering of moves[] makes early children
+            // near-best, so best rises fast and fail-high re-searches
+            // stay rare). Fail-soft soundness gives a clean three-way
+            // split: r == best is EXACT (a true tie — kept for the
+            // nextRandom tie-break); r > best (maximiser) / r < best
+            // (minimiser) is a strict improvement — re-searched
+            // full-window for the exact score; the opposite fail means
+            // strictly worse and falls through the tie/best checks
+            // harmlessly. aiSearch never mutates *state, so child is
+            // reusable for the re-search.
+            score = aiSearch(&child, 1, depth, best - 1, best + 1, peek);
+            bool improved = maximizing ? (score > best) : (score < best);
+            if (improved) {
+                score = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+            }
         }
         bool better = maximizing ? (score > best) : (score < best);
         if (better || score == best) {
