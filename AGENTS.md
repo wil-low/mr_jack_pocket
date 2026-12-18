@@ -11,6 +11,7 @@ deduction board game. This file routes agents to the right documentation.
 | Implementation order, what to build next | `doc/plan.md` |
 | Code layout, core/UI split, domain model, AI design, library quirks | `doc/architecture.md` |
 | AI search, evaluation, hidden-info handling, known weaknesses | `doc/strategy.md` |
+| AI search performance: host profile, hot spots, optimization steps | `doc/ai-performance-plan.md` |
 | AI-turn stalls — device-side cause RESOLVED (GBUC core millis bug, fixed + device-verified); sim cadence/UX findings + history | `doc/ai-turn-stalls-handoff.md` |
 | Build, run, simulate | below, § Build & Verify |
 
