@@ -200,11 +200,10 @@ const uint16_t patternVictory[] PROGMEM = {0x0268, 0x0278, 0x0288, 0x0298,
 // Sad-trombone "wah wah waaah": descending semitones G5 F#5 F5, E5 held.
 const uint16_t patternDefeat[] PROGMEM = {0x0388, 0x0384, 0x0380, 0x067C,
                                          0x0000};
-// Appeal stingers (rules §6): an 8-frame rest, then the short "A-ha!"
-// when the detectives see Mr Jack (staccato G5 -> held C6) and one low
-// note of frustration when he stays hidden (G3). Each plays for 16 frames
-// (800 ms) including the rest.
-const uint16_t patternAppealSeen[] PROGMEM = {0x08FC, 0x0288, 0x0698, 0x0000};
-const uint16_t patternAppealHidden[] PROGMEM = {0x08FC, 0x0828, 0x0000};
+// Appeal stingers (rules §6): the short "A-ha!" when the detectives see
+// Mr Jack (staccato G5 -> held C6), and one low note of frustration when
+// he stays hidden (G3). Each plays for 8 frames (400 ms).
+const uint16_t patternAppealSeen[] PROGMEM = {0x0288, 0x0698, 0x0000};
+const uint16_t patternAppealHidden[] PROGMEM = {0x0828, 0x0000};
 
 #endif  // MJP_PROGMEM_H

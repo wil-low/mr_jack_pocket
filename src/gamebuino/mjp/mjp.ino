@@ -205,6 +205,7 @@ static uint8_t uiTurns;    // 1-3 (PickTurns)
 // (bmp_visible/bmp_invisible) shows the claim as usual.
 enum class AppealStage : uint8_t {
     Off,     // manhunt in progress
+    Pausing, // 4th token spent — short beat before the claim goes up
     Result,  // showing the appeal outcome (claim + token/hourglass)
 };
 static AppealStage appealStage = AppealStage::Off;
@@ -212,6 +213,16 @@ static bool appealJackVisible;   // the visibility claim just applied
 static bool appealJackTookToken; // Mr Jack gained the turn token
 static uint8_t appealTurn;       // turn the appeal was made on
 static uint32_t appealAtMs;      // when the claim went up (aiVsAi auto)
+static uint32_t appealPauseAtMs; // when the 4th token landed (pre-appeal)
+
+// Pause between the last manhunt token landing and the Appeal: the board
+// just sits there for a beat before the claim goes up — purely time-based,
+// no input; the same wait runs in aiVsAi so the demo reads the same.
+#ifdef MJP_FAST_SIM
+#define APPEAL_PAUSE_MS 250u
+#else
+#define APPEAL_PAUSE_MS 750u
+#endif
 
 // Face currently up on token slot `slot` (rules §5.1: tokenUp picks the
 // side of the fixed TOKEN_PAIRING). appealForWitnesses throws/flips
@@ -1052,14 +1063,14 @@ static void startAppeal() {
 }
 
 // Appeal outcome: the board (tiles already flipped by appealForWitnesses)
-// plus the claim icon at (4, 17) — visible.png when the Detectives see
+// plus the claim icon at (4, 20) — visible.png when the Detectives see
 // Mr Jack, invisible.png when they don't (rules §6: the claim is public).
 // The icon blinks while up (~2 Hz, same phase as the token blink).
 static void drawAppealResult() {
     drawBoard(true);
     gb.display.setColor(BLACK);
     if ((millis() >> 8) & 1u)
-        gb.display.drawBitmap(4, 17,
+        gb.display.drawBitmap(4, 20,
                               appealJackVisible ? bmp_visible : bmp_invisible,
                               NOROT, NOFLIP);
     // Banner kept for later — the icon carries the claim meanwhile:
@@ -1352,9 +1363,22 @@ void loop() {
                 }
                 drawBoard(false);
                 drawCursor();
-            } else {
-                startAppeal();      // manhunt over -> Appeal for Witnesses
-                drawAppealResult(); // show the outcome this frame
+            } else if (appealStage == AppealStage::Off) {
+                // 4th token spent — start the pre-appeal beat; the claim
+                // and its stinger fire when APPEAL_PAUSE_MS elapses (or a
+                // button skips the wait).
+                appealStage = AppealStage::Pausing;
+                appealPauseAtMs = millis();
+                drawBoard(false);
+            } else { // AppealStage::Pausing
+                // Wait out the beat; no input is read while it elapses.
+                if ((uint32_t)(millis() - appealPauseAtMs)
+                    >= APPEAL_PAUSE_MS) {
+                    startAppeal();  // manhunt over -> Appeal for Witnesses
+                    drawAppealResult(); // show the outcome this frame
+                } else {
+                    drawBoard(false); // wait: board holds, claim not yet up
+                }
             }
             drawHud();
             break;
