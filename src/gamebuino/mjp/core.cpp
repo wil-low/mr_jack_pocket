@@ -251,7 +251,12 @@ uint8_t mjpMoveEncode(uint8_t action, uint8_t a, uint8_t b) {
     }
 }
 
-void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b) {
+#ifdef MJP_MOVE_ARITH
+// Arithmetic decoder — ARITH=1 fallback build (the progmem table below is
+// the default; device A/B measured the table a bit faster, see
+// doc/architecture.md / progress.txt).
+static void moveDecodeArith(uint8_t move, uint8_t *action, uint8_t *a,
+                            uint8_t *b) {
     *a = 0;
     *b = 0;
     if (move >= MJP_MOVE_COUNT) {  // invalid marker or corruption
@@ -291,6 +296,112 @@ void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b) {
         return;
     }
     *action = ActionAlibi;  // move == 73
+}
+#else
+// Table decoder (default build; ARITH=1 selects the arithmetic fallback):
+// one (action, targetA, targetB) triple per canonical ID, unpacked —
+// 74 × 3 B = 222 B of flash, zero RAM. Decode is three pgm_read_byte + a
+// bounds check: no division, no modulo, no pair-index loop. The rows must
+// stay in sync with the ID layout in core.h; the host suite verifies every
+// shape round-trips (encode -> id -> decode) and that the mapping is
+// bijective over 0..73.
+static const uint8_t MOVE_TABLE[MJP_MOVE_COUNT][3] PROGMEM = {
+    // 0..5 — MoveX: detective, steps 1..2
+    { ActionMoveHolmes, 0, 1 },  // 0
+    { ActionMoveHolmes, 0, 2 },  // 1
+    { ActionMoveWatson, 1, 1 },  // 2
+    { ActionMoveWatson, 1, 2 },  // 3
+    { ActionMoveToby, 2, 1 },    // 4
+    { ActionMoveToby, 2, 2 },    // 5
+    // 6..9 — Joker: three one-space moves, then the pass
+    { ActionJoker, 0, 1 },       // 6
+    { ActionJoker, 1, 1 },       // 7
+    { ActionJoker, 2, 1 },       // 8
+    { ActionJoker, 0, 0 },       // 9 — pass, canonical targetA = 0
+    // 10..36 — Rotation: tile * 3 + (turns - 1)
+    { ActionRotation, 0, 1 },    // 10
+    { ActionRotation, 0, 2 },    // 11
+    { ActionRotation, 0, 3 },    // 12
+    { ActionRotation, 1, 1 },    // 13
+    { ActionRotation, 1, 2 },    // 14
+    { ActionRotation, 1, 3 },    // 15
+    { ActionRotation, 2, 1 },    // 16
+    { ActionRotation, 2, 2 },    // 17
+    { ActionRotation, 2, 3 },    // 18
+    { ActionRotation, 3, 1 },    // 19
+    { ActionRotation, 3, 2 },    // 20
+    { ActionRotation, 3, 3 },    // 21
+    { ActionRotation, 4, 1 },    // 22
+    { ActionRotation, 4, 2 },    // 23
+    { ActionRotation, 4, 3 },    // 24
+    { ActionRotation, 5, 1 },    // 25
+    { ActionRotation, 5, 2 },    // 26
+    { ActionRotation, 5, 3 },    // 27
+    { ActionRotation, 6, 1 },    // 28
+    { ActionRotation, 6, 2 },    // 29
+    { ActionRotation, 6, 3 },    // 30
+    { ActionRotation, 7, 1 },    // 31
+    { ActionRotation, 7, 2 },    // 32
+    { ActionRotation, 7, 3 },    // 33
+    { ActionRotation, 8, 1 },    // 34
+    { ActionRotation, 8, 2 },    // 35
+    { ActionRotation, 8, 3 },    // 36
+    // 37..72 — Exchange: unordered tile pair (a < b)
+    { ActionExchange, 0, 1 },    // 37
+    { ActionExchange, 0, 2 },    // 38
+    { ActionExchange, 0, 3 },    // 39
+    { ActionExchange, 0, 4 },    // 40
+    { ActionExchange, 0, 5 },    // 41
+    { ActionExchange, 0, 6 },    // 42
+    { ActionExchange, 0, 7 },    // 43
+    { ActionExchange, 0, 8 },    // 44
+    { ActionExchange, 1, 2 },    // 45
+    { ActionExchange, 1, 3 },    // 46
+    { ActionExchange, 1, 4 },    // 47
+    { ActionExchange, 1, 5 },    // 48
+    { ActionExchange, 1, 6 },    // 49
+    { ActionExchange, 1, 7 },    // 50
+    { ActionExchange, 1, 8 },    // 51
+    { ActionExchange, 2, 3 },    // 52
+    { ActionExchange, 2, 4 },    // 53
+    { ActionExchange, 2, 5 },    // 54
+    { ActionExchange, 2, 6 },    // 55
+    { ActionExchange, 2, 7 },    // 56
+    { ActionExchange, 2, 8 },    // 57
+    { ActionExchange, 3, 4 },    // 58
+    { ActionExchange, 3, 5 },    // 59
+    { ActionExchange, 3, 6 },    // 60
+    { ActionExchange, 3, 7 },    // 61
+    { ActionExchange, 3, 8 },    // 62
+    { ActionExchange, 4, 5 },    // 63
+    { ActionExchange, 4, 6 },    // 64
+    { ActionExchange, 4, 7 },    // 65
+    { ActionExchange, 4, 8 },    // 66
+    { ActionExchange, 5, 6 },    // 67
+    { ActionExchange, 5, 7 },    // 68
+    { ActionExchange, 5, 8 },    // 69
+    { ActionExchange, 6, 7 },    // 70
+    { ActionExchange, 6, 8 },    // 71
+    { ActionExchange, 7, 8 },    // 72
+    // 73 — Alibi
+    { ActionAlibi, 0, 0 },       // 73
+};
+#endif
+
+void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b) {
+#ifdef MJP_MOVE_ARITH
+    moveDecodeArith(move, action, a, b);
+#else
+    if (move >= MJP_MOVE_COUNT) {  // invalid marker or corruption
+        *action = ActionNone;
+        *a = 0;
+        *b = 0;
+        return;
+    }
+    *action = pgm_read_byte(&MOVE_TABLE[move][0]);
+    *a = pgm_read_byte(&MOVE_TABLE[move][1]);
+    *b = pgm_read_byte(&MOVE_TABLE[move][2]);
+#endif
 }
 
 // Legality of a single action within the current turn. The action must be

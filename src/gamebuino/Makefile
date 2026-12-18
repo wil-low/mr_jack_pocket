@@ -16,6 +16,8 @@ ASSETS=$(wildcard ../../assets/*.png)
 #   SERIAL=1 -DMJP_SIM_SERIAL  AI-playback logs to the sim serial console
 #   LEVEL=n  -DAI_LEVEL=n      AI search level (default 2; stack probe)
 #   SEED=1   -DMJP_FIXED_SEED  fixed dev seed (reproducible sim runs)
+#   ARITH=1  -DMJP_MOVE_ARITH  arithmetic move decoder (fallback; the
+#                              progmem table is the default)
 EXTRA_FLAGS=
 ifeq ($(FAST),1)
 EXTRA_FLAGS += -DMJP_FAST_SIM
@@ -31,6 +33,9 @@ EXTRA_FLAGS += -DAI_LEVEL=$(LEVEL)
 endif
 ifeq ($(SEED),1)
 EXTRA_FLAGS += -DMJP_FIXED_SEED
+endif
+ifeq ($(ARITH),1)
+EXTRA_FLAGS += -DMJP_MOVE_ARITH
 endif
 
 DEPS= \
