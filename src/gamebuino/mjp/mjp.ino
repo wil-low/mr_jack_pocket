@@ -295,21 +295,19 @@ static void drawBoard(bool appealShowing) {
     }
 
     // The 4 action tokens, parity-correct side up (rules §5.1), in a
-    // column right of the ring. Executed tokens slide 8 px right as a
-    // "spent" cue (the cursor only ever targets unconsumed tokens, so
-    // its positions stay anchored at TOKEN_X) — except on even turns,
-    // where consumed tokens are not drawn at all (user request). While
-    // the appeal's claim icon is up every token stays spent —
-    // appealForWitnesses already reset tokensUsed — so they slide back
-    // left (or reappear on odd turns) only once the icon is dismissed.
+    // column right of the ring. Executed tokens slide 7 px right as a
+    // "spent" cue and are always drawn (user, 2026-12-18 — even turns
+    // used to hide them entirely). The cursor only ever targets
+    // unconsumed tokens, so its positions stay anchored at TOKEN_X.
+    // While the appeal's claim icon is up every token stays spent —
+    // appealForWitnesses already reset tokensUsed — so they slide
+    // back left only once the icon is dismissed.
     // The SELECTED token (its face confirmed, target still being picked)
     // blinks its GLYPH only (border stays) until the move is applied —
     // millis-based so the rate is frame-rate independent.
     bool blinkOff = !((millis() >> 8) & 1u); // ~2 Hz on/off
-    bool evenTurn = (shownTurn() & 1u) == 0u;
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
         bool spent = appealShowing || ((gameState.tokensUsed >> i) & 1u);
-        if (spent && evenTurn) continue; // hidden on even turns
         uint8_t x = TOKEN_X;
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
         if (spent) x += 7;
