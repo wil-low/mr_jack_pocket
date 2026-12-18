@@ -325,9 +325,9 @@ static void drawBoard(bool appealShowing) {
 
 // W3 (handoff): true while the AI search runs; aiThinking covers the
 // pre-search pause. Together they mark "the AI is thinking about its
-// next move": the pick cursor is hidden and the picker underline grows
-// as the "thinking" marker (top_cap style; normally steady for the AI
-// player).
+// next move": the picker underline grows as the "thinking" marker
+// (top_cap style; normally steady for the AI player). The pick cursor
+// is hidden for the AI's WHOLE turn (drawCursor gates on aiTurns()).
 static bool aiSearchBusy = false;
 static bool aiThinking;
 static uint32_t aiThinkNextMs;
@@ -473,9 +473,11 @@ static void detectiveRingXY(uint8_t d, uint8_t *x, int8_t *y) {
 }
 
 static void drawCursor() {
-    // The AI is thinking about its next move: hide the pick cursor —
-    // the animated picker underline (drawHud) is the only marker.
-    if (aiThinking || aiSearchBusy) return;
+    // No pick cursor at all on the AI's turns (user): the whole turn —
+    // thinking pause + search, step playback, and the gap between the
+    // AI's picks — aiTurns() gates it (aiVsAi: never). The thinking
+    // marker is the animated picker underline (drawHud).
+    if (aiTurns()) return;
     // Manhunt complete (all 4 tokens consumed): nothing left to point
     // at. The frame the 4th token lands still draws board + cursor
     // (the loop checked tokensUsed before handlePick), and
