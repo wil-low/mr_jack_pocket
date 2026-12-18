@@ -146,15 +146,17 @@ struct HelpPage {
     const char *text;  // PROGMEM string
 };
 
-const char helpTitles[][12] PROGMEM = {"ABOUT", "GOAL", "TURNS", "APPEAL",
-                                       "CONTROLS"};
+const char helpTitles[][12] PROGMEM = {"ABOUT",      "GOAL",      "TURNS",
+                                       "JOKER",     "ROTATE",    "ALIBI",
+                                       "APPEAL",    "DETECT WIN", "JACK WINS",
+                                       "BOTH WIN",  "CONTROLS"};
 
 const char helpAbout[] PROGMEM =
-    "  Mr Jack Pocket:\n"
-    "  a 2 player game\n"
-    "  of deduction.\n"
-    "  9 suspects hide\n"
-    "    Mr Jack!";
+    "   Mr Jack Pocket:\n"
+    "   a 2 player game\n"
+    "    of deduction.\n"
+    "   9 suspects hide\n"
+    "       Mr Jack!";
 
 const char helpGoal[] PROGMEM =
     "  Detectives: only\n"
@@ -164,28 +166,75 @@ const char helpGoal[] PROGMEM =
 
 const char helpTurns[] PROGMEM =
     "  4 tokens per turn:\n"
-    "  move detectives\n"
+    "   move detectives\n"
     "  (1-2 steps), the\n"
     "  joker, rotate or\n"
     "  swap tiles, alibi.";
 
-const char helpAppeal[] PROGMEM =
-    "  After the 4th\n"
-    "  token, Mr Jack\n"
-    "  says if he is\n"
-    "  seen. Tiles flip;\n"
-    "  unseen: +1 \35.";
+const char helpJoker[] PROGMEM =
+    "    The joker lets\n"
+    "     you move any\n"
+    "    detective one\n"
+    "   space clockwise.\n"
+    "  Mr Jack may pass.";
 
-const char helpControls[] PROGMEM =
+const char helpRotate[] PROGMEM =
+    "   Rotate any tile\n"
+    "    90, 180 or 270\n"
+    "   degrees. Cannot\n"
+    "   rotate the same\n"
+    "     tile twice.\n";
+
+const char helpAlibi[] PROGMEM =
+    "    Alibi: draw a\n"
+    " card. The detective\n"
+    " flips that suspect\n"
+    "   if still there.\n"
+    "   Mr Jack gains \35.";
+
+const char helpAppeal[] PROGMEM =
+    "    After the 4th\n"
+    "   token, Mr Jack\n"
+    "    says if he is\n"
+    "  seen. Tiles flip;\n"
+    "    unseen: +1 \35.";
+
+// Win-condition pages: detective win, Mr Jack win, and both goals in the
+// same turn (rules.md §8: before turn 8 the game continues; at the end of
+// turn 8 Mr Jack wins unless the detectives see him).
+const char helpDetectWin[] PROGMEM =
+    "  Only one suspect\n"
+    "   left after the\n"
+    "  appeal? That one\n"
+    "  is Mr Jack - the\n"
+    "   detectives win!";
+
+const char helpJackWin[] PROGMEM =
+    "   Mr Jack wins if\n"
+    " he holds 6 or more\n"
+    "  hourglasses when\n"
+    " the appeal is done.";
+
+const char helpBothWin[] PROGMEM =
+    " Both goals at once?\n"
+    "    Before turn 8:\n"
+    "       play on.\n"
+    "   At turn 8: Jack\n"
+    "  wins unless seen!";
+
+    const char helpControls[] PROGMEM =
     "  Arrows: cursor\n"
     "  \25  confirm\n"
     "   \26 cancel\n"
-    "  \27  pause menu";
+    "  \27  menu";
 
 const HelpPage helpPages[] PROGMEM = {
-    {helpTitles[0], helpAbout},   {helpTitles[1], helpGoal},
-    {helpTitles[2], helpTurns},   {helpTitles[3], helpAppeal},
-    {helpTitles[4], helpControls},
+    {helpTitles[0], helpAbout},    {helpTitles[1], helpGoal},
+    {helpTitles[2], helpTurns},    {helpTitles[3], helpJoker},
+    {helpTitles[4], helpRotate},   {helpTitles[5], helpAlibi},
+    {helpTitles[6], helpAppeal},   {helpTitles[7], helpDetectWin},
+    {helpTitles[8], helpJackWin},  {helpTitles[9], helpBothWin},
+    {helpTitles[10], helpControls},
 };
 #define NUM_HELP_PAGES (sizeof(helpPages) / sizeof(helpPages[0]))
 
