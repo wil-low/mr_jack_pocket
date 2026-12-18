@@ -828,6 +828,10 @@ static int aiShieldTerm(uint8_t n) {
 // Detective proximity: each detective's clockwise ring steps to the
 // nearest ring position that looks at Mr Jack's tile (close detectives
 // pressure him). Reads jackIdentity — the caller decides who may peek.
+// Reads the RING_LOOK_SLOT/RING_LOOK_DIR progmem tables (ai-performance
+// plan step 5) instead of ringLook: same geometry, no per-position
+// branch chain on the hottest eval path. The host test asserts the
+// tables match ringLook for all 12 positions.
 static int aiDistTerm(const GameState &state) {
     uint8_t jackSlot = 0xFF;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
@@ -838,9 +842,7 @@ static int aiDistTerm(const GameState &state) {
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
         uint8_t best = 0xFF;
         for (uint8_t p = 0; p < RING_POSITIONS; p++) {
-            uint8_t slot, dir;
-            ringLook(p, &slot, &dir);
-            if (slot != jackSlot) continue;
+            if (pgm_read_byte(&RING_LOOK_SLOT[p]) != jackSlot) continue;
             uint8_t steps = ringSteps(state.detectives[d], p);
             if (steps < best) best = steps;
         }
@@ -965,6 +967,9 @@ struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat) {
 
 int mjpTestEval(const GameState *state, bool jackSeat) {
     return jackSeat ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+}
+void mjpTestRingLook(uint8_t pos, uint8_t *slot, uint8_t *dir) {
+    ringLook(pos, slot, dir);
 }
 #endif // MJP_EVAL_TESTS
 

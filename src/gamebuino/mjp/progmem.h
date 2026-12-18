@@ -99,6 +99,22 @@ const uint8_t TOKEN_PAIRING[TOKEN_COUNT * 2] PROGMEM = {
 const uint8_t RING_SETUP[DETECTIVE_COUNT] PROGMEM = {11, 3, 7};
 
 // ---------------------------------------------------------------------------
+// Ring look-up tables for the AI eval (ai-performance plan step 5):
+// (slot, dir) pair each ring position looks at — same geometry as
+// ringLook() in core.cpp (pos 0..2: S at slot pos; 3..5: W at 2,5,8;
+// 6..8: N at 8,7,6; 9..11: E at 6,3,0). aiDistTerm reads these tables
+// instead of calling ringLook per position; the host test
+// test_ringLookTable (tests/test_core.cpp) asserts they stay in sync.
+// 12 + 12 bytes.
+// ---------------------------------------------------------------------------
+const uint8_t RING_LOOK_SLOT[RING_POSITIONS] PROGMEM = {
+    0, 1, 2,  2, 5, 8,  8, 7, 6,  6, 3, 0,
+};
+const uint8_t RING_LOOK_DIR[RING_POSITIONS] PROGMEM = {
+    2, 2, 2,  3, 3, 3,  0, 0, 0,  1, 1, 1,
+};
+
+// ---------------------------------------------------------------------------
 // Plan step 22 — UI strings (all PROGMEM; read via pgm_read_word/strlen_P
 // or cast to __FlashStringHelper* for display.print).
 // ---------------------------------------------------------------------------

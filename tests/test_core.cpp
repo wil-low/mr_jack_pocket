@@ -261,6 +261,24 @@ static void fixtureOpen(GameState &s) {
 
 #define BIT(x) ((uint16_t)(1u << (x)))
 
+// AI performance plan step 5: the RING_LOOK_SLOT/RING_LOOK_DIR progmem
+// tables (aiDistTerm reads them instead of calling ringLook) must match
+// ringLook's geometry for all 12 positions.
+static void test_ringLookTable() {
+    for (uint8_t pos = 0; pos < RING_POSITIONS; pos++) {
+        uint8_t slot, dir;
+        mjpTestRingLook(pos, &slot, &dir);
+        CHECK(pgm_read_byte(&RING_LOOK_SLOT[pos]) == slot);
+        CHECK(pgm_read_byte(&RING_LOOK_DIR[pos]) == dir);
+        if (pgm_read_byte(&RING_LOOK_SLOT[pos]) != slot ||
+            pgm_read_byte(&RING_LOOK_DIR[pos]) != dir) {
+            printf("  ringLookTable pos %u: table (%u,%u) vs ringLook (%u,%u)\n",
+                   pos, pgm_read_byte(&RING_LOOK_SLOT[pos]),
+                   pgm_read_byte(&RING_LOOK_DIR[pos]), slot, dir);
+        }
+    }
+}
+
 static void test_visibleSuspects() {
     GameState s;
 
@@ -1360,6 +1378,7 @@ static void test_evalTerms() {
 int main() {
     test_isLegalMove();
     test_applyMove();
+    test_ringLookTable();
     test_visibleSuspects();
     test_isJackVisible();
     test_appealForWitnesses();

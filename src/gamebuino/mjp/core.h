@@ -337,6 +337,9 @@ struct MjpEvalTerms {
 };
 struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat);
 int mjpTestEval(const GameState *state, bool jackSeat);
+// ringLook geometry (core.cpp): lets the host test assert the
+// RING_LOOK_SLOT/RING_LOOK_DIR progmem tables stay in sync.
+void mjpTestRingLook(uint8_t pos, uint8_t *slot, uint8_t *dir);
 #endif // MJP_EVAL_TESTS
 
 // AI move choice (plan step 15). See the contract above; `hooks` is the
