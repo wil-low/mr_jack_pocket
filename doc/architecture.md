@@ -63,7 +63,8 @@ decision log is `progress.txt` (gitignored, never committed).
   legal moves (baseline/testing); level ≥ 1 maps to depth, capped
   `AI_MAX_DEPTH`.
 - `collectLegalActions` enumerates distinct (action, targetA, targetB)
-  among unconsumed faces (max 76 = `AI_MAX_MOVES`), re-filtered through
+  among unconsumed faces (max 67 = `AI_MAX_MOVES` — tokens are
+  double-sided, so at most 4 faces are up at once), re-filtered through
   `isLegalMove`.
 - Evaluation (Mr Jack's perspective, integers only): suspects up, hourglass
   count, detective ring-distance to a position seeing Jack's tile.
@@ -134,8 +135,8 @@ globals (`gb` first — see `doc/ai-turn-stalls-handoff.md` F4):
   in the recursion; children at the depth horizon are scored inline via
   `aiLeafScore` instead of recursing into a leaf frame; the appeal node
   reuses one `GameState` buffer for both claims.
-- `aiChooseMove` keeps the only root `Move moves[76]` (152 B) and tracks
-  tie candidates as `uint8_t bestIdx[76]` (76 B, was a 152 B `Move[]`).
+- `aiChooseMove` keeps the only root `Move moves[67]` (134 B) and tracks
+  tie candidates as `uint8_t bestIdx[67]` (67 B, was a 152 B `Move[]`).
 
 Measured frame sizes (avr-objdump prologue scan): `aiSearch` ≈ 49 B,
 `aiSearchBranch` ≈ 40 B (holds the 33 B `GameState` child),

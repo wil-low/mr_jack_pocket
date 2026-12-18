@@ -79,7 +79,7 @@ struct Tile {
 //   targetA / targetB semantics per action:
 //   ActionMoveHolmes/Watson/Toby: a = detective index, b = steps (1 or 2)
 //   ActionJoker:                  a = detective index, b = 1 (one clockwise
-//                                 space) or 0 (pass — Mr Jack only)
+//                                 space) or 0 (pass — Mr Jack only, a = 0)
 //   ActionRotation:               a = tile slot, b = turns clockwise (1..3)
 //   ActionExchange:               a, b = the two tile slots to swap
 //   ActionAlibi:                  no targets

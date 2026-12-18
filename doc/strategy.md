@@ -18,9 +18,12 @@ seat the human didn't pick.
 
 `collectLegalActions` enumerates one entry per distinct
 `(action, targetA, targetB)` among the up-faces of the unconsumed tokens —
-MoveX 3×2, Joker pass + one step, Rotation 9×3 (the two Rotation slots
-share their face), Exchange as unordered pairs, Alibi 1 — at most 76
-(`AI_MAX_MOVES`). Every candidate is re-filtered through `isLegalMove`, so
+MoveX 3×2, Joker one pass (Mr Jack only, canonical `targetA = 0`) + one
+move per detective, Rotation 9×3 (the two Rotation slots share their
+face), Exchange as unordered pairs, Alibi 1 — but the tokens are
+**double-sided** (`TOKEN_PAIRING`: one side up per token, at most 4 faces
+at once), so the worst up-set is MoveX 2 + MoveX 2 + Exchange 36 +
+Rotation 27 = 67 (`AI_MAX_MOVES`, verified exhaustively on the host). Every candidate is re-filtered through `isLegalMove`, so
 the §5.1/§5.2 pick structure is enforced in one place.
 
 ## Search
@@ -88,9 +91,12 @@ must not move the expected-case score.
 
 ## Budget
 
-Each `aiSearch` frame carries a `Move[76]` scratch (~152 B) on the
-ATmega328 stack — the reason in-game depth stays at 2 despite the cap of 6
-(plan step 23 re-checks the stack frames).
+The recursion frames stay slim (handoff W1): moves are enumerated one at a
+time through `forEachLegalAction`, and only the root `aiChooseMove` carries
+`Move moves[AI_MAX_MOVES]` (~134 B) plus `bestIdx[67]`; measured frame
+sizes and the worst-case stack chain live in `doc/architecture.md` § "AI
+stack budget". In-game depth stays at 2 despite the cap of 6 — LEVEL=3
+completes at 264 B min headroom, below the 300 B target.
 
 ## Known weaknesses (step-16 matrix, see progress.txt)
 

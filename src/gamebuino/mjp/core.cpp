@@ -562,8 +562,11 @@ Player winner(const GameState &state) {
 // the recursion — and children at the depth horizon are scored inline via
 // aiLeafScore instead of recursing into a leaf frame.
 #define AI_MAX_DEPTH 6
-#define AI_MAX_MOVES 76  // MoveX 3x2 + Joker 3x2 + Rotation 9x3 +
-                         // Exchange C(9,2) + Alibi 1 = 76 distinct actions
+#define AI_MAX_MOVES 67  // Tokens are double-sided (TOKEN_PAIRING): at most
+                         // 4 faces are up at once (one side per token,
+                         // Rotation deduped). Worst up-set: MoveX 2 + MoveX
+                         // 2 + Exchange C(9,2) 36 + Rotation 9x3 27 = 67
+                         // (verified exhaustively on the host).
 
 // Terminal scores dominate the heuristics; ply-adjusted so the AI prefers
 // fast wins and slow losses.
@@ -788,8 +791,12 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
         TRY_MOVE(ActionMoveToby, Toby, 2);
     }
     if (has[ActionJoker]) {
+        // One pass for the whole action (Mr Jack only — legality decides;
+        // targetA is ignored for passes, so use the UI's canonical 0
+        // instead of emitting one duplicate pass per detective), plus one
+        // move per detective.
+        TRY_MOVE(ActionJoker, 0, 0);  // pass
         for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-            TRY_MOVE(ActionJoker, d, 0);  // pass (legality decides who may)
             TRY_MOVE(ActionJoker, d, 1);  // exactly one space (§5.3)
         }
     }
@@ -986,7 +993,7 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
     bool maximizing = peek;  // Mr Jack maximises, Investigator minimises
     int best = maximizing ? -AI_INF : AI_INF;
     uint8_t bestCount = 0;
-    // Tie candidates as indices into moves[] (handoff W1: 76 B instead of
+    // Tie candidates as indices into moves[] (handoff W1: 67 B instead of
     // the 152 B Move[] copy — same order, same tie-break).
     uint8_t bestIdx[AI_MAX_MOVES];
     for (uint8_t i = 0; i < count; i++) {
