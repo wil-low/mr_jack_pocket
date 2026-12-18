@@ -162,14 +162,6 @@ static uint8_t tokenFaceUp(uint8_t slot) {
         &TOKEN_PAIRING[2 * slot + ((gameState.tokenUp >> slot) & 1)]);
 }
 
-// The other side of token slot `slot` (rules §5.2: at the start of an
-// even turn Mr. Jack flips all tokens over — the reverse of the odd
-// turn's throw is what comes up next).
-static uint8_t tokenFaceDown(uint8_t slot) {
-    return pgm_read_byte(
-        &TOKEN_PAIRING[2 * slot + (((gameState.tokenUp >> slot) & 1) ^ 1)]);
-}
-
 // Base pixel of the k-th of n detectives sharing ring position `pos`
 // (shared positions fan out along the ring tangent: k*4-(n-1)*2 px).
 static void ringPosXY(uint8_t pos, uint8_t k, uint8_t n, uint8_t *x,
@@ -302,15 +294,9 @@ static void drawBoard(bool appealShowing) {
     // the appeal's claim icon is up every token stays spent —
     // appealForWitnesses already reset tokensUsed — so they slide back
     // left (or reappear on odd turns) only once the icon is dismissed.
-    // Odd-turn preview (user request): a spent token on an odd turn is
-    // drawn with its OPPOSITE side — rules §5.2 flips all tokens over
-    // at the start of the even turn, so the reverse of the throw is the
-    // next turn's action: a convenience cue for what comes next. Not
-    // while the appeal result is up — there tokenUp has already flipped,
-    // so tokenFaceUp IS the next turn's face. The SELECTED token (its
-    // face confirmed, target still being picked) blinks its GLYPH only
-    // (border stays) until the move is applied — millis-based so the
-    // rate is frame-rate independent.
+    // The SELECTED token (its face confirmed, target still being picked)
+    // blinks its GLYPH only (border stays) until the move is applied —
+    // millis-based so the rate is frame-rate independent.
     bool blinkOff = !((millis() >> 8) & 1u); // ~2 Hz on/off
     bool evenTurn = (shownTurn() & 1u) == 0u;
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
@@ -321,7 +307,6 @@ static void drawBoard(bool appealShowing) {
         if (spent) x += 7;
         bool selected = (uiStage != UiStage::PickToken) && (i == uiToken);
         uint8_t face = tokenFaceUp(i);
-        if (spent && !appealShowing && !evenTurn) face = tokenFaceDown(i);
         const auto frame = (face == ActionRotation || face == ActionExchange || face == ActionAlibi) ?
             bmp_token_action : bmp_token_character;
         gb.display.drawBitmap(x, y, frame, NOROT, NOFLIP);
