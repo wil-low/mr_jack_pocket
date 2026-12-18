@@ -649,11 +649,10 @@ static void handlePick(uint8_t btn) {
                 // first tile chosen; cursor moves to the second pick
                 uiTile2 = (uint8_t)((uiTile + 1) % TILE_COUNT);
                 uiStage = UiStage::Tile2;
+            } else if (gameState.rotatedTiles & (1u << uiTile)) {
+                // Rotation: this tile was already rotated this turn
+                // (rules §5.3) — ignore the press; no silent redirect.
             } else {
-                // Rotation: skip tiles already rotated this turn
-                while (gameState.rotatedTiles & (1u << uiTile)) {
-                    uiTile = (uint8_t)((uiTile + 1) % TILE_COUNT);
-                }
                 uiTurns = 1;
                 uiStage = UiStage::PickTurns;
             }
