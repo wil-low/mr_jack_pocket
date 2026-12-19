@@ -53,6 +53,27 @@ struct AIHooks {
     void (*yieldFn)(void *ctx);   // one UI frame + button service
 };
 
+#ifdef MJP_EVAL_TUNABLE
+// Host-side eval-weight tuning hook (tests/ai_tune.cpp defines
+// MJP_EVAL_TUNABLE; the sketch build never does, so nothing ships). The
+// five scalar eval weights and the suspect-shield table become a runtime
+// weight set: g_evalTuning points at the active set and the harness swaps
+// it per seat before each aiChooseMove, so one binary plays
+// candidate-vs-baseline cross games (tests/tune_weights.py drives it).
+// mjpEvalTuningInit loads the shipped defaults (single source: the
+// EVAL_DEF_* constants in ai.cpp and the progmem.h shield table).
+struct EvalTuning {
+    int hourglassW;       // EVAL_HOURLASS_W
+    int distW;            // EVAL_DIST_W
+    int clusterW;         // EVAL_CLUSTER_W
+    int groupW;           // EVAL_GROUP_W
+    int paceW;            // EVAL_PACE_W
+    uint8_t shield[10];   // EVAL_SUSPECT_SHIELD (index 0 unused)
+};
+extern EvalTuning *g_evalTuning;
+void mjpEvalTuningInit(void);
+#endif // MJP_EVAL_TUNABLE
+
 #ifdef MJP_EVAL_TESTS
 // Test-only evaluation hooks — the host tests define MJP_EVAL_TESTS
 // (tests/run.sh); the sketch build never does, so nothing ships.

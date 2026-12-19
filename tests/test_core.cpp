@@ -1317,7 +1317,7 @@ static void test_evalTerms() {
     // k = 0 and the penalty is zero; opening Holmes's street (ring pos
     // 11, looking E at slot 0 — wallDir 3 faces him at setup) can put
     // suspects in his LOS. Formula: -EVAL_CLUSTER_W * min(k, n-k)
-    // (EVAL_CLUSTER_W = 15 in ai.cpp — keep in sync).
+    // (EVAL_CLUSTER_W = 14 in ai.cpp — keep in sync).
     GameState e;
     initGame(&e, 77);
     CHECK(mjpTestEvalTerms(&e, true).exposure == 0);
@@ -1330,7 +1330,7 @@ static void test_evalTerms() {
     CHECK(k >= 1);
     uint8_t spread = (k < (uint8_t)(TILE_COUNT - k)) ? k
                                                      : (uint8_t)(TILE_COUNT - k);
-    CHECK(mjpTestEvalTerms(&e, true).exposure == -(int)15 * (int)spread);
+    CHECK(mjpTestEvalTerms(&e, true).exposure == -(int)14 * (int)spread);
 
     // Grouping: RING_SETUP {11, 3, 7} sits at circular ring distance 4
     // per pair (sum 12); grouped detectives (2, 3, 4) sum to 4. Penalty
@@ -1353,15 +1353,15 @@ static void test_evalTerms() {
     int jack2 = mjpTestEval(&h, true);
     h.hourglasses = 5;  // secret Alibi progress — invisible to the seat
     CHECK(mjpTestEval(&h, false) == inv2);
-    // His own seat does see it: base 3*60 + pacing 3*5*8 (turn 1).
-    CHECK(mjpTestEval(&h, true) == jack2 + 300);
-    // The expected eval does track the public count: +2 seen = +2*60
+    // His own seat does see it: base 3*77 + pacing 7*5*8 (turn 1).
+    CHECK(mjpTestEval(&h, true) == jack2 + 511);
+    // The expected eval does track the public count: +2 seen = +2*77
     // (no pacing below 4).
     h.hourglasses = 0;
     h.hourglassesSeen = 0;
     int invSeen0 = mjpTestEval(&h, false);
     h.hourglassesSeen = 2;
-    CHECK(mjpTestEval(&h, false) == invSeen0 + 120);
+    CHECK(mjpTestEval(&h, false) == invSeen0 + 154);
 
     // Pacing: at hg >= 4 the bonus scales with turns left (turn 1 -> 8
     // left vs turn 5 -> 4 left: 3*4*8 vs 3*4*4).
@@ -1372,7 +1372,7 @@ static void test_evalTerms() {
     int early = mjpTestEval(&p, true);
     p.turn = 5;
     int late = mjpTestEval(&p, true);
-    CHECK(early == late + 48);  // 96 - 48
+    CHECK(early == late + 112);  // 224 - 112
 #endif // MJP_EVAL_TESTS
 }
 

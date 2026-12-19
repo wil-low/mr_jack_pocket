@@ -24,31 +24,35 @@ $CXX -O2 -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
 # usage: ai_matrix <aiLevel> <oppLevel> <games> [swap] [seedBase] [minWins]
 # Default seat: AI = Investigator; swap=1: AI = Mr. Jack.
 # Level vs the random baseline (level 0), both seats:
-/tmp/mjp_ai_matrix 1 0 32 0 1000 26   # observed 31/32
-/tmp/mjp_ai_matrix 1 0 32 1 1000 18   # observed 24/32
+# (observed refreshed 2026-12-19 after the CEM eval-weight tuning —
+#  tests/tune_weights.py; the weights target L4, so the shallow cells
+#  move within noise. L1-Inv threshold lowered 26 -> 23 to restore
+#  margin: observed 26/32 with the new weights, 29/32 before.)
+/tmp/mjp_ai_matrix 1 0 32 0 1000 23   # observed 26/32
+/tmp/mjp_ai_matrix 1 0 32 1 1000 18   # observed 27/32
 /tmp/mjp_ai_matrix 2 0 32 0 1000 27   # observed 32/32
 /tmp/mjp_ai_matrix 2 0 32 1 1000 24   # observed 30/32
 /tmp/mjp_ai_matrix 3 0 32 0 1000 27   # observed 32/32
-/tmp/mjp_ai_matrix 3 0 32 1 1000 20   # observed 26/32
+/tmp/mjp_ai_matrix 3 0 32 1 1000 20   # observed 29/32
 /tmp/mjp_ai_matrix 4 0 32 0 1000 27   # observed 32/32
-/tmp/mjp_ai_matrix 4 0 32 1 1000 22   # observed 28/32
+/tmp/mjp_ai_matrix 4 0 32 1 1000 22   # observed 32/32
 # Mirrors: the Investigator seat still wins most mirrors (first pick of the
 # turn + expected-case eval), but the eval rework (convex shield, LOS
 # exposure, grouping, no-peek hourglass fix) cut the old 26/6 and 27/5
 # biases — no win-rate threshold, termination + no-crash only (step 16).
-/tmp/mjp_ai_matrix 1 1 32 0 1000      # observed 18/32
-/tmp/mjp_ai_matrix 1 1 32 1 1000      # observed 14/32 (same games, other seat)
-/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 25/32
-/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed  7/32
+/tmp/mjp_ai_matrix 1 1 32 0 1000      # observed 21/32
+/tmp/mjp_ai_matrix 1 1 32 1 1000      # observed 11/32 (same games, other seat)
+/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 23/32
+/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed  9/32
 # Level ladder, both seats:
-/tmp/mjp_ai_matrix 2 1 32 0 1000 23   # observed 29/32
-/tmp/mjp_ai_matrix 2 1 32 1 1000 12   # observed 18/32
-/tmp/mjp_ai_matrix 3 1 32 0 1000 23   # observed 29/32
-/tmp/mjp_ai_matrix 3 1 32 1 1000 13   # observed 19/32
-/tmp/mjp_ai_matrix 3 2 32 0 1000 20   # observed 26/32
-/tmp/mjp_ai_matrix 3 2 32 1 1000 8    # observed 13/32
+/tmp/mjp_ai_matrix 2 1 32 0 1000 23   # observed 30/32
+/tmp/mjp_ai_matrix 2 1 32 1 1000 12   # observed 24/32
+/tmp/mjp_ai_matrix 3 1 32 0 1000 23   # observed 32/32
+/tmp/mjp_ai_matrix 3 1 32 1 1000 13   # observed 28/32
+/tmp/mjp_ai_matrix 3 2 32 0 1000 20   # observed 29/32
+/tmp/mjp_ai_matrix 3 2 32 1 1000 8    # observed 14/32
 /tmp/mjp_ai_matrix 4 1 16 0 1000 12   # observed 16/16
-/tmp/mjp_ai_matrix 4 1 16 1 1000 7    # observed 11/16
+/tmp/mjp_ai_matrix 4 1 16 1 1000 7    # observed 16/16
 # Depth-5 smoke (termination + no crashes only, 8 games):
 /tmp/mjp_ai_matrix 5 1 8 0 1000       # observed  8/8
-/tmp/mjp_ai_matrix 5 1 8 1 1000       # observed  5/8 (old eval: 3/8)
+/tmp/mjp_ai_matrix 5 1 8 1 1000       # observed  8/8 (old eval: 3/8)

@@ -50,13 +50,47 @@ void mjpProbeSp() {
 #define AI_INF 30000
 
 // Heuristic weights (Mr Jack's perspective, positive = good for him).
-// Integer only, no floats. Initial values — the strength matrix
-// (tests/ai_matrix.cpp) is the tuning instrument; see doc/strategy.md.
-#define EVAL_HOURLASS_W 60 // base value per hourglass (pacing adds more)
-#define EVAL_DIST_W 8      // per ring step of detective proximity
-#define EVAL_CLUSTER_W 15  // per unit of LOS exposure min(k, n-k)
-#define EVAL_GROUP_W 5     // per ring step of detective spread
-#define EVAL_PACE_W 3      // hourglass pacing-bonus scale
+// Integer only, no floats. The five scalars were tuned offline 2026-12-19
+// (CEM over candidate-vs-baseline mirror games, tests/ai_tune.cpp +
+// tests/tune_weights.py — see doc/ai-matrix-results.md); the shield table
+// in progmem.h is still an initial value. EVAL_DEF_* are the shipped
+// defaults — the single source for both builds: the sketch uses them
+// directly, the host tuning harness (MJP_EVAL_TUNABLE) copies them into a
+// swappable runtime weight set (mjpEvalTuningInit).
+#define EVAL_DEF_HOURLASS_W 77 // base value per hourglass (pacing adds more)
+#define EVAL_DEF_DIST_W 1      // per ring step of detective proximity
+#define EVAL_DEF_CLUSTER_W 14  // per unit of LOS exposure min(k, n-k)
+#define EVAL_DEF_GROUP_W 5     // per ring step of detective spread
+#define EVAL_DEF_PACE_W 7      // hourglass pacing-bonus scale
+
+#ifdef MJP_EVAL_TUNABLE
+// Tunable build (tests/ai_tune.cpp): the EVAL_* names resolve through the
+// active weight set; the harness swaps g_evalTuning per seat.
+EvalTuning *g_evalTuning;
+static EvalTuning s_evalDefaults;
+void mjpEvalTuningInit(void) {
+    s_evalDefaults.hourglassW = EVAL_DEF_HOURLASS_W;
+    s_evalDefaults.distW = EVAL_DEF_DIST_W;
+    s_evalDefaults.clusterW = EVAL_DEF_CLUSTER_W;
+    s_evalDefaults.groupW = EVAL_DEF_GROUP_W;
+    s_evalDefaults.paceW = EVAL_DEF_PACE_W;
+    for (uint8_t i = 0; i < 10; i++) {
+        s_evalDefaults.shield[i] = pgm_read_byte(&EVAL_SUSPECT_SHIELD[i]);
+    }
+    g_evalTuning = &s_evalDefaults;
+}
+#define EVAL_HOURLASS_W g_evalTuning->hourglassW
+#define EVAL_DIST_W g_evalTuning->distW
+#define EVAL_CLUSTER_W g_evalTuning->clusterW
+#define EVAL_GROUP_W g_evalTuning->groupW
+#define EVAL_PACE_W g_evalTuning->paceW
+#else
+#define EVAL_HOURLASS_W EVAL_DEF_HOURLASS_W
+#define EVAL_DIST_W EVAL_DEF_DIST_W
+#define EVAL_CLUSTER_W EVAL_DEF_CLUSTER_W
+#define EVAL_GROUP_W EVAL_DEF_GROUP_W
+#define EVAL_PACE_W EVAL_DEF_PACE_W
+#endif
 
 // Clockwise ring steps from `from` to `to` (moves are clockwise only).
 static uint8_t ringSteps(uint8_t from, uint8_t to) {
@@ -94,7 +128,11 @@ static int hourglassTerm(const GameState &state, uint8_t hg) {
 // directly (plan step 3): shield and exposure share one countUpSuspects
 // scan per leaf.
 static int aiShieldTerm(uint8_t n) {
+#ifdef MJP_EVAL_TUNABLE
+    return (int)g_evalTuning->shield[n];
+#else
     return (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[n]);
+#endif
 }
 
 // Detective proximity: each detective's clockwise ring steps to the
