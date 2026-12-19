@@ -22,6 +22,20 @@ $CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
     -o /tmp/mjp_nnfeat_tests
 /tmp/mjp_nnfeat_tests
 
+# NN dataset generator (ml-plan step 3): depth-4 teacher self-play,
+# one fixed-width row per pick (encoded input + seat + exact root scores
+# + teacher move). -O2 (search trees). Smoke run: 2 games, sanity checks
+# inside nn_data.cpp (row count, non-empty scores, no invalid moves).
+$CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -I ../src/gamebuino/mjp \
+    nn_data.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
+    ../src/gamebuino/mjp/nnfeat.cpp -o /tmp/mjp_nn_data
+/tmp/mjp_nn_data /tmp/mjp_nn_data_smoke.bin 2 900000
+# Full dataset (parallel shards, one per seed range, then concatenate
+# keeping only the first file's 32-byte header — see nn_data.cpp header
+# comment):
+#   /tmp/mjp_nn_data shard0.bin 2500 1000000
+#   /tmp/mjp_nn_data shard1.bin 2500 1002500 ...
+
 # AI strength matrix (plan step 16). -O2 because the search trees make
 # the matrix slow unoptimized. Fixed seeds (seedBase + g, default 1000)
 # make every result reproducible; thresholds carry margin below the
