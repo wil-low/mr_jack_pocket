@@ -154,6 +154,83 @@ appeal-spanning pick; those are now single-ply).
    outcome cannot move a leaf score. It would resurface under a V1-style
    continuation into the next turn.
 
+## V3 proposal (considered 2026-12-19, NOT implemented): pair-window search
+
+**Idea.** Extend the search window from the current turn (4 picks) to the
+full odd+even pair (8 picks), cutoff after the even turn: the appeal no
+longer ends the line and a pick may spend plies past the turn boundary.
+Level 4 still means 4 *picks* deep (the appeal stays free, not a ply), so
+the window changes *where* plies may go, not how many.
+
+**Why the in-tree RNG is not a problem under this window.** The only
+appeal the window searches past is the odd→even one — a new even turn is a
+deterministic flip (`appealForWitnesses`: `if (state->turn & 1)` throw,
+else `tokenUp ^= 0xF`). The random throw (even→odd) lands exactly on the
+cutoff: it is applied only at line-ending leaves, nothing is enumerated
+past it (`forEachLegalAction` is the only place the search reads `tokenUp`),
+and `aiEvaluate` has zero `tokenUp` references — the throw outcome cannot
+move a leaf score and the `rng` advance dies with the child snapshot.
+Root tie-breaks run after the search on the real state. Caveat: this holds
+*only because* the window never searches past an even-turn completion;
+extend it one pick further and the throw re-enters the tree as a
+per-branch divergence deciding the next turn's legal moves. Even-turn roots
+never cross (their next turn is odd).
+
+**Why node counts are NOT stable — the crossing reset.** "4 picks deep at
+picks 1–5, less at 6–8" is true only for picks 1 and 5. Today's ≈49k
+four-ply tree is small *because* branching shrinks as tokens are consumed
+(66 → ~35 → ~35 → ~20 avg). Crossing into the even turn resets the
+shrinkage: the flip leaves 4 unconsumed tokens, so `forEachLegalAction`
+enumerates the full ~66 moves again and the crossing plies carry that
+branching. With N = N_inturn(k) × B_even(c) (k = in-turn plies, c =
+crossing plies), unpruned upper bounds:
+
+| Root pick | Today (V2) | Pair window, depth 4 | Factor |
+|---|---|---|---|
+| 1 | ≈49k | ≈49k | 1× |
+| 2 | ≈14k | ≈780k–920k | ~55× |
+| 3 | ≈1.9k | ≈4.4M | ~2300× |
+| 4 | 36 | up to ≈2.9M | ~80,000× |
+
+At the measured ~10–20k nodes/s (LEVEL=4 anchors: 2.3 s mean / 6.8 s max,
+pruning ~1.7–5×), pick 4 lands around 30–170 s per pick — the stall problem
+`ai-turn-stalls-handoff.md` marks resolved would return.
+
+**Budget rule (worked out, not shipped).** To keep every pick ≤ B (unpruned):
+`D(p) = min(L, k) + c_max`, where `c_max` is the largest c with
+`N_inturn(k) × B_even(c) ≤ B`, `c_max = 0` for even-turn roots, and crossing
+is confined to the following even turn. Cost tables (worst case):
+N_inturn — k=4: 49.1k; k=3: 14k; k=2: 1.9k; k=1: 36. B_even — c=1: ~66
+(worst 67); c=2: ~2.3k; c=3: ~81k; c=4: ~1.6M. At B = 50k, level 4 the
+solved rule is:
+
+| Pick | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| D | 4 | 3 | 2 | **2** | 4 | 3 | 2 | 1 |
+| split | 4 in | 3 in | 2 in | **1 in + 1 cross** | 4 in | 3 in | 2 in | 1 in |
+| nodes | 49.1k | 14k | 2k | **2.4k** | 49.1k | 14k | 2k | 36 |
+
+i.e. picks 1–3 and 5–8 are today's V2 trees exactly; the 50k budget funds a
+crossing ply only at k=1 (needs N_inturn ≤ B/67 ≈ 750), so the only change
+is that pick 4 sees one ply into the next turn. Budget-vs-benefit: ~170k
+adds pick 3 × 1 (≈130–165k, ~3–10 s that pick after pruning); ~1M adds
+pick 2 × 1 (≈780–920k, ~10–50 s — likely too slow); crossing beyond one
+ply never fits (pick 3 × 2 ≈ 4.4M, pick 2 × 2 ≈ 27M).
+
+**Implementation shape if revisited.** `aiChooseMove` computes k from
+`tokensUsed` and passes `D = k + c_max` as the single recursion depth; the
+`aiSearchBranch`/root-loop route for `child.tokensUsed == 0xF` applies
+`appealForWitnesses` once, then recurses when `ply + 1 < D` else scores
+(terminal check first; the appealed state has `tokensUsed == 0`, so
+`aiLeafScore`'s existing guard will not re-apply). Host tests count nodes
+per pick position and assert ≤ B; SP probe re-run for headroom.
+
+**Decision (2026-12-19): not implemented.** At a 50k budget the window is
+nearly a no-op vs V2 (only pick 4 gains a crossing ply), and the budgets
+that would make it meaningful (~170k–1M) push late picks into multi-second
+search on AVR. Revisit only with a cheaper cost model (e.g. pruning-aware
+crossing) or a larger time budget.
+
 ## Change history
 
 - **2026-12-19 — V2 implemented** (core.cpp/core.h): appeal demoted from
@@ -168,3 +245,9 @@ appeal-spanning pick; those are now single-ply).
   re-measured (SP=1 sim + analyzer) — the appeal call moved onto the
   deepest path, though the yield-callback chain (the probe's deepest point)
   does not go through `aiLeafScore`.
+- **2026-12-19 — V3 pair-window proposal considered, NOT implemented** (see
+  section above): window extended to the odd+even pair with cutoff after the
+  even turn; in-tree RNG ruled out (crossed appeal is the deterministic flip,
+  the throw lands on the cutoff); crossing-reset blow-up at picks 2–4
+  (~55×–80,000×) and the 50k-budget depth rule (`D = min(L,k) + c_max`)
+  recorded; deferred.

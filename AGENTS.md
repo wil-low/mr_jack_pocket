@@ -11,7 +11,7 @@ deduction board game. This file routes agents to the right documentation.
 | Implementation order, what to build next | `doc/plan.md` |
 | Code layout, core/UI split, domain model, AI design, library quirks | `doc/architecture.md` |
 | AI search, evaluation, hidden-info handling, known weaknesses | `doc/strategy.md` |
-| AI search depth: ply structure, appeal handling, per-ply node counts | `doc/ai-search-depth.md` |
+| AI search depth: ply structure, appeal handling, per-ply node counts, V3 pair-window proposal (not implemented) | `doc/ai-search-depth.md` |
 | AI strength measurements — append-only log, commit hash per run | `doc/ai-matrix-results.md` |
 | AI search performance: host profile, hot spots, optimization steps | `doc/ai-performance-plan.md` |
 | AI-turn stalls — device-side cause RESOLVED (GBUC core millis bug, fixed + device-verified); sim cadence/UX findings + history | `doc/ai-turn-stalls-handoff.md` |
