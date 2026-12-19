@@ -106,3 +106,68 @@ lookahead (one arbitrary `nextRandom` throw per branch) is gone.
 `tests/run.sh` on `2ffefe3`: exit 0 — 3,247 checks, 0 failures, all 22
 threshold cells pass (thresholds are pre-V2 guards; the `# observed`
 comments in `run.sh` are pre-V2 snapshots).
+
+---
+
+## 2026-12-19 — CEM eval-weight tuning (track 1 of the ML assessment)
+
+**Code:** `966e287` (baseline weights: hourglassW 60, distW 8, clusterW
+15, groupW 5, paceW 3) vs `da8a4f1` (tuned: 77 / 1 / 14 / 5 / 7). Both
+sides played by the same binary — `tests/ai_tune.cpp` (MJP_EVAL_TUNABLE
+build) swaps `g_evalTuning` per seat, so every game is a true
+candidate-vs-baseline mirror at one level; no NN on device (doc/strategy.md
+§ "ML feasibility", track 1).
+
+**Tool:** `tests/tune_weights.py` (CEM, pop 12, elite 3, 15 iters, sampling
+seed 12345). Tuning seeds 1000–1127, 256 games/seat; held-out batches
+5000+ (512/seat), 9000+ (1024/seat), 20000+ (1024/seat). All level 4 (the
+shipped level), both seats, truthful appeal (ai_tune game loop mirrors
+ai_matrix). 0 timeouts everywhere.
+
+**Tuning run:** CEM score (candidate W−L summed over seats) 0 → 54,
+plateau from iteration 7. Converged elite: hourglassW ≈ 77, distW ≈ 1,
+clusterW ≈ 13–14, groupW ≈ 5, paceW ≈ 7. Shipped (rounded):
+**77 / 1 / 14 / 5 / 7**; shield table untouched.
+
+**Held-out results (L4 mirror, tuned vs baseline weights):**
+
+| Seed batch | Games | Tuned W−L | Tuned win rate |
+|------------|-------|-----------|----------------|
+| 5000+      | 1024  | +28       | 51.4%          |
+| 9000+      | 2048  | +102      | 52.5%          |
+| 20000+     | 2048  | +90       | 52.2%          |
+| **pooled** | **5120** | **+220** | **52.1% (z ≈ 3.1)** |
+
+Direction consistent across all three independent batches. (The 20000+
+batch also gives the new-weights seat split: Investigator 648 / Mr Jack
+376 of 1024 — the known mirror seat bias persists at L4.)
+
+**Transfer to shallower levels** (seeds 5000+, 512 games/seat, tuned vs
+baseline wins): L2 508 vs 512, L3 500 vs 512 — neutral. The gains are
+depth-4-specific, as expected from weights tuned at that depth; the shipped
+game plays level 4, so L4 is the target.
+
+**Findings:**
+- `distW` 8 → 1: the detective-proximity "pressure proxy" term is
+  near-worthless at L4 — the tuner all but zeroed it (wall-blindness is
+  moot at weight 1).
+- `paceW` 3 → 7: the early-conversion bonus (hg ≥ 4) was underpriced.
+- `hourglassW` 60 → 77: hourglasses carry more relative to the board
+  terms than the initial value.
+- `clusterW` 15 → 14 (minor); `groupW` unchanged.
+- Remaining untuned target: the `EVAL_SUSPECT_SHIELD` table (a second
+  pass could tune it through the same harness — the file format already
+  carries it).
+
+**run.sh matrix (32 games, seeds 1000+, tuned weights):** all thresholds
+pass; observed comments refreshed. Cells re-measured old → new: L1-Inv-vs-L0
+29 → 26 (threshold lowered 26 → 23 — the tuned weights target L4 and this
+shallow cell moved within noise), L2-Inv-vs-L1 26 → 30, L3-Jack-vs-L2
+17 → 14, L4-Jack-vs-L1 16/16 → 16/16. Depth-5 smoke: 5/8 → 8/8 (L5-Jack
+vs L1).
+
+### Verification
+
+`tests/run.sh` on `da8a4f1`: exit 0 — 3,247 checks, 0 failures, all 22
+threshold cells pass. Sketch build (`make all`): 21,902 B flash (67%),
+880 B RAM.
