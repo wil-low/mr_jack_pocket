@@ -95,6 +95,23 @@ struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat);
 int mjpTestEval(const GameState *state, bool jackSeat);
 #endif // MJP_EVAL_TESTS
 
+#ifdef MJP_NN_DATA
+// NN data-capture hook (ml-plan step 2) — the host data harness
+// (tests/run.sh / tests/nn_data.cpp) defines MJP_NN_DATA; the sketch
+// build never does, so nothing ships. mjpAiRootScores records the EXACT
+// root score of every legal move: each move is searched with a full
+// (-AI_INF, +AI_INF) window, so unlike aiChooseMove's windowed root
+// loop every score is the true minimax value, not a bound. Scores are
+// always from Mr Jack's perspective (he maximises); the picking seat is
+// currentPicker(*state) — the harness records it alongside. The hook
+// never advances state->rng (no tie-break happens here) and is
+// idempotent. `out`/`scores` need at least MJP_MOVE_COUNT entries.
+// `config` must be a search config (level/depth >= 1); depth derives
+// exactly as in aiChooseMove.
+void mjpAiRootScores(const GameState *state, const AIConfig &config,
+                     Move *out, int16_t *scores, uint8_t *count);
+#endif // MJP_NN_DATA
+
 // AI move choice (plan step 15). See the contract above; `hooks` is the
 // optional cooperative-search yield hook (handoff W3) — may be null.
 void aiChooseMove(GameState *state, const AIConfig &config, Move *out,

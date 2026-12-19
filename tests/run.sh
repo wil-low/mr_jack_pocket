@@ -8,7 +8,10 @@ cd "$(dirname "$0")"
 CXX=${CXX:-g++}
 # -DMJP_EVAL_TESTS exposes the AI evaluation terms for unit tests
 # (core.h test hooks; never defined in the sketch build).
-$CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -I ../src/gamebuino/mjp \
+# -DMJP_NN_DATA exposes the NN root-score capture hook (ml-plan step 2;
+# the sketch build never defines it).
+$CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -DMJP_NN_DATA \
+    -I ../src/gamebuino/mjp \
     test_core.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
     -o /tmp/mjp_tests
 /tmp/mjp_tests

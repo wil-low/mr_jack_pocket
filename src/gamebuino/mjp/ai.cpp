@@ -717,3 +717,51 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
     *out = moves[bestIdx[nextRandom(state) % bestCount]];
 }
 
+
+#ifdef MJP_NN_DATA
+// NN data-capture hook (ml-plan step 2). Mirrors aiChooseMove's root
+// loop, but searches every root move with a full window, so every
+// score is the exact minimax value — aiChooseMove's narrowing window
+// only yields exact scores for improving moves and bounds for the
+// rest, which is unsuitable as teacher labels. Same no-peek split as
+// aiChooseMove: only Mr Jack's own search peeks at jackIdentity; the
+// Investigator's tree uses the expected-case evaluation. The state's
+// RNG is NOT advanced (no tie-break happens here), so the hook is
+// idempotent and safe on snapshots. Scores are from Mr Jack's
+// perspective, like aiSearch's return values.
+void mjpAiRootScores(const GameState *state, const AIConfig &config,
+                     Move *out, int16_t *scores, uint8_t *count) {
+    AiCollectCtx ctx;
+    ctx.moves = out;
+    ctx.maxMoves = MJP_MOVE_COUNT;
+    ctx.count = 0;
+    forEachLegalAction(*state, aiCollectMove, &ctx);
+    uint8_t n = ctx.count;
+    *count = n;
+    if (n == 0) return;  // game over / manhunt complete
+    uint8_t depth = config.depth ? config.depth : config.level;
+    if (depth > AI_MAX_DEPTH) depth = AI_MAX_DEPTH;
+    bool peek = (currentPicker(*state) == MrJack);
+    for (uint8_t i = 0; i < n; i++) {
+        GameState child = *state;
+        int s;
+        if (!applyMove(&child, out[i])) {
+            // Unreachable through forEachLegalAction; sink the move
+            // defensively (worst value for the searching seat).
+            scores[i] = peek ? (int16_t)-AI_INF : (int16_t)AI_INF;
+            continue;
+        }
+        if (depth <= 1 || child.tokensUsed == 0xF) {
+            // Same split as the root loop: ply 1 already at the horizon,
+            // OR the root move completed the turn (forced truthful
+            // appeal, V2 — the line ends there).
+            s = aiLeafScore(child, 1, peek);
+        } else {
+            s = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+        }
+        if (s > AI_INF) s = AI_INF;
+        if (s < -AI_INF) s = -AI_INF;
+        scores[i] = (int16_t)s;
+    }
+}
+#endif // MJP_NN_DATA

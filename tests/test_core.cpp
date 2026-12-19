@@ -1396,6 +1396,114 @@ static void test_evalTerms() {
 #endif // MJP_EVAL_TESTS
 }
 
+// --- NN root-score capture (ml-plan step 2; MJP_NN_DATA build) ------------
+
+#ifdef MJP_NN_DATA
+static void test_rootScores() {
+    AIConfig cfg;
+    cfg.level = 2;
+    cfg.depth = 0;  // -> depth 2
+
+    // Coverage: the hook's move list is exactly the legal-move set of
+    // the state. fixture() puts every tile face-up with a distinct
+    // suspect, so no enumeration pruning applies (no no-op exchanges,
+    // no crossing rotations) and the sets must agree after dedup —
+    // collectLegalMoves lists ordered Exchange pairs and one Joker pass
+    // per detective, which mjpMoveEncode canonicalises.
+    GameState s;
+    fixture(s, 0);
+    Move out[MJP_MOVE_COUNT];
+    int16_t scores[MJP_MOVE_COUNT];
+    uint8_t count = 0;
+    mjpAiRootScores(&s, cfg, out, scores, &count);
+    CHECK(count > 0);
+    Move legal[128];
+    uint8_t n = collectLegalMoves(s, legal, 128);
+    Move uniq[128];
+    uint8_t nu = 0;
+    for (uint8_t i = 0; i < n; i++) {
+        bool dup = false;
+        for (uint8_t j = 0; j < nu; j++) {
+            if (uniq[j] == legal[i]) dup = true;
+        }
+        if (!dup) uniq[nu++] = legal[i];
+    }
+    CHECK(count == nu);
+    for (uint8_t i = 0; i < count; i++) {
+        CHECK(isLegalMove(s, out[i]));
+        bool found = false;
+        for (uint8_t j = 0; j < nu; j++) {
+            if (uniq[j] == out[i]) found = true;
+        }
+        CHECK(found);  // every recorded move is legal
+    }
+    for (uint8_t j = 0; j < nu; j++) {
+        bool found = false;
+        for (uint8_t i = 0; i < count; i++) {
+            if (out[i] == uniq[j]) found = true;
+        }
+        CHECK(found);  // every legal move is recorded
+    }
+
+    // Determinism + no side effects: the hook never mutates the state
+    // and never advances the rng (const signature; asserted anyway).
+    GameState before = s;
+    uint8_t count2 = 0;
+    mjpAiRootScores(&s, cfg, out, scores, &count2);
+    CHECK(count2 == count);
+    CHECK(sameState(before, s));
+
+    // Unique best move: Mr Jack to pick with five hourglasses — the
+    // Alibi draw (next card worth two) reaches the six-hourglass goal
+    // and wins outright (AI_WIN_SCORE - 1), strictly better than every
+    // other move, so the hook's argmax equals what aiChooseMove picks.
+    GameState w;
+    initGame(&w, 42);
+    w.turn = 2;              // even -> Mr Jack starts
+    w.tokensUsed = 0;
+    w.tokenUp = 0b0001;      // token 0 face = Alibi
+    w.hourglasses = 5;
+    w.deck[w.deckPos] = 8;   // next card: 2 hourglasses
+    uint8_t wc = 0;
+    Move wout[MJP_MOVE_COUNT];
+    int16_t wscores[MJP_MOVE_COUNT];
+    mjpAiRootScores(&w, cfg, wout, wscores, &wc);
+    CHECK(wc > 0);
+    uint8_t bi = 0;
+    for (uint8_t i = 1; i < wc; i++) {
+        if (wscores[i] > wscores[bi]) bi = i;
+    }
+    for (uint8_t i = 0; i < wc; i++) {
+        if (i != bi) CHECK(wscores[bi] > wscores[i]);  // unique best
+    }
+    GameState w2 = w;
+    Move pick;
+    aiChooseMove(&w2, cfg, &pick);
+    CHECK(pick == wout[bi]);
+
+    // No-peek split: for the Investigator seat (turn 1 — he picks
+    // first) the scores must not depend on the secret block, exactly
+    // like aiChooseMove. jackIdentity is never read on that path (the
+    // expected-case evaluation averages over the face-up suspects),
+    // and at depth 2 no line completes the turn, so no appeal runs.
+    GameState a, b;
+    initGame(&a, 21);
+    initGame(&b, 21);
+    b.jackIdentity = (uint8_t)((a.jackIdentity + 1) % DECK_SIZE);
+    CHECK(a.jackIdentity != b.jackIdentity);
+    Move ao[MJP_MOVE_COUNT], bo[MJP_MOVE_COUNT];
+    int16_t as[MJP_MOVE_COUNT], bs[MJP_MOVE_COUNT];
+    uint8_t ac = 0, bc = 0;
+    mjpAiRootScores(&a, cfg, ao, as, &ac);
+    mjpAiRootScores(&b, cfg, bo, bs, &bc);
+    CHECK(ac == bc);
+    for (uint8_t i = 0; i < ac; i++) {
+        CHECK(ao[i] == bo[i]);
+        CHECK(as[i] == bs[i]);
+    }
+}
+#endif // MJP_NN_DATA
+
 int main() {
     test_isLegalMove();
     test_applyMove();
@@ -1420,6 +1528,9 @@ int main() {
     test_section8Playthrough();
     test_aiChooseMove();
     test_evalTerms();
+#ifdef MJP_NN_DATA
+    test_rootScores();
+#endif
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
