@@ -472,3 +472,65 @@ round 2 — the regression is established on the comparable metrics above.
 **Verification:** reverted tree builds clean (28,892 B flash, 1,114 B
 RAM); run.sh green 3,580 + 307 + 6,660 checks, NN guard cells reproduce
 the round-1 observations (26/13, 0/0, 19/13).
+
+## 2026-12-19 — AI hot-path speed: divmod-free ringGap, shift-free LOS/exposure, jackSlot hoist (speed, identical eval)
+
+**Code:** `9f25f1e` (base `424dfbc`). Three device-side speedups found by
+disassembling the `-Os -flto` sketch ELF — the host `-O2` gprof had been
+hiding them (x86 strength-reduces the constant division; variable shifts
+are one x86 instruction but a loop of adds on AVR):
+
+1. `ringGap`'s `% RING_POSITIONS` -> compare/subtract (`d = b+12-a`;
+   one conditional subtract; `min(d, 12-d)`). `-Os` compiled the modulo
+   to `__divmodhi4` calls — 2 software 16-bit divisions per `ringGap`,
+   6 per `aiGroupTerm`, i.e. per leaf eval. Bit-identical for all 144
+   ring-position pairs (checked exhaustively).
+2. Variable shifts out of the hottest path: `detectiveLos`'s `1u << slot`
+   / `1u << (dir^2)` -> new `SLOT_BIT[9]` PROGMEM table (18 B; host
+   `pgm_read_word` fallback added to progmem.h); `aiExposureTerm`'s two
+   `1u << s` loops -> running bit variable.
+3. `aiDistTerm` split into `aiDistTermSlot(state, jackSlot)` + a scan
+   wrapper; `aiEvaluateExpected`'s probe loop passes its loop variable
+   (the face-up board view is public — no-peek, plan step 15, unaffected:
+   the loop already read `board[s].suspect`, and suspect ids are unique
+   on the board), skipping the 9-tile scan per suspect probe. Mr Jack's
+   tree and the test hook keep the scan wrapper.
+
+The eval chain (`aiEvaluateCore`/`aiEvaluate`/`aiEvaluateExpected`/
+`aiLeafScore`) stays `noinline` — stack budget (W1); no new frames in
+the recursion path.
+
+**Run:** `tests/ai_matrix.cpp`, one binary per tree, same flags
+(`-O2 -DMJP_NN`). Identity: all 27 run.sh cells + L4 mirror batches on
+seed bases 1000/5000/9000/20000 (512 games each, both seats, 4096 games
+total) — pre/post outputs byte-identical. Speed: 2048-game L4 mirror,
+seeds 1000+, same binary pair.
+
+| measurement | old (`424dfbc`) | new (`9f25f1e`) |
+|---|---|---|
+| 2048-game L4 batch wall | 6.390 s | 5.983 s (**−6.4%**) |
+| 2048-game L4 batch result | 1267/781 | 1267/781 (identical) |
+| L4 mirror batches, 4 seed bases × 2 seats (4096 g) | — | byte-identical |
+| run.sh cells (27) | observed values | all reproduced, thresholds keep margin |
+| host gprof level-2 mirror, 20k games | `aiGroupTerm` 6.31% self, `aiDistTerm` 15.32% self (174M calls) | `aiGroupTerm` 2.40% self; `aiDistTerm` inlined into the eval chain (no separate symbol) |
+| device disasm `aiGroupTerm` | 2 `call __divmodhi4` sites | 0 |
+| device disasm `visibleSuspects`/`aiExposureTerm` | shift-add loops | `lpm` SLOT_BIT reads / running bit, 0 shift loops |
+
+**Reading:** speed-only change — eval is bit-identical (the strict
+identity check above), so strength is unchanged by construction; the
+host wall-clock gain (−6.4%) understates the device gain, where the
+divmod calls and shift loops cost far more per eval than on x86. No
+outlier cells (nothing moved).
+
+**Verification:** `make all` 21,352 B flash (+22 B: +18 B SLOT_BIT table,
+net +4 B code), 880 B RAM (unchanged); `tests/run.sh` green — 3,580 +
+307 + 6,660 checks, 0 failures. Not measured: device/sim timing and the
+SP=1 stack probe (ai-performance plan step 7 — device pass pending).
+
+**Follow-up candidates (not done — need new profile evidence):** the
+remaining variable shifts inlined into `visibleSuspects` — `edgeOpenDir`'s
+`1u << dir` / `1u << (dir^2)` and `tileStreetMask`'s `1u << wallDir`
+(all range 0..3, short loops); `tokenFace`'s `tokenUp >> slot` and
+`forEachLegalAction`'s `tokensUsed >> t` (range 0..3). The host profile
+cannot price AVR shift loops; a device-side measurement (SERIAL logs)
+would decide whether a table pass is worth it.
