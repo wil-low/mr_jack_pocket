@@ -171,3 +171,39 @@ vs L1).
 `tests/run.sh` on `da8a4f1`: exit 0 — 3,247 checks, 0 failures, all 22
 threshold cells pass. Sketch build (`make all`): 21,902 B flash (67%),
 880 B RAM.
+
+
+---
+
+## 2026-12-19 — A/B: distance term at weight 0 vs 1 (removal test)
+
+**Question:** can `distW` (detective ring-step proximity) be eliminated to
+save the per-leaf computation? The CEM run scaled it 8 → 1, so it looked
+"effectively off".
+
+**Code:** `da8a4f1` on both sides — candidate weights `77 / 0 / 14 / 5 / 7`
+(distW 0) vs the shipped defaults `77 / 1 / 14 / 5 / 7` (distW 1), same
+`ai_tune.cpp` candidate-vs-baseline mirror games, level 4, both seats, 0
+timeouts.
+
+**Result (candidate = distW 0):**
+
+| Seed batch | Games | W−L |
+|------------|-------|-----|
+| 5000+      | 1024  | −34 |
+| 9000+      | 2048  | −126 |
+| 20000+     | 2048  | −106 |
+| **pooled** | **5120** | **−266 (z ≈ −3.7)** |
+
+**Verdict: no.** Weight 0 loses to weight 1 consistently across all three
+independent batches — the term carries real signal at weight 1 (alpha-beta
+flips close decisions on small leaf-score differences). The earlier
+"near-worthless / effectively off" reading of the 8 → 1 scaling was an
+overclaim; corrected in `doc/strategy.md`.
+
+**If the goal is speed, not removal:** the term's cost is the inner scan
+(9 tiles for Jack's slot + 3 detectives × 12 ring positions per eval, ×n
+suspect probes in the Investigator's expected-case eval). A precomputed
+`minRingSteps[ringPos][slot]` table (12×9 = 108 B PROGMEM) would cut the
+scan to 3 table lookups per eval with **bit-identical scores** — no
+re-tuning needed, verifiable against the current eval on the host.

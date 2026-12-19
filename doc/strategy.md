@@ -56,7 +56,7 @@ Investigator's tree no-peek, see below).
 |------|--------|---------|
 | suspects still face-up | table 30..250 | his shield, **convex**: the marginal grows as the count shrinks — ≤1 suspect is the Investigator's goal (§7), so the last suspects are worth most (`EVAL_SUSPECT_SHIELD`, progmem.h; replaces the old linear ×40, which mispriced the endgame) |
 | his hourglass count | × 77 + pacing | his goal; at hg ≥ 4 a bonus `7 × hg × turns-left` rewards converting early (§7/§8) |
-| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 1 | pressure proxy — **near-worthless at L4**: the 2026-12-19 CEM tuning drove the weight 8 → 1, i.e. effectively off (wall-blindness is moot at weight 1) |
+| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 1 | pressure proxy — the CEM tuning scaled it 8 → 1, but a 0-vs-1 A/B (5,120 held-out L4 games) shows removing it loses z ≈ −3.7: the term carries signal at any weight and stays |
 | LOS exposure | −14 × min(k, n−k) | k = face-up suspects in the union line of sight. The appeal flips the in-LOS set (not-visible claim) or its complement (visible claim), so the shield loss peaks near k = n/2 — Mr. Jack's tree steers away from it (scatter the suspects), the Investigator's minimisation steers towards it ("half light, half dark") |
 | detective grouping | −5 × pairwise ring gap | Mr. Jack prefers the detectives grouped, the Investigator's minimisation prefers them spread |
 
@@ -140,8 +140,9 @@ device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
   The gains are depth-4-specific (L2/L3 transfer neutral — the shipped
   game plays level 4). The `EVAL_SUSPECT_SHIELD` table is still an untuned
   initial value and is the remaining target for a second pass. The
-  distance term's wall-blindness (ring steps to the position that *could*
-  look at Jack's tile) is moot at its tuned weight of 1.
+  distance term was scaled 8 → 1 by the tuning, not removed: a 0-vs-1 A/B
+  over 5,120 held-out games shows removing it loses z ≈ −3.7 (see
+  `doc/ai-matrix-results.md`), so it stays — wall-blindness and all.
 - **The next turn's faces are never planned.** Under V2 the appeal is a
   forced transition that ends the line: the post-appeal position (the new
   turn's thrown/flipped faces included) is scored and nothing beyond it is
@@ -219,5 +220,5 @@ The harness (`tests/ai_tune.cpp` + `tests/tune_weights.py`) stays in the
 repo for the shield-table pass and any future re-tuning. Track 2 (the NN
 policy head) remains an option, but the tuning result lowers its expected
 value: the cheapest learned-strength levers are already taken, and the
-distance-term finding (a hand-designed term the tuner zeroed) is exactly
-the kind of mispricing a policy network would have to relearn.
+distance-term A/B (weight 1 still worth z ≈ +3.7 over weight 0) is exactly
+the kind of small-signal term a policy network would have to relearn.
