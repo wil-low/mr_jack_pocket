@@ -231,6 +231,53 @@ that would make it meaningful (~170k–1M) push late picks into multi-second
 search on AVR. Revisit only with a cheaper cost model (e.g. pruning-aware
 crossing) or a larger time budget.
 
+## Pick-order collapse proposal (considered 2026-12-19, NOT implemented): ascending token order for the same-player pair
+
+**Idea.** Each turn the second player makes two consecutive picks (picks 2
+& 3 of 4; rules §5.1/§5.2 state "order does not matter" for exactly these
+two). The search explores both orders as separate branches. Because the
+order cannot change the outcome, the tree can collapse them to a single
+canonical order — ascending token index — turning that two-ply window's
+ordered pairs into unordered pairs (roughly halving its branching).
+
+**Soundness — boards.** Every action pair reachable at picks 2 & 3 either
+commutes or is covered by a complementary target:
+- two Rotations: distinct tiles (the §5.3 same-tile ban), commute, and
+  `rotatedTiles` is identical in either order.
+- Rotation + Exchange: the only pair that does NOT commute when they share
+  a tile (rotate-then-swap ≠ swap-then-rotate). But every descending board
+  is hit by an ascending pair with a complementary rotation target — from
+  wallDirs (0,2), `Rotation(0,+1) → Exchange(0,1)` and
+  `Exchange(0,1) → Rotation(1,+1)` both reach `(2,1)`; symmetrically
+  `(3,0)`.
+- everything else commutes: detective moves (MoveX/Joker) are additive
+  mod 12; Alibi targets the drawn suspect by identity so its flip rides
+  through an Exchange; Rotation+Alibi touch disjoint fields.
+
+**Soundness — `rotatedTiles` is inert here.** The mask only does anything
+for the §5.3 same-tile ban, which needs two Rotations. `TOKEN_PAIRING`
+(progmem.h) puts Rotation on token 2 side A and Exchange on token 2 side B
+— the same token — so a token shows Rotation *or* Exchange, never both.
+Two Rotations up forces token 2 onto its Rotation face, putting Exchange
+down: **2 Rotations ⟹ no Exchange**, and **Exchange ⟹ at most 1 Rotation**
+(only token 3 can supply it). In the Rotation+Exchange case there is exactly
+one Rotation; once applied its token is consumed and no further Rotation is
+ever enumerated, so the mask bit is never read again. `aiEvaluate` never
+reads `rotatedTiles` (the only AI-side reader is `forEachLegalAction`,
+ai.cpp:411, move generation). The mask cannot diverge in any way that
+changes a legal-move set.
+
+**Verdict.** Ascending token order for the same-player pair is sound; the
+tree shrinks.
+
+**Open if revisited.** (1) apply at every minimax node where the same
+player picks twice (root `aiChooseMove` + inside `aiSearch`) or only at the
+root; (2) a host A/B of minimax value + root move with vs. without the
+restriction as a regression check before wiring it in.
+
+**Decision (2026-12-19): NOT implemented** — recorded only, per user
+instruction.
+
 ## Change history
 
 - **2026-12-19 — V2 implemented** (core.cpp/core.h): appeal demoted from
@@ -251,3 +298,9 @@ crossing) or a larger time budget.
   the throw lands on the cutoff); crossing-reset blow-up at picks 2–4
   (~55×–80,000×) and the 50k-budget depth rule (`D = min(L,k) + c_max`)
   recorded; deferred.
+- **2026-12-19 — pick-order collapse proposal considered, NOT implemented**
+  (see section above): collapse picks 2 & 3 (the second player's two
+  consecutive picks) to ascending token order; verified sound — boards
+  covered by complementary rotation targets, and `rotatedTiles` inert
+  because `TOKEN_PAIRING` makes two-Rotations and Exchange mutually
+  exclusive; recorded only, not implemented.
