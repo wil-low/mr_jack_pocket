@@ -405,3 +405,36 @@ validated (zero invalid moves/timeouts).
 
 **Verification:** `make all` clean (28,888 B flash, 1,114 B RAM);
 run.sh 3,580 + 307 + 6,656 checks, 0 failures.
+
+## Expert iteration round 1 (e994746 + b7fa1d7) — go/no-go re-measurement
+
+**Code under test:** e994746 (expert-iteration dataset mode) + b7fa1d7
+(weights from /tmp/nn_expert_r1.pt: EXPERT dataset — the NN policy level
+plays both sides, depth-4 teacher labels every pick; 10k games, seeds
+2000000.., 182121 rows; 300 epochs batch 256 lr 1e-3 GPU; val_top1
+0.138 / top3 0.287 on 1000 held-out games; per-tensor int8 export,
+degradation 0.134 -> 0.134, drop 0.000). Opponents: L0 / L4 at the same
+commits (core unchanged since e994746 apart from weights/tables).
+
+**Run:** `/tmp/mjp_ai_matrix`, 500 games per cell, seeds 1000-1499,
+both seats. Timeouts/invalid moves: 0 (2000 games).
+
+| Cell | NN wins / 500 | Real-dataset weights (4f714ba, same seeds) |
+|------|---------------|---------------------------------------------|
+| NN(7) vs L0, Investigator | 397 | 374 |
+| NN(7) vs L0, MrJack | 152 | 135 |
+| NN(7) vs L4, Investigator | 10 | 9 |
+| NN(7) vs L4, MrJack | 2 | 0 |
+
+32-game guard cells (run.sh, updated observations): NNvL0 26/32 + 13/32,
+NNvL4 0/32 + 0/32, mirror 19/13.
+
+**Reading:** still NO-GO vs L4 (12/1000 vs 9/1000 — noise-level change),
+but expert-iteration round 1 clearly improved the policy: val_top1
+0.061 -> 0.138 (2.2x) on the net's own play distribution, NNvL0
+Investigator 74.8% -> 79.4%, MrJack 27% -> 30.4% (still below the 50%
+random baseline on that seat). No metric regressed — per step 11 the
+loop continues (round 2 dataset generated from the round-1 net).
+
+**Verification:** `make all` clean (28,892 B flash, 1,114 B RAM);
+run.sh 3,580 + 307 + 6,660 checks, 0 failures.
