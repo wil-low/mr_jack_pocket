@@ -15,6 +15,7 @@ deduction board game. This file routes agents to the right documentation.
 | AI strength measurements — append-only log, commit hash per run | `doc/ai-matrix-results.md` |
 | AI search performance: host profile, hot spots, optimization steps | `doc/ai-performance-plan.md` |
 | AI-turn stalls — device-side cause RESOLVED (GBUC core millis bug, fixed + device-verified); sim cadence/UX findings + history | `doc/ai-turn-stalls-handoff.md` |
+| NN policy head (track 2): sizing, distillation plan, step-by-step build order (variant A first) | `doc/ml-plan.md` |
 | Build, run, simulate | below, § Build & Verify |
 
 ## Repository Map
@@ -29,6 +30,8 @@ doc/
                               known weaknesses and tuning notes
   ai-search-depth.md          AI search depth analysis: ply structure,
                               appeal handling, per-ply node counts
+  ml-plan.md                  NN policy head (track 2): variant A sizing,
+                              search-distillation plan, steps 1..12
   ai-matrix-results.md        append-only AI strength measurement log
                               (commit hash recorded for every run)
 assets/                       art assets for the port (PNGs -> progmem
