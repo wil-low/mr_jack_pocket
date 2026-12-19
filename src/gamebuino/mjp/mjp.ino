@@ -38,6 +38,18 @@ enum class Phase : uint8_t {
 
 Phase phase = Phase::Title;
 
+// The frame's ONE millis() read (refreshed at the top of each loop()
+// iteration after gb.update()): every gameplay timing decision uses it,
+// so all subsystems see the same "now" — no intra-frame skew between
+// the blink, the cadence checks and the timeouts. Fresh millis() reads
+// stay only where the frame stamp would be stale or wrong:
+// pickRandomSeed (boot entropy), blinkOn() (the blink must keep
+// animating during the blocking AI-search redraws), aiSearchYield
+// (redraw throttle across a multi-second search), the SEARCH-ms
+// measurement, and the AI replay cadence in aiEnsureSteps/aiStepDue
+// (the serial analyzer compares planned-vs-fired ms there).
+static uint32_t g_nowMs;
+
 // Plan step 22 — which side the human plays; the setup menu picks it and
 // the AI takes the other side.
 enum class HumanSide : uint8_t {
@@ -959,10 +971,10 @@ static void aiEnsureSteps() {
     // reads as the AI deliberating rather than a stall.
     if (!aiThinking) {
         aiThinking = true;
-        aiThinkNextMs = millis() + AI_THINK_PAUSE_MS;
+        aiThinkNextMs = g_nowMs + AI_THINK_PAUSE_MS;
         return;
     }
-    if ((int32_t)(millis() - aiThinkNextMs) < 0) return;
+    if ((int32_t)(g_nowMs - aiThinkNextMs) < 0) return;
     aiThinking = false;
     Move move;
     // Config by WHOSE turn it is (aiVsAi mode needs both sides' configs).
@@ -1068,7 +1080,7 @@ static void startAppeal() {
     appealTokenUp = gameState.tokenUp; // keep these faces until the appeal ends
     appealForWitnesses(&gameState, claim);
     appealJackTookToken = !claim; // unseen -> he takes the token
-    appealAtMs = millis();
+    appealAtMs = g_nowMs;
     // Appeal stinger: "A-ha!" when Jack is seen, low groan when not
     // (same channel-0 one-shot as the victory jingles).
     gb.sound.playPattern(claim ? patternAppealSeen : patternAppealHidden, 0);
@@ -1231,7 +1243,7 @@ static void startGame() {
 // available until then.
 static uint32_t gameOverAtMs;
 static void handleGameOver() {
-    if (aiVsAi && (uint32_t)(millis() - gameOverAtMs) >= AI_AUTO_MS) {
+    if (aiVsAi && (uint32_t)(g_nowMs - gameOverAtMs) >= AI_AUTO_MS) {
         startGame();
         return;
     }
@@ -1298,6 +1310,7 @@ void setup() {
 
 void loop() {
     if (gb.update()) {
+        g_nowMs = millis(); // the frame's one clock read (see decl)
         switch (phase) {
         case Phase::Title:
             // Only reachable if the menu exits without a pick; re-show.
@@ -1335,14 +1348,14 @@ void loop() {
                     || gb.buttons.pressed(BTN_RIGHT);
 #endif
                 ack = ack || (aiVsAi
-                                  && (uint32_t)(millis() - appealAtMs)
+                                  && (uint32_t)(g_nowMs - appealAtMs)
                                          >= AI_AUTO_MS); // bot demo: no waiting
                 if (ack) {
                     appealStage = AppealStage::Off;
                     resetPickCursor();
                     if (gameFinished(gameState)) {
                         phase = Phase::GameOver;
-                        gameOverAtMs = millis(); // aiVsAi auto-restart
+                        gameOverAtMs = g_nowMs; // aiVsAi auto-restart
                         // Victory jingles (top_cap patterns): the fast
                         // fanfare when P0 wins, the sad trombone when
                         // P1 does. In a human game P0 is whoever the
@@ -1381,11 +1394,11 @@ void loop() {
                 // and its stinger fire when APPEAL_PAUSE_MS elapses (or a
                 // button skips the wait).
                 appealStage = AppealStage::Pausing;
-                appealPauseAtMs = millis();
+                appealPauseAtMs = g_nowMs;
                 drawBoard(false);
             } else { // AppealStage::Pausing
                 // Wait out the beat; no input is read while it elapses.
-                if ((uint32_t)(millis() - appealPauseAtMs)
+                if ((uint32_t)(g_nowMs - appealPauseAtMs)
                     >= APPEAL_PAUSE_MS) {
                     startAppeal();  // manhunt over -> Appeal for Witnesses
                     drawAppealResult(); // show the outcome this frame
