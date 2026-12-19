@@ -207,3 +207,29 @@ suspect probes in the Investigator's expected-case eval). A precomputed
 `minRingSteps[ringPos][slot]` table (12×9 = 108 B PROGMEM) would cut the
 scan to 3 table lookups per eval with **bit-identical scores** — no
 re-tuning needed, verifiable against the current eval on the host.
+
+
+---
+
+## 2026-12-19 — aiDistTerm: precomputed MIN_RING_STEPS (speed, identical eval)
+
+**Change:** follow-up to the distance-term A/B above (removal rejected —
+the term stays). `aiDistTerm`'s inner scan (9-tile Jack-slot search + 3
+detectives × 12 ring positions per eval) is replaced by a precomputed
+`MIN_RING_STEPS[ringPos][slot]` PROGMEM table (12×9 = 108 B, derived from
+`RING_LOOK_SLOT`; `0xFF` = no ring position looks at the slot, i.e. slot 4
+— contributes 0, same as the scan). One table lookup per detective.
+Extends ai-performance plan step 5 (which had replaced the per-position
+`ringLook` calls with the RING_LOOK tables).
+
+**Verification (bit-identical eval required):**
+- `test_ringLookTable` extended: re-derives all 108 entries from
+  RING_LOOK_SLOT + the clockwise-step scan; 3,355 checks, 0 failures.
+- End-to-end identity: default-vs-default L4 games on seed batches
+  1000+/5000+/9000+/20000+ (both seats, 512 games each) + 5 ai_matrix
+  cells — pre/post outputs byte-identical.
+- Host speed: 2048-game L4 batch 8.66 s → 6.91 s (**−20%**), identical
+  results (1175/873). Investigator-side leaves pay it once per suspect
+  probe, so the device win should be at least as large.
+- `make all`: 21,930 B flash (+28 B net: +108 B table, −80 B scan code),
+  880 B RAM (unchanged).

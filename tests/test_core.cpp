@@ -263,8 +263,11 @@ static void fixtureOpen(GameState &s) {
 #define BIT(x) ((uint16_t)(1u << (x)))
 
 // AI performance plan step 5: the RING_LOOK_SLOT/RING_LOOK_DIR progmem
-// tables (aiDistTerm reads them instead of calling ringLook) must match
-// ringLook's geometry for all 12 positions.
+// tables (the geometry source for the AI eval distance term) must match
+// ringLook's geometry for all 12 positions, and MIN_RING_STEPS (the
+// precomputed per-(ringPos, slot) minimum aiDistTerm looks up) must
+// equal the scan it replaced: fewest clockwise steps from ringPos to any
+// position looking at slot, 0xFF when no position looks at the slot.
 static void test_ringLookTable() {
     for (uint8_t pos = 0; pos < RING_POSITIONS; pos++) {
         uint8_t slot, dir;
@@ -276,6 +279,23 @@ static void test_ringLookTable() {
             printf("  ringLookTable pos %u: table (%u,%u) vs ringLook (%u,%u)\n",
                    pos, pgm_read_byte(&RING_LOOK_SLOT[pos]),
                    pgm_read_byte(&RING_LOOK_DIR[pos]), slot, dir);
+        }
+    }
+    for (uint8_t ringPos = 0; ringPos < RING_POSITIONS; ringPos++) {
+        for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
+            uint8_t best = 0xFF;
+            for (uint8_t p = 0; p < RING_POSITIONS; p++) {
+                if (pgm_read_byte(&RING_LOOK_SLOT[p]) != slot) continue;
+                uint8_t steps =
+                    (uint8_t)((p + RING_POSITIONS - ringPos) % RING_POSITIONS);
+                if (steps < best) best = steps;
+            }
+            CHECK(pgm_read_byte(&MIN_RING_STEPS[ringPos][slot]) == best);
+            if (pgm_read_byte(&MIN_RING_STEPS[ringPos][slot]) != best) {
+                printf("  minRingSteps [%u][%u]: table %u vs scan %u\n", ringPos,
+                       slot, pgm_read_byte(&MIN_RING_STEPS[ringPos][slot]),
+                       best);
+            }
         }
     }
 }

@@ -92,11 +92,6 @@ void mjpEvalTuningInit(void) {
 #define EVAL_PACE_W EVAL_DEF_PACE_W
 #endif
 
-// Clockwise ring steps from `from` to `to` (moves are clockwise only).
-static uint8_t ringSteps(uint8_t from, uint8_t to) {
-    return (uint8_t)((to + RING_POSITIONS - from) % RING_POSITIONS);
-}
-
 // Circular ring distance between two ring positions (clockwise steps
 // either way round the ring, 0..RING_POSITIONS/2).
 static uint8_t ringGap(uint8_t a, uint8_t b) {
@@ -138,10 +133,13 @@ static int aiShieldTerm(uint8_t n) {
 // Detective proximity: each detective's clockwise ring steps to the
 // nearest ring position that looks at Mr Jack's tile (close detectives
 // pressure him). Reads jackIdentity — the caller decides who may peek.
-// Reads the RING_LOOK_SLOT/RING_LOOK_DIR progmem tables (ai-performance
-// plan step 5) instead of ringLook: same geometry, no per-position
-// branch chain on the hottest eval path. The host test asserts the
-// tables match ringLook for all 12 positions.
+// The per-(ringPos, slot) minimum is precomputed in MIN_RING_STEPS
+// (progmem.h, derived from RING_LOOK_SLOT; test_ringLookTable re-derives
+// every entry): one table lookup per detective instead of a 12-position
+// scan — bit-identical scores, ~12x fewer inner iterations on the hottest
+// eval path (the Investigator's expected-case eval pays it once per
+// suspect probe). 0xFF = no ring position looks at the slot -> the
+// detective contributes 0 (slot 4 is never looked at).
 static int aiDistTerm(const GameState &state) {
     uint8_t jackSlot = 0xFF;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
@@ -150,13 +148,9 @@ static int aiDistTerm(const GameState &state) {
     if (jackSlot == 0xFF) return 0;
     int score = 0;
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-        uint8_t best = 0xFF;
-        for (uint8_t p = 0; p < RING_POSITIONS; p++) {
-            if (pgm_read_byte(&RING_LOOK_SLOT[p]) != jackSlot) continue;
-            uint8_t steps = ringSteps(state.detectives[d], p);
-            if (steps < best) best = steps;
-        }
-        if (best != 0xFF) score += (int)best * EVAL_DIST_W;
+        uint8_t steps = pgm_read_byte(
+            &MIN_RING_STEPS[state.detectives[d]][jackSlot]);
+        if (steps != 0xFF) score += (int)steps * EVAL_DIST_W;
     }
     return score;
 }

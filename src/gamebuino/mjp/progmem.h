@@ -102,8 +102,8 @@ const uint8_t RING_SETUP[DETECTIVE_COUNT] PROGMEM = {11, 3, 7};
 // Ring look-up tables for the AI eval (ai-performance plan step 5):
 // (slot, dir) pair each ring position looks at — same geometry as
 // ringLook() in core.cpp (pos 0..2: S at slot pos; 3..5: W at 2,5,8;
-// 6..8: N at 8,7,6; 9..11: E at 6,3,0). aiDistTerm reads these tables
-// instead of calling ringLook per position; the host test
+// 6..8: N at 8,7,6; 9..11: E at 6,3,0). RING_LOOK_SLOT is the source for
+// MIN_RING_STEPS below (what aiDistTerm reads); the host test
 // test_ringLookTable (tests/test_core.cpp) asserts they stay in sync.
 // 12 + 12 bytes.
 // ---------------------------------------------------------------------------
@@ -112,6 +112,32 @@ const uint8_t RING_LOOK_SLOT[RING_POSITIONS] PROGMEM = {
 };
 const uint8_t RING_LOOK_DIR[RING_POSITIONS] PROGMEM = {
     2, 2, 2,  3, 3, 3,  0, 0, 0,  1, 1, 1,
+};
+
+// ---------------------------------------------------------------------------
+// Precomputed minimum ring steps for the AI eval distance term
+// (aiDistTerm): MIN_RING_STEPS[ringPos][slot] = the fewest clockwise ring
+// steps from ring position `ringPos` to a ring position that looks at
+// `slot`, derived from RING_LOOK_SLOT above (same geometry as ringLook in
+// core.cpp); 0xFF = no ring position looks at that slot (slot 4) and the
+// term contributes 0 for it. Replaces aiDistTerm's per-eval 12-position
+// scan with one lookup per detective — bit-identical scores, verified by
+// test_ringLookTable (tests/test_core.cpp), which re-derives every entry.
+// Generated offline from RING_LOOK_SLOT. 12*9 = 108 bytes.
+// ---------------------------------------------------------------------------
+const uint8_t MIN_RING_STEPS[RING_POSITIONS][TILE_COUNT] PROGMEM = {
+      0,   1,   2,  10, 255,   4,   8,   7,   5,  // ring pos 0
+     10,   0,   1,   9, 255,   3,   7,   6,   4,  // ring pos 1
+      9,  11,   0,   8, 255,   2,   6,   5,   3,  // ring pos 2
+      8,  10,   0,   7, 255,   1,   5,   4,   2,  // ring pos 3
+      7,   9,  10,   6, 255,   0,   4,   3,   1,  // ring pos 4
+      6,   8,   9,   5, 255,  11,   3,   2,   0,  // ring pos 5
+      5,   7,   8,   4, 255,  10,   2,   1,   0,  // ring pos 6
+      4,   6,   7,   3, 255,   9,   1,   0,  10,  // ring pos 7
+      3,   5,   6,   2, 255,   8,   0,  11,   9,  // ring pos 8
+      2,   4,   5,   1, 255,   7,   0,  10,   8,  // ring pos 9
+      1,   3,   4,   0, 255,   6,  10,   9,   7,  // ring pos 10
+      0,   2,   3,  11, 255,   5,   9,   8,   6,  // ring pos 11
 };
 
 // ---------------------------------------------------------------------------
