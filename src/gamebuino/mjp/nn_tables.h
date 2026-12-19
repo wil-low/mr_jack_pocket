@@ -24,25 +24,18 @@
 #define MJP_NN_TANH_OFFSET 512  // LUT window start (acc1 >= offset maps to 0)
 #define MJP_NN_OUT_SHIFT 10    // logit acc2 >> shift, rounded (+512), clamped
 
-// Bias folded into W1 units: round(b1 * sB1 / sW1), range [-10, 9].
+// Bias folded into W1 units: round(b1 * sB1 / sW1), range [-6, 8].
 const int8_t nnB1Fold[] PROGMEM = {
-       -2,     8,     1,   -10,    -2,    -1,    -5,    -9,     2,     1,     4,    -1,     6,     6,     2,     0,
-       -7,    -3,    -8,     9,     1,    -3,   -10,     1,    -7,    -5,     8,    -1,     8,    -3,    -1,     9
+       -6,    -1,     3,    -5,    -4,     3,    -1,     0,    -1,     8,     0,     1,     3,     1,     2,    -1,
+        0,     8,     0,     6,     2,     4,     4,     3,    -1,     2,     4,     3,    -1,     7,     7,     5
 };
 
-// Quantized tanh, interior buckets [64, 191] only: LUT[(acc1 + 512) >> 2 - 64], value = tanh(sW1 * acc) * 127. Buckets outside the range clamp to -127/127 (nn.cpp) — the saturated tail runs are not stored (128 B saved).
+// Quantized tanh, interior buckets [120, 135] only: LUT[(acc1 + 512) >> 2 - 120], value = tanh(sW1 * acc) * 127. Buckets outside the range clamp to -127/127 (nn.cpp) — the saturated tail runs are not stored (240 B saved).
 const int8_t nnTanhLut[] PROGMEM = {
-     -126,  -126,  -126,  -126,  -126,  -126,  -126,  -126,  -126,  -126,  -126,  -125,  -125,  -125,  -125,  -125,
-     -125,  -124,  -124,  -124,  -123,  -123,  -123,  -122,  -122,  -121,  -121,  -120,  -119,  -119,  -118,  -117,
-     -116,  -115,  -114,  -112,  -111,  -109,  -108,  -106,  -104,  -102,   -99,   -97,   -94,   -91,   -88,   -85,
-      -81,   -78,   -74,   -70,   -65,   -60,   -56,   -50,   -45,   -40,   -34,   -28,   -22,   -16,   -10,    -4,
-        2,     8,    15,    21,    27,    32,    38,    44,    49,    54,    59,    64,    68,    73,    77,    81,
-       84,    87,    91,    94,    96,    99,   101,   103,   105,   107,   109,   110,   112,   113,   114,   116,
-      117,   118,   118,   119,   120,   120,   121,   122,   122,   123,   123,   123,   124,   124,   124,   125,
-      125,   125,   125,   125,   125,   126,   126,   126,   126,   126,   126,   126,   126,   126,   126,   126
+     -126,  -125,  -123,  -119,  -111,   -96,   -69,   -29,    18,    61,    91,   109,   118,   123,   125,   126
 };
 
-#define MJP_NN_TANH_LO 64  // first stored bucket (acc1 + 512) >> 2
-#define MJP_NN_TANH_HI 191  // last stored bucket
+#define MJP_NN_TANH_LO 120  // first stored bucket (acc1 + 512) >> 2
+#define MJP_NN_TANH_HI 135  // last stored bucket
 
 #endif  // MJP_NN_TABLES_H

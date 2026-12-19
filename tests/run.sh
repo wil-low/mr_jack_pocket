@@ -97,8 +97,11 @@ $CXX -O2 -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
 # NN policy level (7 = AI_LEVEL_NN, ml-plan steps 7/9): smoke cells only,
 # NO win thresholds — weights are retrained every expert-iteration round
 # (step 11), so thresholds would churn; termination + no-crash is the
-# guard (mirror treatment). Observed values reflect the step-5 export
-# (200-game smoke dataset), NOT the real ~10k dataset (still pending).
+# guard (mirror treatment). Observed values reflect the real-dataset
+# retrain (10k games, seeds 1000000+, nn_real10k_300.pt export).
+# 500-game go/no-go: NNvL0 374/500 + 135/500, NNvL4 9/1000 (still NO-GO
+# vs L4 — expert iteration is the improvement path; see
+# doc/ai-matrix-results.md).
 /tmp/mjp_ai_matrix 7 0 32 0 1000      # observed 19/32
 /tmp/mjp_ai_matrix 7 0 32 1 1000      # observed  7/32
 /tmp/mjp_ai_matrix 7 4 32 0 1000      # observed  0/32

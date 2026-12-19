@@ -107,7 +107,8 @@ headroom is 474 B min at LEVEL=2, 355 B at LEVEL=3 and **234 B at LEVEL=4**
 device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
 
 NN policy level (`AI_LEVEL_NN = 7`, ml-plan step 8): the shipped sketch
-builds at **29118 B flash (90% of 32 KB)** and **1114 B RAM (54%)** —
+builds at **29118 B flash (90% of 32 KB)** and **1114 B RAM (54%)** (28888 B
+after the real-dataset retrain trimmed the tanh LUT interior to 16 entries) —
 within the expected ~21.3 + 6.4 KB, warning-clean at default and at
 `LEVEL=7 SP=1` (29174 B / 1116 B) and `LEVEL=7 SP=1 SERIAL=1 FAST=1`
 (31426 B / 1511 B, debug probes only). Stack headroom at LEVEL=7 and
