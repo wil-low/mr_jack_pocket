@@ -31,6 +31,10 @@ struct AIConfig {
 // path (aiSearch/forEachLegalAction) is untouched, and the cooperative
 // yield hook is not needed: inference is one non-recursive pass (~ms).
 // UI/menu selection of the level is a separate concern (ml-plan step 7).
+// The net itself is compiled only under MJP_NN (sketch: `make all
+// NN=1`; the host tests always define it). Without MJP_NN this level is
+// inert — aiChooseMove's NN dispatch is compiled out and the level
+// falls through to the search path (depth-capped).
 #define AI_LEVEL_NN 7
 
 // Plan step 15 — AI move choice (rules §5.1/§5.2). Chooses ONE action for

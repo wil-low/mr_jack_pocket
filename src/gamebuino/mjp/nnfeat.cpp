@@ -1,5 +1,9 @@
 #include "nnfeat.h"
 
+// NN input encoder — compiled only under MJP_NN (sketch default OFF,
+// `make all NN=1`; host tests always define it). Pairs with nn.cpp.
+#ifdef MJP_NN
+
 // ML plan step 1 (doc/ml-plan.md): compact NN input encoder. Pure logic,
 // no Arduino dependencies — compiled into the sketch and the host tests.
 // Slot layout and no-peek rule: nnfeat.h.
@@ -62,3 +66,4 @@ void mjpNnEncode(const GameState &state, Player seat, uint8_t *out) {
     }
     // Padding (MJP_NNF_PAD..127) stays zero.
 }
+#endif  // MJP_NN

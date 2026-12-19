@@ -1,7 +1,12 @@
 #include "ai.h"
 
+// NN policy head (ml-plan step 7): compiled only under MJP_NN. The
+// shipped game excludes it by default (sketch: `make all NN=1`; the host
+// tests always define it — see tests/run.sh).
+#ifdef MJP_NN
 #include "nn.h"
 #include "nnfeat.h"
+#endif
 #include "progmem.h"  // TOKEN_PAIRING, RING_LOOK_*, EVAL_SUSPECT_SHIELD
                       // (PROGMEM; host-safe)
 
@@ -617,6 +622,7 @@ static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
     }
 }
 
+#ifdef MJP_NN
 // NN policy level (ml-plan step 7): encode -> nnInfer -> mask with
 // isLegalMove -> argmax, ties through nextRandom (same reproducibility
 // contract as the search levels). The activation buffers are static
@@ -660,6 +666,7 @@ static void aiChooseMoveNN(GameState *state, Move *out) {
     }
     *out = bestMoves[nextRandom(state) % bestCount];
 }
+#endif  // MJP_NN
 
 // AI move choice (plan step 15). See ai.h for the contract: one action
 // for the current pick; level 0 = uniform random (via nextRandom);
@@ -671,12 +678,14 @@ static void aiChooseMoveNN(GameState *state, Move *out) {
 // seed; state->rng is advanced.
 void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
                   const AIHooks *hooks) {
+#ifdef MJP_NN
     if (config.level == AI_LEVEL_NN) {
         // NN policy level (ml-plan step 7). No yield hook: inference is
         // one non-recursive pass (~ms), no search tree to interleave.
         aiChooseMoveNN(state, out);
         return;
     }
+#endif
     Move moves[AI_MAX_MOVES];
     AiCollectCtx ctx;
     ctx.moves = moves;

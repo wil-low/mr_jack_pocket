@@ -1,5 +1,9 @@
 #include "nn.h"
 
+// NN policy head — compiled only under MJP_NN (sketch default OFF,
+// `make all NN=1`; host tests always define it). The weight/table
+// includes below are the bulk of the flash cost and drop out when off.
+#ifdef MJP_NN
 #include "nn_tables.h"
 #include "nn_weights.h"
 #include "nnfeat.h"
@@ -86,3 +90,4 @@ void nnInfer(const uint8_t *input, int8_t *out) {
         out[m] = nnComputeLogit(m);
     }
 }
+#endif  // MJP_NN

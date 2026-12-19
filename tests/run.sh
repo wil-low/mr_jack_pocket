@@ -10,7 +10,10 @@ CXX=${CXX:-g++}
 # (core.h test hooks; never defined in the sketch build).
 # -DMJP_NN_DATA exposes the NN root-score capture hook (ml-plan step 2;
 # the sketch build never defines it).
-$CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -DMJP_NN_DATA \
+# -DMJP_NN compiles the NN policy head (nn.cpp/nnfeat.cpp + the ai.cpp
+# wiring). The sketch excludes it by default (`make all NN=1`); every host
+# build below defines it so the tests always have the net available.
+$CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -DMJP_NN_DATA -DMJP_NN \
     -I ../src/gamebuino/mjp \
     test_core.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
     ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
@@ -18,7 +21,7 @@ $CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -DMJP_NN_DATA \
 /tmp/mjp_tests
 
 # NN input encoder (ml-plan step 1): tests/test_nnfeat.cpp.
-$CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
+$CXX -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
     test_nnfeat.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/nnfeat.cpp \
     -o /tmp/mjp_nnfeat_tests
 /tmp/mjp_nnfeat_tests
@@ -29,7 +32,7 @@ $CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
 # nnInfer reproduces an independent integer reference forward pass exactly.
 # The step-7 section wires aiChooseMove at AI_LEVEL_NN and checks it
 # against the reference argmax.
-$CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
+$CXX -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
     test_nn.cpp ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/core.cpp \
     ../src/gamebuino/mjp/nnfeat.cpp ../src/gamebuino/mjp/ai.cpp \
     -o /tmp/mjp_nn_tests
@@ -42,7 +45,7 @@ $CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
 # (header `source` word records the mode). -O2 (search trees). Smoke
 # runs: 2 games each mode, sanity checks inside nn_data.cpp (row count,
 # non-empty scores, no invalid moves).
-$CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -I ../src/gamebuino/mjp \
+$CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -DMJP_NN -I ../src/gamebuino/mjp \
     nn_data.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
     ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
     -o /tmp/mjp_nn_data
@@ -60,7 +63,7 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -I ../src/gamebuino/mjp \
 # the matrix slow unoptimized. Fixed seeds (seedBase + g, default 1000)
 # make every result reproducible; thresholds carry margin below the
 # observed wins and only fire on regressions. Any timeout/crash fails.
-$CXX -O2 -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
+$CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
     ai_matrix.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
     ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
     -o /tmp/mjp_ai_matrix

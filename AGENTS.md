@@ -80,6 +80,12 @@ playback serial logs, an AI level override; see
 cached objects (`build/flags.stamp`) — a reused `build/` silently keeps the
 PREVIOUS flags.
 
+The NN policy head (track 2) is NOT compiled into the sketch by default:
+`nn.cpp`/`nnfeat.cpp` and the `ai.cpp` wiring sit behind `-DMJP_NN`. Build
+it in with `make all NN=1` (pair with `LEVEL=7` to play it); the default
+build drops ~7.5 KB flash / 234 B RAM. Host tests always define `MJP_NN`
+(tests/run.sh).
+
 ## Git
 
 Never use `git add -A` — stage only the specific files you changed.
