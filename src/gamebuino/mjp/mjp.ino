@@ -269,7 +269,7 @@ static uint8_t shownTurn() {
 // the selected token's glyph and the appeal claim icon all blink on
 // this shared phase (unified so they can never drift apart).
 static bool blinkOn() {
-    return (millis() & 0x300u) != 0u;
+    return (millis() & 0x100u) != 0u;
 }
 
 static void drawBoard(bool appealShowing) {
