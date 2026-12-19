@@ -24,18 +24,19 @@
 #define MJP_NN_TANH_OFFSET 512  // LUT window start (acc1 >= offset maps to 0)
 #define MJP_NN_OUT_SHIFT 10    // logit acc2 >> shift, rounded (+512), clamped
 
-// Bias folded into W1 units: round(b1 * sB1 / sW1), range [-6, 8].
+// Bias folded into W1 units: round(b1 * sB1 / sW1), range [-8, 6].
 const int8_t nnB1Fold[] PROGMEM = {
-       -6,    -1,     3,    -5,    -4,     3,    -1,     0,    -1,     8,     0,     1,     3,     1,     2,    -1,
-        0,     8,     0,     6,     2,     4,     4,     3,    -1,     2,     4,     3,    -1,     7,     7,     5
+        1,    -1,     0,    -2,    -3,     3,     2,     2,     4,     4,     0,     2,     5,    -3,     0,    -3,
+        0,     0,    -3,     2,     3,    -1,    -2,     4,    -5,    -8,     4,     2,     4,     6,     3,     1
 };
 
-// Quantized tanh, interior buckets [120, 135] only: LUT[(acc1 + 512) >> 2 - 120], value = tanh(sW1 * acc) * 127. Buckets outside the range clamp to -127/127 (nn.cpp) — the saturated tail runs are not stored (240 B saved).
+// Quantized tanh, interior buckets [118, 137] only: LUT[(acc1 + 512) >> 2 - 118], value = tanh(sW1 * acc) * 127. Buckets outside the range clamp to -127/127 (nn.cpp) — the saturated tail runs are not stored (236 B saved).
 const int8_t nnTanhLut[] PROGMEM = {
-     -126,  -125,  -123,  -119,  -111,   -96,   -69,   -29,    18,    61,    91,   109,   118,   123,   125,   126
+     -126,  -126,  -125,  -123,  -120,  -114,  -104,   -86,   -60,   -25,    15,    52,    81,   100,   112,   119,
+      123,   125,   126,   126
 };
 
-#define MJP_NN_TANH_LO 120  // first stored bucket (acc1 + 512) >> 2
-#define MJP_NN_TANH_HI 135  // last stored bucket
+#define MJP_NN_TANH_LO 118  // first stored bucket (acc1 + 512) >> 2
+#define MJP_NN_TANH_HI 137  // last stored bucket
 
 #endif  // MJP_NN_TABLES_H
