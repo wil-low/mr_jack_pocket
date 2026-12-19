@@ -1,7 +1,7 @@
 # AI Strategy
 
-How the AI plays, as implemented in `core.cpp` (the AI section, plan step
-15/16). Ground truth for the rules it must respect is `doc/rules.md`;
+How the AI plays, as implemented in `ai.cpp`/`ai.h` (split out of
+`core.cpp`/`core.h`, plan step 15/16). Ground truth for the rules it must respect is `doc/rules.md`;
 the layer split is `doc/architecture.md`; the decision log is
 `progress.txt`.
 
