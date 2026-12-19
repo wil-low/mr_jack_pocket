@@ -56,6 +56,10 @@ DEPS= \
 	$(SRC_PATH)/ai.cpp \
 	$(SRC_PATH)/nnfeat.h \
 	$(SRC_PATH)/nnfeat.cpp \
+	$(SRC_PATH)/nn.h \
+	$(SRC_PATH)/nn.cpp \
+	$(SRC_PATH)/nn_weights.h \
+	$(SRC_PATH)/nn_tables.h \
 	$(SRC_PATH)/progmem.h \
 	$(SRC_PATH)/bitmap.h \
 	$(SRC_PATH)/bitmap_data.cpp

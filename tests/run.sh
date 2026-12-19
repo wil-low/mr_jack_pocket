@@ -22,6 +22,16 @@ $CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
     -o /tmp/mjp_nnfeat_tests
 /tmp/mjp_nnfeat_tests
 
+# Device NN inference (ml-plan step 6): the sketch's nn.cpp compiled for
+# the host (plain reads, static .bss activations) + host-mirror test:
+# nn_tables.h stays in sync with nn_weights.h, nnInfer reproduces an
+# independent integer reference forward pass exactly.
+$CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
+    test_nn.cpp ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/core.cpp \
+    ../src/gamebuino/mjp/nnfeat.cpp \
+    -o /tmp/mjp_nn_tests
+/tmp/mjp_nn_tests
+
 # NN dataset generator (ml-plan step 3): depth-4 teacher self-play,
 # one fixed-width row per pick (encoded input + seat + exact root scores
 # + teacher move). -O2 (search trees). Smoke run: 2 games, sanity checks
