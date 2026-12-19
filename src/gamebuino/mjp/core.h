@@ -299,9 +299,12 @@ Player currentPicker(const GameState &state);
 // the turn — aiChooseMove is not called then.
 //
 // level 0: uniformly random among the legal moves (random-play baseline).
-// level >= 1: alpha-beta minimax, one ply per pick (the appeal after the
-// 4th pick is a ply too — Mr Jack's claim decision); depth = config.depth,
-// or config.level when depth is 0 (capped). Evaluation reads the PUBLIC
+// level >= 1: alpha-beta minimax, one ply per pick. The appeal after the
+// 4th pick is NOT a ply: the shipped game makes no claim decision there
+// (the claim is always truthful), so it is a forced transition that ends
+// the line — the post-appeal position is scored, never searched further.
+// depth = config.depth, or config.level when depth is 0 (capped).
+// Evaluation reads the PUBLIC
 // state only on the Investigator side — expected case averaged over the
 // still face-up suspects, jackIdentity never peeked; the Mr Jack AI may
 // use it. Tie-breaks and level-0 picks go through nextRandom, so a game is

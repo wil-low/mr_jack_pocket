@@ -767,8 +767,12 @@ Player winner(const GameState &state) {
 
 // --- Plan step 15: AI skeleton (rules §5.1/§5.2 pick structure, §7/§8) ----
 
-// Search budget. One ply = one pick (the appeal after the 4th pick counts
-// as a ply too — Mr Jack's claim decision). Depth is capped so the
+// Search budget. One ply = one pick. The appeal is NOT a ply: the shipped
+// game makes no claim decision there (startAppeal takes isJackVisible —
+// always truthful), so it is a forced transition that ENDS the line — the
+// moment the 4th token is consumed it is applied to the child and the
+// post-appeal position is scored, never searched further (V2). Depth is
+// capped so the
 // recursion stays small on the ATmega328 (plan step 23 re-checks the stack).
 // The search frames stay small (handoff W1): moves are enumerated one at a
 // time through forEachLegalAction — no Move[AI_MAX_MOVES] scratch array in
@@ -1059,13 +1063,26 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
 // the depth horizon: the terminal check first (a finished game scores the
 // ply-adjusted win regardless of ply), then the evaluation. Calling this
 // at ply + 1 == depth removes the deepest aiSearch frame (handoff W1).
+//
+// The appeal (V2): when the move scored here is the 4th token of the turn,
+// the forced truthful appeal is applied to `state` FIRST — it is not a
+// decision and not a ply, so the line ends here — and the post-appeal
+// position is what gets terminal-checked and evaluated (rules §7 judges
+// the goals after the appeal; §8's continuation bit is set by it). Callers
+// that would otherwise recurse into aiSearch route completed-turn children
+// here instead (aiSearchBranch / aiChooseMove root loop), so aiSearch
+// never sees tokensUsed == 0xF. `state` is mutated in place —
+// every caller passes a local child snapshot.
 // noinline (LTO insurance, top_cap pattern): the recursion must call this,
 // never absorb it — see aiEvaluateCore.
-static __attribute__((noinline)) int aiLeafScore(const GameState &state,
+static __attribute__((noinline)) int aiLeafScore(GameState &state,
                                                  uint8_t ply, bool peek) {
 #ifdef MJP_SP_PROBE
     mjpProbeSp();  // deepest function on every path (handoff W1)
 #endif
+    if (state.tokensUsed == 0xF) {  // all 4 tokens consumed
+        appealForWitnesses(&state, isJackVisible(state));
+    }
     if (gameFinished(state)) {
         if (winner(state) == MrJack) return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);
@@ -1107,8 +1124,9 @@ static void *s_yieldCtx;
 static uint16_t s_yieldTick;
 
 // Apply one legal child move, score it (inline leaf at the depth horizon
-// — no deepest aiSearch frame, handoff W1) and fold it into alpha/beta.
-// Returns false on cutoff, true to continue the enumeration.
+// or on a completed turn — no deepest aiSearch frame, handoff W1) and fold
+// it into alpha/beta. Returns false on cutoff, true to continue the
+// enumeration.
 static bool aiSearchBranch(const Move &move, void *ctxp) {
     if (s_yieldFn && ++s_yieldTick >= AI_YIELD_NODES) {
         s_yieldTick = 0;
@@ -1118,7 +1136,12 @@ static bool aiSearchBranch(const Move &move, void *ctxp) {
     GameState child = *ctx->state;  // POD snapshot (design decision)
     if (!applyMove(&child, move)) return true;  // enumerated legal
     int score;
-    if ((uint8_t)(ctx->ply + 1) >= ctx->depth) {
+    // Completed turn (4th token) OR the depth horizon: score inline —
+    // aiLeafScore applies the forced truthful appeal for a completed turn
+    // and the line ends there (V2: the appeal is not a ply, nothing is
+    // searched past it). Only incomplete-turn children recurse.
+    if ((uint8_t)(ctx->ply + 1) >= ctx->depth ||
+        child.tokensUsed == 0xF) {
         score = aiLeafScore(child, (uint8_t)(ctx->ply + 1), ctx->peek);
     } else {
         score = aiSearch(&child, (uint8_t)(ctx->ply + 1), ctx->depth,
@@ -1155,9 +1178,11 @@ static bool aiCollectMove(const Move &move, void *ctxp) {
 
 // Alpha-beta minimax over single picks. `peek` allows reading jackIdentity
 // — only Mr Jack's own search may set it; the Investigator's tree
-// evaluates leaves through aiEvaluateExpected instead. The appeal node
-// (all 4 tokens consumed) is Mr Jack's claim decision: he maximises over
-// visible / not visible. Returns the score from Mr Jack's perspective.
+// evaluates leaves through aiEvaluateExpected instead. The appeal is not
+// a node here: aiSearchBranch routes completed-turn children (4th token)
+// to aiLeafScore, which applies the forced truthful appeal and ends the
+// line — this function never sees tokensUsed == 0xF (V2). Returns
+// the score from Mr Jack's perspective.
 static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
                     int alpha, int beta, bool peek) {
 #ifdef MJP_SP_PROBE
@@ -1169,35 +1194,6 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
     }
     if (ply >= depth) {
         return peek ? aiEvaluate(*state) : aiEvaluateExpected(*state);
-    }
-    if (tokensUsedCount(state->tokensUsed) == TOKEN_COUNT) {
-        // Appeal node: all 4 tokens consumed — Mr Jack claims visible or
-        // not visible (§6) and maximises over the two claims (he decides,
-        // whoever's tree this is). The claim's consequence (flips, turn
-        // token, new turn's tokens) lands in the child states; the appeal
-        // itself counts as one ply. One child buffer, reused for both
-        // claims; the horizon children are scored inline (handoff W1).
-        GameState child = *state;
-        appealForWitnesses(&child, true);
-        int best;
-        if ((uint8_t)(ply + 1) >= depth) {
-            best = aiLeafScore(child, (uint8_t)(ply + 1), peek);
-        } else {
-            best = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
-                            peek);
-        }
-        if (best >= beta) return best;  // cutoff: no branch beats this
-        child = *state;
-        appealForWitnesses(&child, false);
-        int score;
-        if ((uint8_t)(ply + 1) >= depth) {
-            score = aiLeafScore(child, (uint8_t)(ply + 1), peek);
-        } else {
-            score = aiSearch(&child, (uint8_t)(ply + 1), depth, alpha, beta,
-                             peek);
-        }
-        if (score > best) best = score;
-        return best;
     }
     // Move loop via the visitor — one move at a time, no scratch array in
     // this frame (handoff W1). alpha/beta are folded in place by the
@@ -1324,9 +1320,11 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
         GameState child = *state;
         if (!applyMove(&child, moves[i])) continue;
         int score;
-        if (depth <= 1) {
-            // ply 1 is already at the horizon — score the child inline,
-            // no recursion (handoff W1)
+        // ply 1 already at the horizon, OR the root move completed the
+        // turn: score inline — aiLeafScore applies the forced truthful
+        // appeal for a completed turn and the line ends there (V2). Only
+        // incomplete-turn children recurse into aiSearch.
+        if (depth <= 1 || child.tokensUsed == 0xF) {
             score = aiLeafScore(child, 1, peek);
         } else if (best == (maximizing ? -AI_INF : AI_INF)) {
             // First child: full window (no bound to narrow against yet).
