@@ -233,3 +233,93 @@ Extends ai-performance plan step 5 (which had replaced the per-position
   probe, so the device win should be at least as large.
 - `make all`: 21,930 B flash (+28 B net: +108 B table, −80 B scan code),
   880 B RAM (unchanged).
+
+## 2026-12-19 — No-op Exchange + crossing-rotation pruning (threshold matrix + 500-game A/B)
+
+**Change:** `70bf11e` + `20d5033` (base `218f5d7`). `forEachLegalAction`
+now skips exchange pairs that leave the board unchanged
+(`mjpExchangeNoOp`: Empty-side-up tiles compare wallDir only, hidden
+suspect ignored, the crossing never interchangeable) and rotations of
+the crossing tile (no wall → nothing visible changes). Both keep a
+playability fallback (one no-op pair / the crossing's rotations when
+they are the only option). Human UI untouched. Rationale: subtrees
+over positions identical to the parent's burn CPU for nothing, and
+Exchange (36 pairs) is already the worst branch factor.
+
+**Run:** threshold-guarded matrix via `tests/run.sh` — 32 games per
+cell (16 for the L4 ladder, 8 for the depth-5 smoke), seedBase 1000,
+both seats. Timeouts: 0 in every cell.
+
+| Cell | previous observed | new observed |
+|------|-------------------|--------------|
+| L1 vs L0, Investigator | 26/32 | 28/32 |
+| L1 vs L0, MrJack | 27/32 | 28/32 |
+| L2 vs L0, Investigator | 32/32 | 32/32 |
+| L2 vs L0, MrJack | 30/32 | 29/32 |
+| L3 vs L0, Investigator | 32/32 | 31/32 |
+| L3 vs L0, MrJack | 29/32 | 30/32 |
+| L4 vs L0, Investigator | 32/32 | 32/32 |
+| L4 vs L0, MrJack | 32/32 | 32/32 |
+| L1v1 mirror, Inv seat | 21/32 | 20/32 |
+| L2v2 mirror, Inv seat | 23/32 | 27/32 |
+| L2v1, Investigator | 30/32 | 31/32 |
+| L2v1, MrJack | 24/32 | 25/32 |
+| L3v1, Investigator | 32/32 | 32/32 |
+| L3v1, MrJack | 28/32 | 29/32 |
+| L3v2, Investigator | 29/32 | 30/32 |
+| L3v2, MrJack | 14/32 | 14/32 |
+| L4v1, both seats | 16/16 | 16/16 |
+| L5 vs L1 smoke, both seats | 8/8 | 8/8 |
+
+**Reading:** every cell within noise of the previous run and every
+threshold keeps its margin (tightest: L3v0-Inv 31 vs 27, L2v0-Jack 29
+vs 24). The 2v2 mirror seat bias moved 23/9 → 27/5 — mirror games are
+the same games read from the other seat, and at 32 games the spread is
+noise, consistent with the step-16 no-threshold treatment of mirrors.
+`tests/run.sh` observed comments refreshed.
+
+### A/B vs the last recorded tree (500 games per cell)
+
+**Code:** `218f5d7` (pre-pruning, the tree behind the previous observed
+values) vs `20d5033`. Identical `ai_matrix.cpp` and `core.cpp`/`core.h`
+(verified byte-identical), `-O2` host builds, one binary per tree,
+same cells and seeds. 20 cells × 500 games (seeds 1000–1499) + the
+L5v1 smoke at 64 games. Timeouts: 0 everywhere.
+
+| Cell (seat) | 218f5d7 | 20d5033 | Δ |
+|-------------|---------|---------|---|
+| L1 vs L0 (Inv) | 479 | 479 | 0 |
+| L1 vs L0 (Jack) | 349 | 350 | +1 |
+| L2 vs L0 (Inv) | 498 | 493 | −5 |
+| L2 vs L0 (Jack) | 454 | 439 | **−15** |
+| L3 vs L0 (Inv) | 500 | 496 | −4 |
+| L3 vs L0 (Jack) | 471 | 476 | +5 |
+| L4 vs L0 (Inv) | 500 | 500 | 0 |
+| L4 vs L0 (Jack) | 491 | 493 | +2 |
+| L1v1 mirror (Inv seat) | 295 | 295 | 0 |
+| L2v2 mirror (Inv seat) | 350 | 354 | +4 |
+| L2v1 (Inv) | 455 | 456 | +1 |
+| L2v1 (Jack) | 393 | 396 | +3 |
+| L3v1 (Inv) | 493 | 494 | +1 |
+| L3v1 (Jack) | 455 | 455 | 0 |
+| L3v2 (Inv) | 468 | 470 | +2 |
+| L3v2 (Jack) | 229 | 234 | +5 |
+| L4v1 (Inv) | 498 | 498 | 0 |
+| L4v1 (Jack) | 468 | 472 | +4 |
+| L5v1 smoke (Inv) | 64/64 | 64/64 | 0 |
+| L5v1 smoke (Jack) | 63/64 | 63/64 | 0 |
+
+Totals over the 10,000 played games: 7973 → 7977 wins (Δ +4, z ≈ 0.06)
+— strength-neutral, as intended: pruning only drops subtrees whose
+board is identical to the parent's, so the search gets cheaper without
+changing what the tree can prove, modulo cutoff/tie-break drift.
+
+The single cell beyond 2σ, L2 vs L0 MrJack (−15, ≈2.2σ), was re-run on
+a fresh seed batch (500 games, seeds 5000–5499): old 445 / new 442
+(Δ −3). Across both batches the cell sits at 899 → 881 of 1000
+(z ≈ −1.8 over 20 inspected cells) — chance-level, no action taken.
+
+**Verification:** `make all` clean (22,176 B flash, 880 B RAM);
+`tests/run.sh` 3,355 checks, 0 failures. No device/sim timing measured
+for this change — the CPU saving is structural (fewer enumerated
+children), not yet measured end-to-end.
