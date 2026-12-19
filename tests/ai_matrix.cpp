@@ -17,6 +17,11 @@
 // Seat: swap=1 makes the AI play Mr. Jack (even-turn starter), the
 // default seat is the Investigator. Win attribution: winner() once
 // gameFinished().
+//
+// Levels are plain integers: 1-5 are search depths, 0 is random, and
+// 7 = AI_LEVEL_NN (the int8 policy net, ml-plan steps 7/9). NN cells
+// carry no win thresholds — weights are retrained each expert-iteration
+// round (ml-plan step 11), so only termination + no-crash is guarded.
 #include "core.h"
 #include "ai.h"
 
