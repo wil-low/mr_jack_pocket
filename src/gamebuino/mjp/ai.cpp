@@ -1,5 +1,7 @@
 #include "ai.h"
 
+#include "nn.h"
+#include "nnfeat.h"
 #include "progmem.h"  // TOKEN_PAIRING, RING_LOOK_*, EVAL_SUSPECT_SHIELD
                       // (PROGMEM; host-safe)
 
@@ -615,8 +617,53 @@ static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
     }
 }
 
+// NN policy level (ml-plan step 7): encode -> nnInfer -> mask with
+// isLegalMove -> argmax, ties through nextRandom (same reproducibility
+// contract as the search levels). The activation buffers are static
+// .bss — the plan's ~234 B activation budget (128 input + 32 hidden in
+// nn.cpp + 74 logits): they must never ride aiChooseMove's frame, which
+// is live for the whole search chain in the search levels (the SP probe
+// baseline is measured there). Safe: aiChooseMove is never reentrant
+// and the NN path never runs concurrently with itself.
+static uint8_t s_nnInput[MJP_NN_INPUT_SIZE];
+static int8_t s_nnLogits[MJP_MOVE_COUNT];
+
+static void aiChooseMoveNN(GameState *state, Move *out) {
+    // Seat from the picking side; the encoder zeroes the secret block
+    // for the Investigator (no-peek, nnfeat.h).
+    mjpNnEncode(*state, currentPicker(*state), s_nnInput);
+    nnInfer(s_nnInput, s_nnLogits);
+    // Mask the 74 logits with isLegalMove (the state-reachable set; the
+    // enumeration-level pruning of no-op exchanges / crossing rotations
+    // does not apply here — the net scores every legal move). First-max
+    // in move-id order; every tied best goes into the tie list and
+    // nextRandom picks among them.
+    int8_t best = -128;
+    uint8_t bestMoves[MJP_MOVE_COUNT];
+    uint8_t bestCount = 0;
+    for (uint8_t m = 0; m < MJP_MOVE_COUNT; m++) {
+        if (!isLegalMove(*state, (Move)m)) continue;
+        int8_t logit = s_nnLogits[m];
+        if (logit > best) {
+            best = logit;
+            bestCount = 0;
+        }
+        if (logit == best && bestCount < MJP_MOVE_COUNT) {
+            bestMoves[bestCount++] = m;
+        }
+    }
+    if (bestCount == 0) {
+        // No legal move — same contract as the search path's count == 0
+        // (the appeal ends the turn; callers replaying it are no-ops).
+        *out = MJP_MOVE_INVALID;
+        return;
+    }
+    *out = bestMoves[nextRandom(state) % bestCount];
+}
+
 // AI move choice (plan step 15). See ai.h for the contract: one action
 // for the current pick; level 0 = uniform random (via nextRandom);
+// level AI_LEVEL_NN = the int8 policy net (ml-plan step 7, no search);
 // level >= 1 = alpha-beta to depth = config.depth (or config.level when
 // depth is 0, capped at AI_MAX_DEPTH). Only Mr Jack's own search peeks at
 // jackIdentity; the Investigator's tree uses the expected-case evaluation.
@@ -624,6 +671,12 @@ static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
 // seed; state->rng is advanced.
 void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
                   const AIHooks *hooks) {
+    if (config.level == AI_LEVEL_NN) {
+        // NN policy level (ml-plan step 7). No yield hook: inference is
+        // one non-recursive pass (~ms), no search tree to interleave.
+        aiChooseMoveNN(state, out);
+        return;
+    }
     Move moves[AI_MAX_MOVES];
     AiCollectCtx ctx;
     ctx.moves = moves;

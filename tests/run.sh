@@ -13,6 +13,7 @@ CXX=${CXX:-g++}
 $CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -DMJP_NN_DATA \
     -I ../src/gamebuino/mjp \
     test_core.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
+    ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
     -o /tmp/mjp_tests
 /tmp/mjp_tests
 
@@ -22,13 +23,15 @@ $CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
     -o /tmp/mjp_nnfeat_tests
 /tmp/mjp_nnfeat_tests
 
-# Device NN inference (ml-plan step 6): the sketch's nn.cpp compiled for
-# the host (plain reads, static .bss activations) + host-mirror test:
-# nn_tables.h stays in sync with nn_weights.h, nnInfer reproduces an
-# independent integer reference forward pass exactly.
+# Device NN inference (ml-plan step 6) + AI wiring (step 7): the sketch's
+# nn.cpp + ai.cpp compiled for the host (plain reads, static .bss
+# activations) + tests: nn_tables.h stays in sync with nn_weights.h, and
+# nnInfer reproduces an independent integer reference forward pass exactly.
+# The step-7 section wires aiChooseMove at AI_LEVEL_NN and checks it
+# against the reference argmax.
 $CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
     test_nn.cpp ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/core.cpp \
-    ../src/gamebuino/mjp/nnfeat.cpp \
+    ../src/gamebuino/mjp/nnfeat.cpp ../src/gamebuino/mjp/ai.cpp \
     -o /tmp/mjp_nn_tests
 /tmp/mjp_nn_tests
 
@@ -38,7 +41,8 @@ $CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
 # inside nn_data.cpp (row count, non-empty scores, no invalid moves).
 $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -I ../src/gamebuino/mjp \
     nn_data.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
-    ../src/gamebuino/mjp/nnfeat.cpp -o /tmp/mjp_nn_data
+    ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
+    -o /tmp/mjp_nn_data
 /tmp/mjp_nn_data /tmp/mjp_nn_data_smoke.bin 2 900000
 # Full dataset (parallel shards, one per seed range, then concatenate
 # keeping only the first file's 32-byte header — see nn_data.cpp header
@@ -52,6 +56,7 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -I ../src/gamebuino/mjp \
 # observed wins and only fire on regressions. Any timeout/crash fails.
 $CXX -O2 -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
     ai_matrix.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
+    ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
     -o /tmp/mjp_ai_matrix
 
 # usage: ai_matrix <aiLevel> <oppLevel> <games> [swap] [seedBase] [minWins]

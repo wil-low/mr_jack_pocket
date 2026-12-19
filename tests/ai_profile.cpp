@@ -3,7 +3,9 @@
 // part of the sketch build). Usage:
 //
 //   g++ -O2 -pg -g -std=c++17 -I ../src/gamebuino/mjp ai_profile.cpp \
-//       ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp -o /tmp/mjp_profile
+//       ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
+//       ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
+//       -o /tmp/mjp_profile
 //   cd /tmp && ./mjp_profile [level] [games] [seedBase]
 //   gprof ./mjp_profile gmon.out | head -40
 //

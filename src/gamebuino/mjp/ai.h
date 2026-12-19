@@ -20,6 +20,19 @@ struct AIConfig {
                    // (capped by the AI's internal maximum)
 };
 
+// ML plan step 7 (doc/ml-plan.md): the NN policy level — variant A's
+// int8 net (nn.h) picks the move. Kept OUTSIDE the numeric search levels
+// 0..6 (0 = random, 1..6 = alpha-beta depth) so every existing config
+// and measurement keeps its meaning. When selected, `depth` is ignored:
+// the state is encoded for the picking seat (nnfeat.h — no-peek is the
+// encoder's job), nnInfer runs, the 74 logits are masked with
+// isLegalMove, argmax picks the move and nextRandom breaks ties (the
+// same reproducibility contract as the search levels). The recursion
+// path (aiSearch/forEachLegalAction) is untouched, and the cooperative
+// yield hook is not needed: inference is one non-recursive pass (~ms).
+// UI/menu selection of the level is a separate concern (ml-plan step 7).
+#define AI_LEVEL_NN 7
+
 // Plan step 15 — AI move choice (rules §5.1/§5.2). Chooses ONE action for
 // the current pick of the current turn (pick order: starter, other, other,
 // starter — the same structure isLegalMove encodes): the caller applies the

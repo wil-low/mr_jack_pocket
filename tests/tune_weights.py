@@ -52,6 +52,8 @@ def build_binary():
         os.path.join(HERE, "ai_tune.cpp"),
         os.path.join(SRC, "core.cpp"),
         os.path.join(SRC, "ai.cpp"),
+        os.path.join(SRC, "nn.cpp"),
+        os.path.join(SRC, "nnfeat.cpp"),
         "-o", out,
     ]
     subprocess.run(cmd, check=True)
