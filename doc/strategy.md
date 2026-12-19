@@ -337,9 +337,71 @@ Caveats:
   the appeal. Start with depth-4 labels (cheap, big dataset); if the net
   underperforms, try depth-5/6 labels on a smaller dataset. The shipped
   search caps at `AI_MAX_DEPTH 6` anyway — depth 8 would need a host-only
-  deeper config.
+  deeper config. Full feasibility analysis, cost model and the phantom-turn
+  concern: § "Depth-8 two-turn teacher idea" below.
 - **Data volume**: ~32 labeled picks per game; host depth-4 search is
   ~0.1–0.3 s/pick, so ~10k games ≈ one overnight run (parallelizable) —
   enough for a first model; expert iterations grow coverage from there.
 - **No-peek** still applies: Investigator-seat inputs stay public-info-only
   (the zeroed secret block, § Policy-network design estimate).
+### Depth-8 two-turn teacher idea (2026-12-19, recorded — NOT built)
+
+Idea (user): a **depth-8 teacher** that searches **two whole turns** (8 picks)
+instead of one, used only to generate NN distillation labels on the host.
+Recorded here after a feasibility read of `ai.cpp`/`core.cpp`; stopped before
+implementation by user decision. Nothing is wired for this today.
+
+**Why host-only is the right scope.** The teacher runs during data generation,
+not per-move on the device, so the AVR stack is not a constraint. Depth-8
+recursion is ~2x deeper than depth-4; the host stack handles it, the 2 KB AVR
+stack would not. Any deeper cap must stay gated to host builds — `AI_MAX_DEPTH
+6` in `ai.cpp` exists as that AVR guard.
+
+**What it would take (two changes).** (1) A host-only higher depth cap (compile
+flag), sketch unchanged at 6. (2) The substantive one: make the appeal a
+**transition into the next turn** when depth budget remains, instead of a
+line-terminator. Under V2 `aiLeafScore` applies the appeal and ends the line;
+for depth-8 a completed-turn child with depth left must apply the appeal and
+recurse into the next turn rather than score inline. `mjpAiRootScores` already
+takes a configurable `AIConfig`, so the teacher's depth is a parameter and most
+plumbing exists.
+
+**Cost — the big unknown, not a number we can derive from code.** Depth-4 = one
+turn, ~0.4 ms/pick on host today. Depth-8 = two turns, and the second turn's
+search **multiplies over** the first turn's post-appeal leaves — multiplicative,
+not additive. The exact factor depends on how hard alpha-beta prunes a tree this
+wide; measure it on a ~100-position sample before any large run. A 10k-game
+dataset (~198k picks) that takes ~74 s at depth-4 could become hours-to-a-day.
+
+**The phantom-turn concern — the reason V2 ended the line at the appeal.**
+- The appeal throws the next turn's tokens via `nextRandom` — genuinely random
+  (`appealForWitnesses`: odd turn -> random throw, even turn -> flip
+  `tokenUp ^ 0xF`).
+- At depth-4 the throw never touches the leaf score (the eval ignores token
+  faces), so ending the line at the appeal was safe.
+- At depth-8 the search continues into turn 2, and turn 2's legal moves depend
+  on the thrown faces — so the throw outcome **changes the teacher's scores**.
+- But the NN input (`nnfeat`) encodes only the **current** `tokenUp` (slots
+  80..83), never a future throw. Part of the teacher's reasoning is therefore
+  **not observable from the NN's input** — the net is asked to predict a value
+  that depends on information it cannot see.
+- Parity nuance (milder than it sounds): an **odd**-turn start makes turn 2 an
+  even turn -> deterministic flip, no RNG. An **even**-turn start makes turn 2
+  odd -> random throw. So the blur is real but not uniform across picks.
+- This is exactly the "phantom next turn" V2 was designed to avoid.
+
+**Value is genuinely uncertain.** The extra lookahead could give the teacher
+richer cross-turn strategy; the phantom component could blur the training
+signal. Empirical question, not settleable by reading code.
+
+**Bounded experiment if revisited.** (1) Implement the host-gated depth-8
+teacher (both changes). (2) Measure the real node explosion on ~100 positions
+before any large run. (3) If tolerable, generate a small depth-8 dataset (~1k
+games), train an NN, compare against the depth-4 teacher's NN on the same
+holdout + matrix. (4) Decide on the evidence. Open sub-decision from that day:
+accept the phantom blur (net averages it out) vs. avoid random-turn lookahead
+(skip cross-turn search when the next turn's faces would be random).
+
+**Status:** recorded 2026-12-19, not built (user decision to stop). Track-2 NN
+remains at the round-1 expert-iteration weights (val_top1 0.138, still NO-GO
+vs L4) — see doc/ai-matrix-results.md.
