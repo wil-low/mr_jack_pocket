@@ -234,14 +234,22 @@ MoveX 10 + Joker 4 + Rotation 27 + Exchange 36 + Alibi 1). At inference
 mask with `isLegalMove` (per-state reachable set is ≤ 67,
 `AI_MAX_MOVES`) and argmax; ties via `nextRandom` for seed reproducibility.
 
-**Input** — two encodings, both derived from the `GameState` fields:
+**Input** — two encodings, both derived from the `GameState` fields. The
+bits below are **explicit slots, not packed bytes**: every listed bit is
+its own input element (int8 holding 0 or 1), one byte per slot in the
+128-element input vector (`nnfeat.h` / `nnInfer`, `doc/ml-plan.md` step 1)
+— no bit-packing. Packed bytes would shrink the vector ~8× and W1 with it,
+but force shift/mask unpacking on the AVR and mix field semantics across
+byte boundaries; the sizes below assume one slot per bit.
 
 - *Compact bit encoding (~128 inputs)*: 9 tiles × 7 bits (suspect 4 +
   wallDir 2 + suspectUp 1) = 63; detectives 3 × ring pos 4 = 12; turn 4 +
   picker 1; tokenUp 4 + tokensUsed 4 + rotatedTiles 9; hourglassesSeen 4 +
   Jack hourglasses 3; suspects-up count 4 + LOS mask 9; jackSeen +
-  continuing; jackIdentity 4 (Jack seat only). Totals ~123, pad to 128.
-- *One-hot encoding (~234 inputs)*: tiles 14 × 9 = 126 (suspect one-hot 9
+  continuing; jackIdentity 4 (Jack seat only). Totals ~123 slots, pad to
+  128 input elements.
+- *One-hot encoding (~234 inputs)* — same explicit-slot convention: tiles
+  14 × 9 = 126 (suspect one-hot 9
   + wall 4 + up 1); detectives 12 × 3 = 36; turn 8; picker 1; tokenUp 4;
   tokensUsed 4; rotated 9; hgSeen 9; Jack hg 7; count 10; LOS 9; flags 2;
   jackIdentity 9. Trains better on an int8 MLP.
