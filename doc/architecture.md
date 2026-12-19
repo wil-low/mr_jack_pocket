@@ -180,10 +180,19 @@ core vs the yield change): min headroom **240 → 196 B** (mean 289 → 256)
 — the chain costs ≈ 44 B at the deepest point; zero-frame searches
 12/49 → 0/43; move sequences identical.
 
-Measurement platform: the browser sim's AtmelProcessor enters an
-emulated-CPU TypeError loop on this sketch at LEVEL=4 (pure HEAD included)
-— use `~/prj/nextui/gamebuino-classic-libretro` instead: `tests/hostview
-build/gbuc_libretro.so <hex> 4096 <out> --opts "gbuc_logging=On"` mirrors
+Browser-sim AI battles at LEVEL=4 previously entered an emulated-CPU
+TypeError loop (wild RETs popping string-data addresses). 2026-12-19 trace:
+the trigger is the emulator's Timer1 compare (sound) ISR delivery — frame
+slots get overwritten within seconds of a battle; real hardware is
+unaffected and the exact overwrite was not pinned down. The patched sim
+(`~/Arduino/Simbuino4Web-patched/Index_files/AtmelProcessor.js`) now carries
+`SIM_SUPPRESS_TIMER1_SOUND_IRQ = true` in `CheckInterrupts`, which makes
+LEVEL=4 AI battles run clean in the browser sim (3+ min verified; the sim is
+silent — set the flag to false to restore sound). Keep `?v=N` cache-busting
+on the AtmelProcessor.js `<script>` tag when editing the sim JS. Numbers
+for LEVEL=4 still come from the libretro harness:
+`~/prj/nextui/gamebuino-classic-libretro`: `tests/hostview
+build/gbuc_libretro.so <hex> 4096 <out-dir> --opts "gbuc_logging=On"` mirrors
 the sketch's serial TX to stderr as `gbuc: usart tx: <line>`; strip the
 prefix and feed `tools/mjp_serial_analyze.py`.
 Determinism: identical move sequences vs the pre-W1 code over levels 1-4
