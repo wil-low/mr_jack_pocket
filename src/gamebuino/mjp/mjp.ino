@@ -1,4 +1,5 @@
 #include "core.h"
+#include "ai.h"
 #include "progmem.h"
 #include "bitmap.h" // generated from art/*.png by tools/png2progmem.py
 #include <Gamebuino.h>
@@ -17,15 +18,15 @@
 #endif
 
 // Mr Jack Pocket — Gamebuino UI layer: phase state machine, input,
-// rendering. All game logic lives in core.h/core.cpp.
+// rendering. All game logic lives in core.h/core.cpp + ai.h/ai.cpp.
 
 extern const uint8_t font3x5[]; // 3x5 font (digits), part of the library
 
 Gamebuino gb;
 GameState gameState; // omniscient state; UI must mask Mr Jack's secrets
-extern uint16_t g_mjpMinHeadroom; // TEMP stack probe, core.cpp
+extern uint16_t g_mjpMinHeadroom; // TEMP stack probe, ai.cpp
 #ifdef MJP_SP_PROBE
-extern "C" void mjpProbeSp(); // core.cpp: lowest SP seen (SP=1 builds)
+extern "C" void mjpProbeSp(); // ai.cpp: lowest SP seen (SP=1 builds)
 #endif
 
 enum class Phase : uint8_t {
@@ -99,7 +100,7 @@ static uint8_t helpPage;
 //     draws may add more than the visible count.
 //   HIDDEN from a Mr Jack human: never render hints about what the AI
 //     Investigator infers (its search evaluates the expected case over the
-//     remaining suspects, core.cpp — it never peeks jackIdentity). The LOS
+//     remaining suspects, ai.cpp — it never peeks jackIdentity). The LOS
 //     set itself only becomes public through the appeal flips (rules §6).
 //     Nothing may preview it.
 // AUDIT (step 21): drawAppealResult shows the CLAIM only. The sole
@@ -455,7 +456,7 @@ static void drawHud() {
 
 // AI config for the side the AI plays (plan step 22: whichever side the
 // human did not pick). Same budget both sides for now — the Investigator
-// search never peeks jackIdentity (expected-case evaluation, core.cpp).
+// search never peeks jackIdentity (expected-case evaluation, ai.cpp).
 // Depth kept low on purpose: the search chain is stack-bound on the
 // ATmega328 (see doc/architecture.md "AI stack budget (handoff W1)"; only
 // aiChooseMove keeps the move scratch array (67 × 1 B — moves are
@@ -918,7 +919,7 @@ static void applyAiStep(uint8_t idx) {
 // directly so the game never stalls.
 // Cooperative-search yield (handoff W3, v2): called by aiChooseMove
 // between root moves AND every AI_YIELD_NODES branch visits inside the
-// recursion (core.cpp, 2026-12-18: more often than per-root-move, so the
+// recursion (ai.cpp, 2026-12-18: more often than per-root-move, so the
 // screen keeps up during one long root subtree). Keeps frames drawing
 // during the search (F2: the screen used to freeze) and services input
 // (F3: taps used to be dropped in frame-less windows). No RNG on this

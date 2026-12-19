@@ -18,6 +18,7 @@
 // default seat is the Investigator. Win attribution: winner() once
 // gameFinished().
 #include "core.h"
+#include "ai.h"
 
 #include <cstdio>
 #include <cstdlib>

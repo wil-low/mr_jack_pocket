@@ -3,7 +3,8 @@
 
 #include <stdint.h>
 
-// Pure game logic: rules, move engine and AI. No Gamebuino/Arduino
+// Pure game logic: rules and move engine. The AI search/evaluation lives
+// in ai.h/ai.cpp (built on top of this header). No Gamebuino/Arduino
 // dependencies — compiled as-is into the sketch (mjp.ino) and into the
 // host-side tests.
 //
@@ -135,18 +136,6 @@ struct GameState {
                                           // then clears, Investigator wins)
                                           // or turn 8 ends
     uint32_t rng;                         // seedable PRNG state (xorshift32)
-};
-
-// AI search configuration (plan step 15; the strength matrix of step 16
-// tunes the levels against this).
-struct AIConfig {
-    uint8_t level; // 0 = random: uniformly among legal actions/targets
-                   // (automated testing / random-play baseline; the human
-                   // distinction is a UI concern, core doesn't know it);
-                   // 1+ = AI search strength: alpha-beta to the depth
-                   // below (level maps to depth when depth is 0)
-    uint8_t depth; // maximum search depth in plies; 0 = derive from level
-                   // (capped by the AI's internal maximum)
 };
 
 // Seedable PRNG (xorshift32): advances and returns state->rng. All shuffles
@@ -289,66 +278,19 @@ Player winner(const GameState &state);
 // UI input flow (and the AI test driver) share the core's pick order.
 Player currentPicker(const GameState &state);
 
-// Plan step 15 — AI move choice (rules §5.1/§5.2). Chooses ONE action for
-// the current pick of the current turn (pick order: starter, other, other,
-// starter — the same structure isLegalMove encodes): the caller applies the
-// returned Move with applyMove and calls again for the next pick; whole-turn
-// sequences (including the opponent's picks) emerge from repeated calls,
-// because the search tree already contains them. When all 4 tokens are
-// consumed the Manhunt is over and the appeal for witnesses (step 9) ends
-// the turn — aiChooseMove is not called then.
-//
-// level 0: uniformly random among the legal moves (random-play baseline).
-// level >= 1: alpha-beta minimax, one ply per pick. The appeal after the
-// 4th pick is NOT a ply: the shipped game makes no claim decision there
-// (the claim is always truthful), so it is a forced transition that ends
-// the line — the post-appeal position is scored, never searched further.
-// depth = config.depth, or config.level when depth is 0 (capped).
-// Evaluation reads the PUBLIC
-// state only on the Investigator side — expected case averaged over the
-// still face-up suspects, jackIdentity never peeked; the Mr Jack AI may
-// use it. Tie-breaks and level-0 picks go through nextRandom, so a game is
-// reproducible from its seed; state->rng is advanced.
-// Optional cooperative-search hooks (handoff W3). yieldFn is called by
-// the AI search between root moves AND every AI_YIELD_NODES branch visits
-// inside the recursion (core.cpp), so the UI can keep drawing frames and
-// servicing buttons while the search runs —
-// without it, a long search freezes the screen and the Gamebuino library
-// drops taps that start and end inside a frame-less window. The callback
-// must not touch the game state or the RNG: the search stays deterministic
-// (per-seed results identical). Null (the default) = no yield.
-struct AIHooks {
-    void *ctx;                    // opaque context for yieldFn
-    void (*yieldFn)(void *ctx);   // one UI frame + button service
-};
+// Internal helpers shared with ai.cpp (not part of the game-rules API):
+// the face currently up on token slot `slot`, and the number of still
+// face-up suspects on the board.
+uint8_t tokenFace(uint8_t tokenUp, uint8_t slot);
+uint8_t countUpSuspects(const GameState &state);
 
 #ifdef MJP_EVAL_TESTS
-// Test-only evaluation hooks — the host tests define MJP_EVAL_TESTS
+// Test-only geometry hook — the host tests define MJP_EVAL_TESTS
 // (tests/run.sh); the sketch build never does, so nothing ships.
-// mjpTestEval is the full leaf score for a seat: jackSeat=true is Mr
-// Jack's own tree (true hourglass total), false is the Investigator's
-// expected-case evaluation (public hourglassesSeen only).
-// mjpTestEvalTerms breaks the evaluation into its heuristic terms for
-// unit tests; for the Investigator seat the distance term uses the
-// state's jackIdentity as-is (the real evaluation averages over the
-// face-up suspects — see aiEvaluateExpected).
-struct MjpEvalTerms {
-    int shield;      // convex suspect-shield value
-    int hourglasses; // hourglass base + pacing bonus (seat's knowledge)
-    int distance;    // detective ring steps toward Jack's tile LOS
-    int exposure;    // LOS clustering penalty (<= 0)
-    int grouping;    // detective spread penalty (<= 0)
-};
-struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat);
-int mjpTestEval(const GameState *state, bool jackSeat);
 // ringLook geometry (core.cpp): lets the host test assert the
-// RING_LOOK_SLOT/RING_LOOK_DIR progmem tables stay in sync.
+// RING_LOOK_SLOT/RING_LOOK_DIR progmem tables stay in sync. (The
+// evaluation test hooks live in ai.h.)
 void mjpTestRingLook(uint8_t pos, uint8_t *slot, uint8_t *dir);
 #endif // MJP_EVAL_TESTS
-
-// AI move choice (plan step 15). See the contract above; `hooks` is the
-// optional cooperative-search yield hook (handoff W3) — may be null.
-void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
-                  const AIHooks *hooks = nullptr);
 
 #endif // MJP_CORE_H

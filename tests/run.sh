@@ -9,7 +9,8 @@ CXX=${CXX:-g++}
 # -DMJP_EVAL_TESTS exposes the AI evaluation terms for unit tests
 # (core.h test hooks; never defined in the sketch build).
 $CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -I ../src/gamebuino/mjp \
-    test_core.cpp ../src/gamebuino/mjp/core.cpp -o /tmp/mjp_tests
+    test_core.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
+    -o /tmp/mjp_tests
 /tmp/mjp_tests
 
 # AI strength matrix (plan step 16). -O2 because the search trees make
@@ -17,7 +18,8 @@ $CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -I ../src/gamebuino/mjp \
 # make every result reproducible; thresholds carry margin below the
 # observed wins and only fire on regressions. Any timeout/crash fails.
 $CXX -O2 -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
-    ai_matrix.cpp ../src/gamebuino/mjp/core.cpp -o /tmp/mjp_ai_matrix
+    ai_matrix.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
+    -o /tmp/mjp_ai_matrix
 
 # usage: ai_matrix <aiLevel> <oppLevel> <games> [swap] [seedBase] [minWins]
 # Default seat: AI = Investigator; swap=1: AI = Mr. Jack.

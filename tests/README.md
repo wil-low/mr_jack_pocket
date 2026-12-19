@@ -1,7 +1,7 @@
 # Mr. Jack Pocket Tests
 
 Host-side tests for the game logic. The pure game logic lives in
-`src/gamebuino/mjp/core.h`/`core.cpp` (no Arduino dependencies) and is
+`src/gamebuino/mjp/core.h`/`core.cpp` + `ai.h`/`ai.cpp` (no Arduino dependencies) and is
 compiled directly by these tests — the same code the sketch runs.
 
 Build/run via `./run.sh` (g++ -std=c++17, -Wall -Wextra; prints

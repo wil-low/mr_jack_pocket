@@ -1,0 +1,622 @@
+#include "ai.h"
+
+#include "progmem.h"  // TOKEN_PAIRING, RING_LOOK_*, EVAL_SUSPECT_SHIELD
+                      // (PROGMEM; host-safe)
+
+// AI implementation (plan step 15) — search, evaluation and move choice
+// on top of the core rules. Split out of core.cpp; see ai.h for the
+// contracts and doc/strategy.md for the design. No Arduino dependencies;
+// compiled into the sketch and the host-side tests.
+
+// TEMP stack-headroom probe (AVR only): lowest SP seen inside the AI
+// recursion, minus the end of .data/.bss. 0 = the stack reached the
+// globals. Defined unconditionally (mjp.ino reads it for the headroom
+// log); only the probe function is SP=1-gated.
+uint16_t g_mjpMinHeadroom = 0xFFFF;
+#ifdef MJP_SP_PROBE
+#include <avr/io.h>
+extern char __heap_start;
+extern "C" {
+void mjpProbeSp() {
+    uint16_t hr = (uint16_t)SP - (uint16_t)&__heap_start;
+    if (hr < g_mjpMinHeadroom) g_mjpMinHeadroom = hr;
+}
+}
+#endif
+
+// --- Plan step 15: AI skeleton (rules §5.1/§5.2 pick structure, §7/§8) ----
+
+// Search budget. One ply = one pick. The appeal is NOT a ply: the shipped
+// game makes no claim decision there (startAppeal takes isJackVisible —
+// always truthful), so it is a forced transition that ENDS the line — the
+// moment the 4th token is consumed it is applied to the child and the
+// post-appeal position is scored, never searched further (V2). Depth is
+// capped so the
+// recursion stays small on the ATmega328 (plan step 23 re-checks the stack).
+// The search frames stay small (handoff W1): moves are enumerated one at a
+// time through forEachLegalAction — no Move[AI_MAX_MOVES] scratch array in
+// the recursion — and children at the depth horizon are scored inline via
+// aiLeafScore instead of recursing into a leaf frame.
+#define AI_MAX_DEPTH 6
+#define AI_MAX_MOVES 67  // Tokens are double-sided (TOKEN_PAIRING): at most
+                         // 4 faces are up at once (one side per token,
+                         // Rotation deduped). Worst up-set: MoveX 2 + MoveX
+                         // 2 + Exchange C(9,2) 36 + Rotation 9x3 27 = 67
+                         // (verified exhaustively on the host).
+
+// Terminal scores dominate the heuristics; ply-adjusted so the AI prefers
+// fast wins and slow losses.
+#define AI_WIN_SCORE 10000
+#define AI_INF 30000
+
+// Heuristic weights (Mr Jack's perspective, positive = good for him).
+// Integer only, no floats. Initial values — the strength matrix
+// (tests/ai_matrix.cpp) is the tuning instrument; see doc/strategy.md.
+#define EVAL_HOURLASS_W 60 // base value per hourglass (pacing adds more)
+#define EVAL_DIST_W 8      // per ring step of detective proximity
+#define EVAL_CLUSTER_W 15  // per unit of LOS exposure min(k, n-k)
+#define EVAL_GROUP_W 5     // per ring step of detective spread
+#define EVAL_PACE_W 3      // hourglass pacing-bonus scale
+
+// Clockwise ring steps from `from` to `to` (moves are clockwise only).
+static uint8_t ringSteps(uint8_t from, uint8_t to) {
+    return (uint8_t)((to + RING_POSITIONS - from) % RING_POSITIONS);
+}
+
+// Circular ring distance between two ring positions (clockwise steps
+// either way round the ring, 0..RING_POSITIONS/2).
+static uint8_t ringGap(uint8_t a, uint8_t b) {
+    uint8_t d = (uint8_t)((b + RING_POSITIONS - a) % RING_POSITIONS);
+    uint8_t mirror = (uint8_t)((RING_POSITIONS - d) % RING_POSITIONS);
+    return (d < mirror) ? d : mirror;
+}
+
+// Hourglass value + pacing. `hg` is the count this evaluation may
+// legitimately use: Mr Jack's true total in his own tree, the public
+// hourglassesSeen in the Investigator's (no-peek — see aiEvaluateExpected).
+// Base weight per hourglass, plus a bonus when the six-hourglass goal is
+// close (hg >= 4; hg == 6 is terminal and never reaches the eval): the
+// sooner Mr Jack converts, the better — before the Investigator thins the
+// suspects or turn 8 ends (rules §7/§8).
+static int hourglassTerm(const GameState &state, uint8_t hg) {
+    int score = (int)hg * EVAL_HOURLASS_W;
+    if (hg >= JACK_GOAL_HOURLASSES - 2) {
+        uint8_t turnsLeft = (uint8_t)(MAX_TURNS - state.turn + 1);  // 1..8
+        score += EVAL_PACE_W * (int)hg * (int)turnsLeft;
+    }
+    return score;
+}
+
+// Convex suspect shield: the value of the face-up suspect count, from a
+// table whose marginal grows as the count shrinks — one remaining suspect
+// is the Investigator's goal (rules §7), so the last suspects are worth
+// the most (the old linear x40 mispriced the endgame). Takes the count
+// directly (plan step 3): shield and exposure share one countUpSuspects
+// scan per leaf.
+static int aiShieldTerm(uint8_t n) {
+    return (int)pgm_read_byte(&EVAL_SUSPECT_SHIELD[n]);
+}
+
+// Detective proximity: each detective's clockwise ring steps to the
+// nearest ring position that looks at Mr Jack's tile (close detectives
+// pressure him). Reads jackIdentity — the caller decides who may peek.
+// Reads the RING_LOOK_SLOT/RING_LOOK_DIR progmem tables (ai-performance
+// plan step 5) instead of ringLook: same geometry, no per-position
+// branch chain on the hottest eval path. The host test asserts the
+// tables match ringLook for all 12 positions.
+static int aiDistTerm(const GameState &state) {
+    uint8_t jackSlot = 0xFF;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspect == state.jackIdentity) jackSlot = s;
+    }
+    if (jackSlot == 0xFF) return 0;
+    int score = 0;
+    for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+        uint8_t best = 0xFF;
+        for (uint8_t p = 0; p < RING_POSITIONS; p++) {
+            if (pgm_read_byte(&RING_LOOK_SLOT[p]) != jackSlot) continue;
+            uint8_t steps = ringSteps(state.detectives[d], p);
+            if (steps < best) best = steps;
+        }
+        if (best != 0xFF) score += (int)best * EVAL_DIST_W;
+    }
+    return score;
+}
+
+// LOS exposure (player-strategy notes, doc/strategy.md): k = face-up
+// suspects in the union line of sight. At the appeal the flipped set is
+// k (Mr Jack claims not visible) or n-k (visible claim), so his shield
+// loss peaks near k = n/2 — penalise min(k, n-k). Mr Jack's tree steers
+// away from it (scatter the suspects, "one in each street, not in a
+// line"); the Investigator's minimisation steers towards it ("half light,
+// half dark"). Los and count are passed in (plan step 3) — the caller
+// computes visibleSuspects/countUpSuspects once per leaf and shares them
+// with aiShieldTerm.
+static int aiExposureTerm(const GameState &state, uint16_t los, uint8_t n) {
+    uint16_t faceUp = 0;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspectUp != 0) faceUp |= (uint16_t)(1u << s);
+    }
+    uint8_t k = 0;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if ((los & (uint16_t)(1u << s)) && (faceUp & (uint16_t)(1u << s))) {
+            k++;
+        }
+    }
+    uint8_t spread = (k < (uint8_t)(n - k)) ? k : (uint8_t)(n - k);
+    return -(int)EVAL_CLUSTER_W * (int)spread;
+}
+
+// Detective grouping (player-strategy notes): penalise the pairwise
+// clockwise-ring spread — Mr Jack prefers the detectives grouped (they
+// cover fewer streets and one rotation can dodge them all), the
+// Investigator's minimisation prefers them spread.
+static int aiGroupTerm(const GameState &state) {
+    uint8_t gap = 0;
+    for (uint8_t a = 0; a < DETECTIVE_COUNT; a++) {
+        for (uint8_t b = (uint8_t)(a + 1); b < DETECTIVE_COUNT; b++) {
+            gap += ringGap(state.detectives[a], state.detectives[b]);
+        }
+    }
+    return -(int)EVAL_GROUP_W * (int)gap;
+}
+
+// Evaluation core (Mr Jack's perspective, positive = good for him): the
+// four board terms above, over the PUBLIC state plus jackIdentity (the
+// caller decides who may peek — see aiSearch). The hourglass/pacing terms
+// are added by the caller with the hourglass count the seat may know
+// (hourglassTerm) — keeping them out of the core lets the Investigator's
+// expected-case evaluation use the public part only (no-peek, plan step 15).
+//
+// noinline (LTO insurance, top_cap pattern): -Os -flto must never inline
+// the evaluation chain into aiSearch/aiSearchBranch — a fat leaf frame
+// merged into the recursion would be paid per level. The chain is separate
+// symbols today; the attribute pins that against future LTO decisions.
+static __attribute__((noinline)) int aiEvaluateCore(const GameState &state) {
+    uint16_t los = visibleSuspects(state);
+    uint8_t n = countUpSuspects(state);
+    return aiShieldTerm(n) + aiDistTerm(state) +
+           aiExposureTerm(state, los, n) + aiGroupTerm(state);
+}
+
+// Mr Jack's own evaluation: his tree may use his true hourglass total.
+// noinline: see aiEvaluateCore.
+static __attribute__((noinline)) int aiEvaluate(const GameState &state) {
+    return aiEvaluateCore(state) + hourglassTerm(state, state.hourglasses);
+}
+
+// Expected-case evaluation for the Investigator's search: the mean of
+// aiEvaluateCore over every still face-up suspect as Mr Jack, plus the
+// hourglass/pacing terms on the PUBLIC part (hourglassesSeen). jackIdentity
+// is never read directly — the search stays within the public information
+// (plan step 15); in particular Mr Jack's secret Alibi draws (which live
+// in state.hourglasses) must not leak into this seat's leaves. Zero
+// face-up suspects (Mr Jack unmasked via a lie) scores as a lost game
+// for him. noinline: see aiEvaluateCore — the probe GameState copy must
+// stay out of the recursion's frame.
+static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) {
+    int total = 0;
+    GameState probe = state;
+    // Shield, exposure and grouping never read jackIdentity — hoist them
+    // out of the per-suspect loop (plan step 2). Integer sum is
+    // order/associativity invariant, so the leaf scores stay identical;
+    // only the per-probe work drops to aiDistTerm. Los and count are
+    // computed once here too (plan step 3) and shared with aiShieldTerm;
+    // n doubles as the probe count (countUpSuspects counts exactly the
+    // suspectUp != 0 tiles the loop iterates).
+    uint16_t los = visibleSuspects(state);
+    uint8_t n = countUpSuspects(state);
+    int shared =
+        aiShieldTerm(n) + aiExposureTerm(state, los, n) + aiGroupTerm(state);
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (probe.board[s].suspectUp == 0) continue;
+        probe.jackIdentity = probe.board[s].suspect;
+        total += shared + aiDistTerm(probe);
+    }
+    if (n == 0) return -AI_WIN_SCORE;
+    return total / (int)n + hourglassTerm(state, state.hourglassesSeen);
+}
+
+#ifdef MJP_EVAL_TESTS
+// Test-only hooks (tests/run.sh defines MJP_EVAL_TESTS; the sketch never
+// does). mjpTestEval is the full leaf score for a seat; mjpTestEvalTerms
+// breaks it into terms — for the Investigator seat the distance term uses
+// the state's jackIdentity as-is (the real evaluation averages over the
+// face-up suspects, see aiEvaluateExpected).
+struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat) {
+    struct MjpEvalTerms t;
+    uint16_t los = visibleSuspects(*state);
+    uint8_t n = countUpSuspects(*state);
+    t.shield = aiShieldTerm(n);
+    t.hourglasses =
+        hourglassTerm(*state,
+                      jackSeat ? state->hourglasses : state->hourglassesSeen);
+    t.distance = aiDistTerm(*state);
+    t.exposure = aiExposureTerm(*state, los, n);
+    t.grouping = aiGroupTerm(*state);
+    return t;
+}
+
+int mjpTestEval(const GameState *state, bool jackSeat) {
+    return jackSeat ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+}
+#endif // MJP_EVAL_TESTS
+
+// Visitor-driven move enumeration. One entry per distinct
+// (action, targetA, targetB): the two Rotation slots share their face, so
+// each Rotation target is listed once, and Exchange uses unordered slot
+// pairs (order is irrelevant to the effect). Legality is re-checked
+// through isLegalMove, which enforces the §5.1/§5.2 pick structure (faces
+// up, tokens unconsumed, Joker pass ownership, same-tile rotation ban).
+//
+// The enumeration order is FIXED (MoveX, Joker, Rotation, Exchange, Alibi)
+// — tie-breaks and reproducibility depend on it. The visitor returns false
+// to stop early (handoff W1: the AI recursion iterates moves one at a
+// time instead of filling a Move[AI_MAX_MOVES] scratch array per frame).
+typedef bool (*MoveVisitor)(const Move &move, void *ctx);
+
+static void forEachLegalAction(const GameState &state, MoveVisitor visit,
+                               void *ctx) {
+    bool faceUp[TOKEN_COUNT];  // which faces the unconsumed tokens show
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) faceUp[t] = false;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if ((state.tokensUsed >> t) & 1u) continue;
+        faceUp[t] = true;
+    }
+    // Map faces to action kinds present among the unconsumed tokens.
+    bool has[ActionAlibi + 1];
+    for (uint8_t k = 0; k <= ActionAlibi; k++) has[k] = false;
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+        if (!faceUp[t]) continue;
+        has[tokenFace(state.tokenUp, t)] = true;
+    }
+#define TRY_MOVE(act, a, b)                                     \
+    do {                                                           \
+        Move m = mjpMoveEncode((act), (a), (b));                  \
+        if (isLegalMove(state, m) && !visit(m, ctx)) return;    \
+    } while (0)
+    if (has[ActionMoveHolmes]) {
+        TRY_MOVE(ActionMoveHolmes, Holmes, 1);
+        TRY_MOVE(ActionMoveHolmes, Holmes, 2);
+    }
+    if (has[ActionMoveWatson]) {
+        TRY_MOVE(ActionMoveWatson, Watson, 1);
+        TRY_MOVE(ActionMoveWatson, Watson, 2);
+    }
+    if (has[ActionMoveToby]) {
+        TRY_MOVE(ActionMoveToby, Toby, 1);
+        TRY_MOVE(ActionMoveToby, Toby, 2);
+    }
+    if (has[ActionJoker]) {
+        // One pass for the whole action (Mr Jack only — legality decides;
+        // targetA is ignored for passes, so use the UI's canonical 0
+        // instead of emitting one duplicate pass per detective), plus one
+        // move per detective.
+        TRY_MOVE(ActionJoker, 0, 0);  // pass
+        for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
+            TRY_MOVE(ActionJoker, d, 1);  // exactly one space (§5.3)
+        }
+    }
+    if (has[ActionRotation]) {
+        for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
+            for (uint8_t turns = 1; turns <= 3; turns++) {
+                TRY_MOVE(ActionRotation, slot, turns);
+            }
+        }
+    }
+    if (has[ActionExchange]) {
+        for (uint8_t a = 0; a < TILE_COUNT; a++) {
+            for (uint8_t b = (uint8_t)(a + 1); b < TILE_COUNT; b++) {
+                TRY_MOVE(ActionExchange, a, b);
+            }
+        }
+    }
+    if (has[ActionAlibi]) TRY_MOVE(ActionAlibi, 0, 0);
+#undef TRY_MOVE
+}
+
+// Score a node that would otherwise be reached by recursing one ply past
+// the depth horizon: the terminal check first (a finished game scores the
+// ply-adjusted win regardless of ply), then the evaluation. Calling this
+// at ply + 1 == depth removes the deepest aiSearch frame (handoff W1).
+//
+// The appeal (V2): when the move scored here is the 4th token of the turn,
+// the forced truthful appeal is applied to `state` FIRST — it is not a
+// decision and not a ply, so the line ends here — and the post-appeal
+// position is what gets terminal-checked and evaluated (rules §7 judges
+// the goals after the appeal; §8's continuation bit is set by it). Callers
+// that would otherwise recurse into aiSearch route completed-turn children
+// here instead (aiSearchBranch / aiChooseMove root loop), so aiSearch
+// never sees tokensUsed == 0xF. `state` is mutated in place —
+// every caller passes a local child snapshot.
+// noinline (LTO insurance, top_cap pattern): the recursion must call this,
+// never absorb it — see aiEvaluateCore.
+static __attribute__((noinline)) int aiLeafScore(GameState &state,
+                                                 uint8_t ply, bool peek) {
+#ifdef MJP_SP_PROBE
+    mjpProbeSp();  // deepest function on every path (handoff W1)
+#endif
+    if (state.tokensUsed == 0xF) {  // all 4 tokens consumed
+        appealForWitnesses(&state, isJackVisible(state));
+    }
+    if (gameFinished(state)) {
+        if (winner(state) == MrJack) return AI_WIN_SCORE - (int)ply;
+        return -(AI_WIN_SCORE - (int)ply);
+    }
+    return peek ? aiEvaluate(state) : aiEvaluateExpected(state);
+}
+
+// Forward declaration: the branch visitor below calls back into the
+// recursion (defined after the visitor helpers).
+static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
+                    int alpha, int beta, bool peek);
+
+// One aiSearch node's move-loop context (handoff W1): the node state and
+// search parameters plus pointers to the live alpha/beta, which the
+// branch visitor folds in place.
+struct AiBranchCtx {
+    const GameState *state;
+    uint8_t ply;
+    uint8_t depth;
+    bool peek;
+    bool maximizing;
+    int *alpha;
+    int *beta;
+};
+
+// Cooperative in-recursion yield (2026-12-18 user request: yield more
+// often than per-root-move). aiChooseMove publishes the hook for the
+// duration of its root loop; every AI_YIELD_NODES branch visits calls it,
+// so the screen keeps drawing while one root move's subtree runs. Same
+// contract as AIHooks.yieldFn: must not touch state or RNG (the search
+// stays deterministic); the UI callback throttles its own draws.
+// STACK: the callback's draw chain lands on top of this frame — the
+// deepest point the SP probe sees (doc/architecture.md "AI stack budget").
+#ifndef AI_YIELD_NODES
+#define AI_YIELD_NODES 1024
+#endif
+static void (*s_yieldFn)(void *ctx);
+static void *s_yieldCtx;
+static uint16_t s_yieldTick;
+
+// Apply one legal child move, score it (inline leaf at the depth horizon
+// or on a completed turn — no deepest aiSearch frame, handoff W1) and fold
+// it into alpha/beta. Returns false on cutoff, true to continue the
+// enumeration.
+static bool aiSearchBranch(const Move &move, void *ctxp) {
+    if (s_yieldFn && ++s_yieldTick >= AI_YIELD_NODES) {
+        s_yieldTick = 0;
+        s_yieldFn(s_yieldCtx);
+    }
+    AiBranchCtx *ctx = (AiBranchCtx *)ctxp;
+    GameState child = *ctx->state;  // POD snapshot (design decision)
+    if (!applyMove(&child, move)) return true;  // enumerated legal
+    int score;
+    // Completed turn (4th token) OR the depth horizon: score inline —
+    // aiLeafScore applies the forced truthful appeal for a completed turn
+    // and the line ends there (V2: the appeal is not a ply, nothing is
+    // searched past it). Only incomplete-turn children recurse.
+    if ((uint8_t)(ctx->ply + 1) >= ctx->depth ||
+        child.tokensUsed == 0xF) {
+        score = aiLeafScore(child, (uint8_t)(ctx->ply + 1), ctx->peek);
+    } else {
+        score = aiSearch(&child, (uint8_t)(ctx->ply + 1), ctx->depth,
+                         *ctx->alpha, *ctx->beta, ctx->peek);
+    }
+    if (ctx->maximizing) {
+        if (score > *ctx->alpha) {
+            *ctx->alpha = score;
+            if (*ctx->alpha >= *ctx->beta) return false;
+        }
+    } else {
+        if (score < *ctx->beta) {
+            *ctx->beta = score;
+            if (*ctx->alpha >= *ctx->beta) return false;
+        }
+    }
+    return true;
+}
+
+// aiChooseMove's collector: fills the root Move[] list (the only place a
+// move array may live — one instance, not per recursion frame).
+struct AiCollectCtx {
+    Move *moves;
+    uint8_t maxMoves;
+    uint8_t count;
+};
+
+static bool aiCollectMove(const Move &move, void *ctxp) {
+    AiCollectCtx *ctx = (AiCollectCtx *)ctxp;
+    if (ctx->count >= ctx->maxMoves) return false;
+    ctx->moves[ctx->count++] = move;
+    return true;
+}
+
+// Alpha-beta minimax over single picks. `peek` allows reading jackIdentity
+// — only Mr Jack's own search may set it; the Investigator's tree
+// evaluates leaves through aiEvaluateExpected instead. The appeal is not
+// a node here: aiSearchBranch routes completed-turn children (4th token)
+// to aiLeafScore, which applies the forced truthful appeal and ends the
+// line — this function never sees tokensUsed == 0xF (V2). Returns
+// the score from Mr Jack's perspective.
+static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
+                    int alpha, int beta, bool peek) {
+#ifdef MJP_SP_PROBE
+    mjpProbeSp();
+#endif
+    if (gameFinished(*state)) {
+        if (winner(*state) == MrJack) return AI_WIN_SCORE - (int)ply;
+        return -(AI_WIN_SCORE - (int)ply);
+    }
+    if (ply >= depth) {
+        return peek ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+    }
+    // Move loop via the visitor — one move at a time, no scratch array in
+    // this frame (handoff W1). alpha/beta are folded in place by the
+    // branch visitor; the returned value is the final alpha (maximising)
+    // or beta (minimising), exactly the tracked best of the old loop.
+    AiBranchCtx ctx;
+    ctx.state = state;
+    ctx.ply = ply;
+    ctx.depth = depth;
+    ctx.peek = peek;
+    ctx.maximizing = (currentPicker(*state) == MrJack);
+    ctx.alpha = &alpha;
+    ctx.beta = &beta;
+    forEachLegalAction(*state, aiSearchBranch, &ctx);
+    return ctx.maximizing ? alpha : beta;
+}
+
+// Root move ordering (ai-performance plan step 6): one static child
+// score per root move, best-first for the seat to move, stable sort so
+// equal scores keep enumeration order. Search-efficiency only — the
+// alpha-beta result and the nextRandom tie-break are untouched (equal
+// scores still tie in the root loop and break through nextRandom).
+//
+// noinline is a STACK requirement, not LTO insurance: the score array
+// (2 x AI_MAX_MOVES bytes) plus the child snapshot must not live in
+// aiChooseMove's frame while the recursion runs — handoff W1's headroom
+// is measured at the deepest frame, and this pass finishes and releases
+// its frame before alpha-beta starts. Scores fit int16_t: eval terms are
+// small integers, win scores are bounded by AI_WIN_SCORE, AI_INF clamps.
+static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
+                                                        uint8_t count,
+                                                        const GameState *state,
+                                                        bool peek) {
+#ifdef MJP_SP_PROBE
+    mjpProbeSp();  // same pattern as aiLeafScore/aiSearch (handoff W1)
+#endif
+    int16_t scores[AI_MAX_MOVES];
+    for (uint8_t i = 0; i < count; i++) {
+        GameState child = *state;
+        if (!applyMove(&child, moves[i])) {
+            // Unreachable through forEachLegalAction (enumerated legal);
+            // sink the move defensively so it orders last.
+            scores[i] = peek ? (int16_t)-AI_INF : (int16_t)AI_INF;
+            continue;
+        }
+        int s = aiLeafScore(child, 1, peek);
+        if (s > AI_INF) s = AI_INF;
+        if (s < -AI_INF) s = -AI_INF;
+        scores[i] = (int16_t)s;
+    }
+    // Stable insertion sort, best-first: descending for Mr Jack (he
+    // maximises), ascending for the Investigator (he minimises).
+    for (uint8_t i = 1; i < count; i++) {
+        Move m = moves[i];
+        int16_t s = scores[i];
+        uint8_t j = i;
+        while (j > 0) {
+            bool shift = peek ? (scores[j - 1] < s) : (scores[j - 1] > s);
+            if (!shift) break;
+            moves[j] = moves[j - 1];
+            scores[j] = scores[j - 1];
+            j--;
+        }
+        moves[j] = m;
+        scores[j] = s;
+    }
+}
+
+// AI move choice (plan step 15). See ai.h for the contract: one action
+// for the current pick; level 0 = uniform random (via nextRandom);
+// level >= 1 = alpha-beta to depth = config.depth (or config.level when
+// depth is 0, capped at AI_MAX_DEPTH). Only Mr Jack's own search peeks at
+// jackIdentity; the Investigator's tree uses the expected-case evaluation.
+// Ties are broken through nextRandom, so games stay reproducible from the
+// seed; state->rng is advanced.
+void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
+                  const AIHooks *hooks) {
+    Move moves[AI_MAX_MOVES];
+    AiCollectCtx ctx;
+    ctx.moves = moves;
+    ctx.maxMoves = AI_MAX_MOVES;
+    ctx.count = 0;
+    forEachLegalAction(*state, aiCollectMove, &ctx);
+    uint8_t count = ctx.count;
+    if (count == 0) {
+        // Nothing legal: the Manhunt is complete — the appeal ends the
+        // turn (rules §5). Hand back the invalid marker: isLegalMove
+        // rejects it, so callers that replay it are harmless no-ops.
+        *out = MJP_MOVE_INVALID;
+        return;
+    }
+    if (config.level == 0) {
+        // Random-play baseline: uniformly among the legal actions.
+        *out = moves[nextRandom(state) % count];
+        return;
+    }
+    uint8_t depth = config.depth ? config.depth : config.level;
+    if (depth > AI_MAX_DEPTH) depth = AI_MAX_DEPTH;
+    bool peek = (currentPicker(*state) == MrJack);
+    bool maximizing = peek;  // Mr Jack maximises, Investigator minimises
+    if (depth > 1) {
+        // Order the root moves best-first so alpha-beta prunes earlier
+        // (ai-performance plan step 6). Skipped at depth 1: no tree to
+        // prune — the loop below scores every child regardless, and the
+        // ordering would only add a duplicate scoring pass.
+        aiOrderRootMoves(moves, count, state, peek);
+    }
+    int best = maximizing ? -AI_INF : AI_INF;
+    uint8_t bestCount = 0;
+    // Tie candidates as indices into moves[] (handoff W1: 67 B instead of
+    // the 152 B Move[] copy — same order, same tie-break).
+    uint8_t bestIdx[AI_MAX_MOVES];
+    // Publish the yield hook for the root loop: between root moves (here)
+    // AND every AI_YIELD_NODES branch visits inside the recursion
+    // (aiSearchBranch). Cleared before the tie-break return.
+    s_yieldFn = hooks ? hooks->yieldFn : nullptr;
+    s_yieldCtx = hooks ? hooks->ctx : nullptr;
+    s_yieldTick = 0;
+    for (uint8_t i = 0; i < count; i++) {
+        // Cooperative yield (handoff W3): between root moves; the
+        // in-recursion yields (aiSearchBranch) cover the subtree time.
+        // No RNG on this path: determinism holds.
+        if (hooks && hooks->yieldFn && i != 0) hooks->yieldFn(hooks->ctx);
+        GameState child = *state;
+        if (!applyMove(&child, moves[i])) continue;
+        int score;
+        // ply 1 already at the horizon, OR the root move completed the
+        // turn: score inline — aiLeafScore applies the forced truthful
+        // appeal for a completed turn and the line ends there (V2). Only
+        // incomplete-turn children recurse into aiSearch.
+        if (depth <= 1 || child.tokensUsed == 0xF) {
+            score = aiLeafScore(child, 1, peek);
+        } else if (best == (maximizing ? -AI_INF : AI_INF)) {
+            // First child: full window (no bound to narrow against yet).
+            score = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+        } else {
+            // Root narrowing (plan step 6): search the child in the
+            // width-2 window (best-1, best+1) around the current best.
+            // With a full window no cutoff can fire inside the subtree at
+            // all; the tight two-sided window is where the pruning comes
+            // from (the static ordering of moves[] makes early children
+            // near-best, so best rises fast and fail-high re-searches
+            // stay rare). Fail-soft soundness gives a clean three-way
+            // split: r == best is EXACT (a true tie — kept for the
+            // nextRandom tie-break); r > best (maximiser) / r < best
+            // (minimiser) is a strict improvement — re-searched
+            // full-window for the exact score; the opposite fail means
+            // strictly worse and falls through the tie/best checks
+            // harmlessly. aiSearch never mutates *state, so child is
+            // reusable for the re-search.
+            score = aiSearch(&child, 1, depth, best - 1, best + 1, peek);
+            bool improved = maximizing ? (score > best) : (score < best);
+            if (improved) {
+                score = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+            }
+        }
+        bool better = maximizing ? (score > best) : (score < best);
+        if (better || score == best) {
+            if (better) {
+                best = score;
+                bestCount = 0;
+            }
+            if (bestCount < AI_MAX_MOVES) bestIdx[bestCount++] = i;
+        }
+    }
+    s_yieldFn = nullptr;
+    // Tie-break through nextRandom — reproducible (design decision).
+    *out = moves[bestIdx[nextRandom(state) % bestCount]];
+}
+

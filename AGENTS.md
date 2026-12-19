@@ -37,7 +37,8 @@ tools/png2progmem.py          PNG -> bitmap.h/bitmap_data.cpp converter
 src/gamebuino/
   mjp/mjp.ino                 Gamebuino UI: phase state machine, input,
                               rendering
-  mjp/core.h, core.cpp        pure game logic: rules, move engine, AI
+  mjp/core.h, core.cpp        pure game logic: rules, move engine
+  mjp/ai.h, ai.cpp            AI move choice: search, evaluation, hooks
   mjp/progmem.h               PROGMEM constants: sprites, menus, help pages
   Makefile                    arduino-cli build (fqbn arduino:avr:uno)
   build/, bin/                generated artifacts, do not edit
@@ -48,9 +49,9 @@ tools/mjp_serial_analyze.py  parses sim serial logs: search ms, frames drawn,
 .clang-format                 formatter configuration (not run automatically)
 ```
 
-The pure game logic lives in `core.h`/`core.cpp` (no Arduino dependencies),
-compiled into both the sketch and the host-side tests; `mjp.ino` holds only
-the Gamebuino UI layer.
+The pure game logic lives in `core.h`/`core.cpp` and the AI search in
+`ai.h`/`ai.cpp` (no Arduino dependencies), compiled into both the sketch
+and the host-side tests; `mjp.ino` holds only the Gamebuino UI layer.
 
 ## Formatting
 

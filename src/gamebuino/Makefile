@@ -47,6 +47,8 @@ DEPS= \
 	$(SRC_PATH)/mjp.ino \
 	$(SRC_PATH)/core.h \
 	$(SRC_PATH)/core.cpp \
+	$(SRC_PATH)/ai.h \
+	$(SRC_PATH)/ai.cpp \
 	$(SRC_PATH)/progmem.h \
 	$(SRC_PATH)/bitmap.h \
 	$(SRC_PATH)/bitmap_data.cpp

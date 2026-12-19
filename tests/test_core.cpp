@@ -1,6 +1,7 @@
 // Host-side tests for core.cpp — one section per implemented plan step,
 // cross-referenced to doc/rules.md. Built and run by tests/run.sh.
 #include "core.h"
+#include "ai.h"
 #include "progmem.h"
 
 #include <cstdio>
@@ -1316,7 +1317,7 @@ static void test_evalTerms() {
     // k = 0 and the penalty is zero; opening Holmes's street (ring pos
     // 11, looking E at slot 0 — wallDir 3 faces him at setup) can put
     // suspects in his LOS. Formula: -EVAL_CLUSTER_W * min(k, n-k)
-    // (EVAL_CLUSTER_W = 15 in core.cpp — keep in sync).
+    // (EVAL_CLUSTER_W = 15 in ai.cpp — keep in sync).
     GameState e;
     initGame(&e, 77);
     CHECK(mjpTestEvalTerms(&e, true).exposure == 0);

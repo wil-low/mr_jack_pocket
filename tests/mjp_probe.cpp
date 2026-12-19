@@ -5,9 +5,10 @@
 // part of run.sh. Build/run from tests/:
 //
 //   g++ -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp mjp_probe.cpp
-//       ../src/gamebuino/mjp/core.cpp -o /tmp/mjp_probe
+//       ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp -o /tmp/mjp_probe
 //   /tmp/mjp_probe
 #include "core.h"
+#include "ai.h"
 #include "progmem.h"
 #include <stdio.h>
 #include <string.h>
