@@ -289,6 +289,12 @@ int mjpTestEval(const GameState *state, bool jackSeat) {
 // see that function for the rule and its degenerate-position fallback.
 typedef bool (*MoveVisitor)(const Move &move, void *ctx);
 
+// True when the tile is a crossing: suspect #2 with its Empty side up —
+// streets open on all four sides, wallDir meaningless (rules §1).
+static bool mjpIsCrossing(const Tile &tile) {
+    return tile.suspect == CROSSING_SUSPECT && tile.suspectUp == 0;
+}
+
 // True when swapping tiles a and b would not change the board in any
 // meaningful way (2026-12-19 user request: prune no-op exchanges from the
 // AI enumeration — the human UI still offers every pair). The rule:
@@ -358,7 +364,20 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
         }
     }
     if (has[ActionRotation]) {
+        // Prune crossing rotations (2026-12-19 user request): the crossing
+        // has no wall, so rotating it changes nothing — streets stay open
+        // on all four sides and no evaluation term reads its wallDir. Skip
+        // it only when another tile can still be rotated; if the crossing
+        // is the sole Rotation target, keep it so the action stays
+        // playable.
+        bool anyOther = false;
+        for (uint8_t slot = 0; slot < TILE_COUNT && !anyOther; slot++) {
+            if (mjpIsCrossing(state.board[slot])) continue;
+            if ((state.rotatedTiles & (uint16_t)(1u << slot)) != 0) continue;
+            anyOther = true;
+        }
         for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
+            if (anyOther && mjpIsCrossing(state.board[slot])) continue;
             for (uint8_t turns = 1; turns <= 3; turns++) {
                 TRY_MOVE(ActionRotation, slot, turns);
             }
