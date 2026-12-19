@@ -241,7 +241,7 @@ def main():
     ds_path = args.dataset or ckpt.get("dataset", {}).get("path")
     val = None
     if ds_path and os.path.exists(ds_path):
-        inputs, seat, count, teacher, moves, scores = \
+        inputs, seat, count, teacher, moves, scores, _source = \
             nn_train.load_dataset(ds_path)
         gid = nn_train.game_ids(inputs)
         n_games = int(gid[-1]) + 1

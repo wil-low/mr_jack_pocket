@@ -66,6 +66,7 @@ def load_dataset(path):
     if len(raw) < 32:
         raise SystemExit("%s: truncated header" % path)
     magic, version, inputSize, recordSize = struct.unpack("<IIII", raw[:16])
+    source = struct.unpack("<I", raw[16:20])[0]
     if magic != MAGIC:
         raise SystemExit("%s: bad magic %08X" % (path, magic))
     if version != DATASET_VERSION:
@@ -94,7 +95,9 @@ def load_dataset(path):
               | (mv[:, :, 2].astype(np.int16) << 8)).astype(np.float32)
     if (count <= 0).any():
         raise SystemExit("%s: a row has count == 0" % path)
-    return inputs, seat, count, teacher, moves, scores
+    if source not in (0, 1):
+        raise SystemExit("%s: unknown dataset source %d" % (path, source))
+    return inputs, seat, count, teacher, moves, scores, source
 
 
 def game_ids(inputs):
@@ -179,7 +182,10 @@ def main():
     np.random.seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    inputs, seat, count, teacher, moves, scores = load_dataset(args.dataset)
+    inputs, seat, count, teacher, moves, scores, source = \
+        load_dataset(args.dataset)
+    print("dataset source: %s" % ("expert (NN plays, teacher labels)"
+                                   if source == 1 else "teacher self-play"))
     n = inputs.shape[0]
     gid = game_ids(inputs)
     n_games = int(gid[-1]) + 1
@@ -250,7 +256,8 @@ def main():
         "arch": {"input": INPUT_SIZE, "hidden": HIDDEN,
                  "output": MOVE_COUNT, "activation": "tanh"},
         "dataset": {"path": os.path.abspath(args.dataset),
-                    "version": DATASET_VERSION, "rows": n, "games": n_games},
+                    "version": DATASET_VERSION, "rows": n, "games": n_games,
+                    "source": source},
         "hyper": {"epochs": args.epochs, "batch": args.batch,
                   "lr": args.lr, "holdout": args.holdout,
                   "temperature": args.temperature, "seed": args.seed},
