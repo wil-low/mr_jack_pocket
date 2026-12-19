@@ -3,10 +3,14 @@
 // and records one fixed-width dataset row per pick:
 //   - the encoded input (nnfeat, no-peek by seat),
 //   - the picking seat,
-//   - the exact root scores + move list (mjpAiRootScores, full window),
-//   - the teacher's move (argmax of those scores; deterministic,
-//     first-max tie-break — training targets the score vector anyway,
-//     and step 4 validates against this same argmax).
+//   - the exact root scores + move list (mjpAiRootScores, full window;
+//     always Mr Jack's perspective — he maximises, the Investigator
+//     minimises, mirroring aiChooseMove's maximizing split),
+//   - the teacher's move (first argmax of the scores from the PICKING
+//     SEAT's perspective — i.e. argmin of the stored scores when the
+//     Investigator picks; deterministic, first-max tie-break —
+//     training targets the score vector anyway, and step 4 validates
+//     against this same argmax).
 //
 // Usage:
 //   nn_data <out.bin> <games> <seedBase> [--append]
@@ -20,9 +24,11 @@
 // Binary format (host layout, little-endian x86-64):
 //   header (32 bytes):
 //     uint32 magic     'M','J','P','D' (0x44504A4D)
-//     uint32 version   1 (nnfeat step-1 slot layout)
+//     uint32 version   2 (see MJPNN_VERSION below)
 //     uint32 inputSize MJP_NN_INPUT_SIZE
 //     uint32 recordSize (bytes per row, fixed)
+//     uint32 reserved[4]  zero — keeps the header at the documented
+//                         32 bytes (shard concat keeps `head -c 32`)
 //   record (recordSize bytes), repeated:
 //     uint8  input[MJP_NN_INPUT_SIZE]   encoded state (nnfeat.h layout)
 //     uint8  seat                       picking seat (0=Inv, 1=MrJack)
@@ -44,7 +50,11 @@
 #include <cstring>
 
 #define MJPNN_MAGIC 0x44504A4Du // 'M','J','P','D'
-#define MJPNN_VERSION 1u
+// Version 2: teacher-move direction fix — v1 recorded the plain argmax of
+// the Mr-Jack-perspective scores even on Investigator picks, which handed
+// the Investigator Mr Jack's favourite move (wrong labels AND a skewed
+// self-play distribution). v1 datasets are invalid; regenerate.
+#define MJPNN_VERSION 2u
 
 // Step guard: a game needs at most MAX_TURNS x (4 moves + 1 appeal) = 40
 // steps (same as ai_matrix.cpp); exceeding it means a broken game.
@@ -61,6 +71,7 @@ struct NnHeader {
     uint32_t version;
     uint32_t inputSize;
     uint32_t recordSize;
+    uint32_t reserved[4]; // keep the header at the documented 32 bytes
 };
 
 // Depth-4 teacher config (ml-plan step 3): level 4, depth derived as in
@@ -116,10 +127,15 @@ static long playGame(GameState *s, uint32_t seed, FILE *out, long rowCount) {
         memcpy(moves, uniq, nu);
         memcpy(scores, uscore, nu * sizeof(int16_t));
         count = nu;
-        // Teacher move: first argmax of the exact scores.
+        // Teacher move: first argmax of the exact scores from the PICKING
+        // SEAT's perspective. The stored scores are Mr Jack's (he
+        // maximises), so the Investigator minimises them — a plain argmax
+        // would pick Mr Jack's favourite move on Investigator turns.
         uint8_t best = 0;
         for (uint8_t i = 1; i < count; i++) {
-            if (scores[i] > scores[best]) best = i;
+            bool better = (seat == MrJack) ? (scores[i] > scores[best])
+                                           : (scores[i] < scores[best]);
+            if (better) best = i;
         }
         Move teacherMove = moves[best];
         if (teacherMove == MJP_MOVE_INVALID || !isLegalMove(*s, teacherMove))
@@ -180,6 +196,7 @@ int main(int argc, char **argv) {
     }
     if (!append) {
         NnHeader h;
+        memset(&h, 0, sizeof(h));
         h.magic = MJPNN_MAGIC;
         h.version = MJPNN_VERSION;
         h.inputSize = MJP_NN_INPUT_SIZE;
