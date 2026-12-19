@@ -1286,15 +1286,22 @@ static void drawGameOver() {
     drawCenteredText(8, investigatorWon ? "INVESTIGATOR WINS"
                                         : "MR JACK WINS");
     const char *reason;
-    char reasonBuf[4]; // "<count> <hourglass glyph>", single digit (the
-                       // goal caps it at 6, worst case 7 mid-appeal)
+    char reasonBuf[5]; // "<count> <hourglass glyph>"
     if (investigatorWon) {
         reason = "ONE SUSPECT LEFT";
     } else if (gameState.hourglasses >= JACK_GOAL_HOURLASSES) {
-        reasonBuf[0] = (char)('0' + gameState.hourglasses);
-        reasonBuf[1] = ' ';
-        reasonBuf[2] = '\35'; // hourglass glyph, as in drawHud
-        reasonBuf[3] = '\0';
+        char *c = reasonBuf;
+        if (gameState.hourglasses > 9) {
+            *c = (char)('0' + gameState.hourglasses / 10);
+            c++;
+        }
+        *c = (char)('0' + gameState.hourglasses % 10);
+        c++;
+        *c = ' ';
+        c++;
+        *c = '\35'; // hourglass glyph, as in drawHud
+        c++;
+        *c = '\0';
         reason = reasonBuf;
     } else {
         reason = "UNSEEN UNTIL TURN 8";
