@@ -1,0 +1,170 @@
+# AI search depth through one whole turn
+
+Worked analysis of what the search does during a single turn, for the scenario
+"AI plays Mr Jack against a random dummy rival" with the four up faces
+**Alibi, Watson, Exchange, Rotation**. Code-only derivation (no instrumentation
+was added); every number below is either exact combinatorics over the code in
+`core.cpp` or an anchor from measurements already in this repo.
+
+**Design note (V2, implemented 2026-12-19):** the appeal is **not a ply**. The
+shipped game makes no claim decision there (`startAppeal` takes
+`isJackVisible` — always truthful), so the appeal is a forced transition that
+*ends the line*: the moment the 4th token is consumed it is applied to the
+child (`aiLeafScore`) and the post-appeal position is scored — terminal check
+first (rules §7 judges the goals after the appeal) — never searched further.
+This section describes the post-V2 search; the pre-V2 numbers that changed
+are flagged.
+
+## Scenario setup
+
+- **Tokens up:** Alibi (1 move), Watson (2 moves), Exchange (36 slot pairs),
+  Rotation (9 slots × 3 turns = 27, `rotatedTiles` empty at turn start) →
+  **66 legal moves** at a 4-face node. (`AI_MAX_MOVES = 67` in core.cpp is the
+  worst up-set overall — one face different from this one.)
+- **Turn anatomy** (`currentPicker`, rules §5): 4 picks in the order
+  *starter, other, other, starter*, then the Appeal. Even turn = Jack starts
+  (**J, I, I, J** + appeal); odd turn = the Investigator starts
+  (**I, J, I, J** + appeal). Any face-up token may be played by either player —
+  `isLegalMoveDecoded` checks only face-up + unconsumed, Joker-pass-is-Jack's,
+  and the same-tile rotation ban; there is no per-player token ownership.
+- **The dummy:** level 0 → `aiChooseMove` picks uniformly among the enumerated
+  legal moves via `nextRandom`. **Zero search, zero tree nodes** for every dummy
+  pick. Inside the AI's tree, however, the dummy's picks are modeled as a
+  **perfect minimizer** (minimax), not random — see § Caveats.
+- **Depth budget:** shipping `AI_LEVEL 4` (mjp.ino) → `depth = 4`
+  (`AI_MAX_DEPTH` is 6). One ply = one pick; the appeal is a forced transition,
+  not a ply. Horizon children *and* completed-turn children are scored inline
+  by `aiLeafScore` (no extra recursion frame).
+
+## Turn timeline — who decides what
+
+| Event | Real game | Inside Jack's search tree |
+|---|---|---|
+| Jack's pick | `aiChooseMove`, depth-4 alpha-beta, one action chosen | max node: enumerate in fixed order (MoveX, Joker, Rotation, Exchange, Alibi), fold alpha in place, cutoff stops enumeration |
+| Dummy's pick ×2 | uniform random, no search | **min nodes** — the tree assumes the dummy plays optimally against Jack |
+| Jack's last pick | depth-4 alpha-beta again | max node |
+| Appeal | `startAppeal`: claim = `isJackVisible` — **always truthful, no choice** (mjp.ino) | **forced truthful transition, not a node and not a ply**: applied to the child the moment the 4th token is consumed; the post-appeal position is scored (terminal check first) and the line ends — nothing is searched past it |
+
+Leaf scores (Jack's seat, `peek = true`): terminal → ±(10000 − ply),
+ply-adjusted so faster wins score better; otherwise `aiEvaluate` = convex
+suspect shield (`EVAL_SUSPECT_SHIELD`) + 60/hourglass (+ pacing bonus when
+≥ 4) + 8 · (detective ring steps to Jack's LOS views) − 15 · min(k, n−k)
+exposure − 5 · detective grouping, reading the **true** `jackIdentity` and
+hourglass total. For completed-turn children the leaf is the **post-appeal**
+position: flips, the +1 turn token (when the truthful claim is not-visible)
+and the turn advance are all in the evaluated state. Root ties break through
+`nextRandom`.
+
+## Node counts per ply — Jack's two searches
+
+Unpruned upper bounds, exact combinatorics: depth 4 expands 3 plies and scores
+the 4th inline; faces are consumed one per ply, so leaves = products of move
+counts over consumption orders. A completed-turn child is scored inline
+(appeal applied), so a turn-completing move never spawns a deeper node.
+
+### Jack's pick 1 (even turn; 66 root moves)
+
+Tree = picks 1–4 of this turn; leaves are scored **post-appeal** (V2).
+
+| Search ply | Node | Nodes | Branching |
+|---|---|---|---|
+| 1 | Jack's pick (root loop) | 66 (+66 ordering scores) | 66 |
+| 2 | dummy's pick | 66 | 30–65 (avg ~35) |
+| 3 | dummy's pick | 2,326 | 3–63 |
+| 4 | Jack's pick → inline post-appeal eval | **46,656 leaves** | 1–36 |
+| **Total** | | **≈ 49,100** | |
+
+Same shape and size as pre-V2 — but every leaf now sees the appeal's flips
+and hourglass, which pre-V2 leaves missed entirely (the appeal was out of
+reach at ply 5). Symmetry note: each root face contributes exactly 11,664
+leaves (6 orderings × product of the other three move counts; e.g. Exchange
+roots: 36 × 324). Exchange dominates the branching — 36 of 66 moves — which
+is exactly why root ordering + the width-2 root window exist.
+
+### Jack's pick 4 (even turn; last face F)
+
+Tree = pick 4 only: the root move completes the turn, so each root move is
+scored inline (appeal applied) and the line ends.
+
+- **|F| leaves** (1 / 2 / 27 / 36 for Alibi / Watson / Rotation / Exchange
+  last), plus |F| ordering scores. Pre-V2 this tree was the most expensive
+  pick of the turn (appeal as ply 2, then two plies into the next turn:
+  ≈ 150k–314k unpruned); V2 collapses it to a single ply. The cross-turn
+  lookahead it gave up searched a **phantom** next turn anyway (the appeal's
+  token throw is one arbitrary `nextRandom` outcome per branch), and the
+  post-appeal eval still carries the hourglass total, the turn count (pacing
+  term), the flips and the §8 continuation state.
+
+### Odd-turn variant
+
+- Jack's pick 2 (3 faces left): ≈ 14k nodes unpruned (11,664 leaves, now
+  post-appeal).
+- Jack's pick 3 (2 faces left): **b1 × b2 ≈ 1.9k leaves** for
+  {Exchange, Rotation} (36 × 27 + 27 × 36) — the appeal ends the line at
+  ply 2. Pre-V2 this was ≈ 190k–260k unpruned (appeal + next-turn lookahead).
+
+## What pruning does to these numbers
+
+Mechanisms in code:
+
+1. `aiOrderRootMoves` — one static child score per root move, best-first
+   (depth > 1 only); completed-turn root moves are scored with the appeal
+   applied, so ordering stays consistent with the leaf scores.
+2. Root loop searches children in a **(best−1, best+1) window**, fail-soft,
+   re-searching full-window only on strict improvement (improving moves are
+   searched **twice**).
+3. Classic alpha-beta inside with early cutoff (`aiSearchBranch` folds
+   alpha/beta in place; a cutoff stops the enumeration).
+4. Terminal cutoffs (`gameFinished` at every `aiSearch` entry, and after the
+   appeal inside `aiLeafScore`).
+
+Anchors from measurements already in this repo — **all pre-V2**:
+
+- Depth 2 (handoff §3, AI {2,2}, 219 picks): biggest pick measured **2,523
+  nodes** vs ≈ 4.2k unpruned (~1.7× on the worst pick; mean 385–523 across all
+  pick positions).
+- LEVEL=4 (mjp.ino comment): per-pick search **2,312 ms mean / 6,781 ms max**.
+
+So realistically expect roughly **5k–25k nodes for pick 1** and the worst
+late pick somewhere in the **tens of thousands** after pruning — and V2 makes
+the late picks far cheaper than those anchors suggest (they collapse to one
+ply). The exact factor is not derivable from code alone — Exchange-heavy
+branching clusters eval scores near the window bounds, which weakens cutoffs.
+Every 1,024 branch visits (`AI_YIELD_NODES`) and every root move yields a UI
+frame, so `tools/mjp_serial_analyze.py`'s per-pick `SEARCH ms` / frames are
+the observable proxy. Re-measure after V2 (the 6.8 s max was an
+appeal-spanning pick; those are now single-ply).
+
+## Caveats — model vs. actual play
+
+1. **Minimax vs. random dummy (still open):** the depth-4 tree defends
+   against optimal dummy moves the random dummy will never make.
+   Strength-vs-baseline mismatch, by design.
+2. ~~**Appeal-claim mismatch**~~ — **resolved by V2:** the tree no longer
+   lets Jack choose his claim; the forced truthful transition is exactly what
+   the game plays. Jack's leaf evaluation of end-of-turn positions is honest
+   (no phantom +1 hourglass from a not-visible claim he'd be forced not to
+   make when he's in LOS).
+3. ~~**Depth-4 blind spot**~~ — **resolved by V2:** every leaf that consumes
+   the 4th token is evaluated post-appeal, wherever it falls in the tree.
+   Early picks now see the flips and the turn token.
+4. ~~**RNG inside the tree**~~ — **defused for scoring by V2:** the line ends
+   at the appeal, so the appeal's token throw is never searched; the
+   heuristic eval ignores token faces, so the arbitrary per-branch throw
+   outcome cannot move a leaf score. It would resurface under a V1-style
+   continuation into the next turn.
+
+## Change history
+
+- **2026-12-19 — V2 implemented** (core.cpp/core.h): appeal demoted from
+  max-node-over-claims to a forced truthful transition ending the line.
+  `aiLeafScore` takes `GameState &` and applies the appeal when
+  `tokensUsed == 0xF`; `aiSearchBranch` and the `aiChooseMove` root
+  loop route completed-turn children there instead of recursing; the appeal
+  node block in `aiSearch` is gone (aiSearch never sees
+  `tokensUsed == 0xF`). Resolves caveats 2 and 3, defuses 4 for
+  scoring, removes the 2× claim branching and the appeal node's `GameState`
+  child buffer from the recursion frame. Stack headroom at LEVEL=4 should be
+  re-measured (SP=1 sim + analyzer) — the appeal call moved onto the
+  deepest path, though the yield-callback chain (the probe's deepest point)
+  does not go through `aiLeafScore`.

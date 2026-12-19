@@ -29,9 +29,12 @@ the §5.1/§5.2 pick structure is enforced in one place.
 ## Search
 
 `aiSearch` is alpha-beta minimax where **one ply = one pick**. The appeal
-after the 4th token is also a ply, modeled as Mr. Jack's claim decision
-node: he maximizes over visible / not-visible, because he is the one
-deciding — in both seats' trees. Terminal scores are ply-adjusted
+after the 4th token is **not a ply**: the shipped game makes no claim
+decision there (the claim is always truthful), so the appeal is a forced
+transition that ends the line (V2) — the moment the 4th token is consumed
+it is applied to the child and the post-appeal position is scored
+(terminal check first, rules §7 judges the goals after the appeal), never
+searched further. Terminal scores are ply-adjusted
 (`±(AI_WIN_SCORE - ply)`), so the AI prefers fast wins and slow losses.
 Depth = `config.depth` (or `config.level` when depth is 0), capped at
 `AI_MAX_DEPTH 6`.
@@ -70,9 +73,11 @@ Only Mr. Jack's own search reads `jackIdentity` (`peek`). The
 Investigator's tree never peeks: leaves evaluate `aiEvaluateExpected`, the
 mean of `aiEvaluateCore` over every still face-up suspect taken as Jack
 (probe state copies); zero face-up scores as a lost game. That is why the
-two seats play different games from the same state. The appeal claim node
-still maximizes over both claims in the Investigator's tree — Mr. Jack
-decides, and the tree assumes he decides well.
+two seats play different games from the same state. The appeal is no
+longer a decision node in either tree (V2): it is a forced truthful
+transition — the same `isJackVisible` claim the game itself uses — so the
+flips the Investigator's tree evaluates are exactly the public flips the
+game produces.
 
 The hourglass split belongs to the same guarantee: `aiEvaluateExpected`
 adds `hourglassTerm(state, hourglassesSeen)` — the public part only. Mr.
@@ -111,25 +116,45 @@ device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
   wins the ladders too (e.g. L2-Jack 18/32 vs L1).
 - Depth-5 Jack went 3/8 vs L1 before the rework, 5/8 after (small sample
   either way: over-commit at depth or noise).
+- **V2 (appeal = forced truthful transition, 2026-12-19)** — A/B of the
+  pre-V2 and V2 cores over 500 games per cell (seeds 1000–1199 +
+  5000–5299, identical `ai_matrix.cpp`): Mr. Jack's seat improves
+  everywhere — vs random 66–77% → 70–99% (L4: 386 → 495/500), and the
+  ladders jump (L4-Jack vs L1 70% → 94%, vs L2 54% → 75%, vs L3 36% →
+  68%). The Investigator seat gains more modestly (ladders +27–63 wins
+  per 500; vs random ~99% → 100% at L4). Mirrors are mixed: the L4
+  mirror bias toward the Investigator shrinks (~75/25 → ~60/40) while the
+  L3 mirror widens (~70/30 → ~78/22) — both consistent across the two
+  seed batches, but mirrors are the noisiest signal and the mechanism is
+  unclear. Mechanism for the gains: the tree no longer values lines by a
+  claim Jack cannot make, early-pick leaves now see the appeal's flips
+  and turn token, and the phantom next-turn lookahead (one arbitrary
+  `nextRandom` throw per branch) is gone. Wall time per cell mostly drops
+  (up to ~40% faster; a few both-sides-deep cells are ~5–15% slower —
+  confounded by the changed game trajectories, so per-pick device times
+  still need the SP=1 re-measure).
 - Heuristic weights are untuned initial values (`EVAL_CLUSTER_W`,
-  `EVAL_GROUP_W`, `EVAL_PACE_W`, the shield table); the matrix plays
-  appeals truthfully, so the claim-decision node is measured only inside
-  the tree. The distance term is still wall-blind (ring steps to the
-  position that *could* look at Jack's tile).
-- **Known even-turn faces are never exploited.** The tree does model turn
-  transitions — the appeal node applies the deterministic `tokenUp ^= 0xF`
-  on even turns (the re-throw on odd turns) and later plies enumerate
-  exactly those faces — but one ply = one pick and the appeal is ply 4:
-  in-game depth 4 reaches the transition but evaluates leaves right after
-  it without simulating the new turn's picks. Only depth 5+ would plan with the known faces (and depth 5 was
-  the over-commit case above). Compounding it, `aiEvaluate` is
-  face-blind (suspects, hourglasses, ring distance — never `tokenUp`), so
-  face knowledge only matters through simulated future picks, not at
-  leaves; and the odd-turn re-throw is a point estimate (each branch
-  assumes the single `nextRandom` outcome of the copied rng, not an
-  expected case), unlike the exact even-turn flip. Levers if we ever want
-  it: deeper search within the stack budget, or a face-aware heuristic
-  term.
+  `EVAL_GROUP_W`, `EVAL_PACE_W`, the shield table). The distance term is
+  still wall-blind (ring steps to the position that *could* look at Jack's
+  tile).
+- **The next turn's faces are never planned.** Under V2 the appeal is a
+  forced transition that ends the line: the post-appeal position (the new
+  turn's thrown/flipped faces included) is scored and nothing beyond it is
+  searched — the known even-turn faces (`tokenUp ^= 0xF`, deterministic)
+  and the odd-turn re-throw are never enumerated as future picks, at any
+  depth. Pre-V2 the appeal consumed a ply: from the 4th pick, depth 4
+  still simulated two new-turn picks from those faces (from pick 1 the
+  appeal was out of reach, ply 5 > depth 4); depth 5+ could simulate more
+  (and depth 5 was the over-commit case above). Compounding it,
+  `aiEvaluate` is face-blind (suspects, hourglasses, ring distance — never
+  `tokenUp`), so face knowledge only matters through simulated future
+  picks, not at leaves; and the odd-turn re-throw was a point estimate
+  (each branch assumed the single `nextRandom` outcome of the copied rng,
+  not an expected case), unlike the exact even-turn flip. Levers if we
+  ever want it: a V1-style free appeal transition that continues the
+  search into the new turn (costs ~a full ply of branching on the
+  appeal-spanning pick), deeper search within the stack budget, or a
+  face-aware heuristic term.
 
 These are tuning notes for a later pass (step-23 neighborhood), not
 blockers: every game terminates within the turn cap, no crashes.

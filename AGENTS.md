@@ -11,6 +11,8 @@ deduction board game. This file routes agents to the right documentation.
 | Implementation order, what to build next | `doc/plan.md` |
 | Code layout, core/UI split, domain model, AI design, library quirks | `doc/architecture.md` |
 | AI search, evaluation, hidden-info handling, known weaknesses | `doc/strategy.md` |
+| AI search depth: ply structure, appeal handling, per-ply node counts | `doc/ai-search-depth.md` |
+| AI strength measurements — append-only log, commit hash per run | `doc/ai-matrix-results.md` |
 | AI search performance: host profile, hot spots, optimization steps | `doc/ai-performance-plan.md` |
 | AI-turn stalls — device-side cause RESOLVED (GBUC core millis bug, fixed + device-verified); sim cadence/UX findings + history | `doc/ai-turn-stalls-handoff.md` |
 | Build, run, simulate | below, § Build & Verify |
@@ -25,6 +27,10 @@ doc/
                               library quirks, build/test layout
   strategy.md                 AI search, evaluation, no-peek rule,
                               known weaknesses and tuning notes
+  ai-search-depth.md          AI search depth analysis: ply structure,
+                              appeal handling, per-ply node counts
+  ai-matrix-results.md        append-only AI strength measurement log
+                              (commit hash recorded for every run)
 assets/                       art assets for the port (PNGs -> progmem
                               bitmaps via tools/png2progmem.py)
 tools/png2progmem.py          PNG -> bitmap.h/bitmap_data.cpp converter
@@ -85,3 +91,6 @@ Never use `git add -A` — stage only the specific files you changed.
 - Keep game state POD-friendly so AI search levels can snapshot with a plain
   struct assignment; `GameState` is omniscient, the UI layer masks hidden
   information (Mr. Jack's identity and hourglass total).
+- AI matrix measurements are append-only in `doc/ai-matrix-results.md`:
+  every run records the commit hash of the code under test (A/B runs list
+  both trees), the game count and seed range, and the full result table.
