@@ -9,7 +9,9 @@
 //
 // INTEGER-ONLY forward pass — no float, no heap, no recursion:
 //   acc1   = B1FOLD[h] + sum_i W1[h][i] * input[i]     (int16, exact)
-//   h8[h]  = TANH_LUT[clamp((acc1 + 512) >> 2)]        (int8 = tanh*127)
+//   h8[h]  = TANH_LUT[(acc1 + 512) >> 2], clamped to
+//            [MJP_NN_TANH_LO, MJP_NN_TANH_HI] (int8 = tanh*127;
+//            the saturated tail buckets are not stored — nn_tables.h)
 //   acc2   = nnB2[m] + sum_h W2[m][h] * h8[h]          (int32, exact)
 //   out[m] = clamp((acc2 + 512) >> 10, -127, 127)      (int8 logit)
 //

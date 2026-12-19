@@ -70,17 +70,31 @@ static void checkTablesInSync() {
         CHECK_EQ((int)nnB1Fold[h], expect);
     }
 
+    // The stored table covers only the interior buckets [LO, HI]; the
+    // saturated tails (all -127 / all 127) are rebuilt by clamping in
+    // nn.cpp. Verify both halves against the formula.
     double half = (double)(1 << (MJP_NN_TANH_SHIFT - 1)) - 0.5;
     for (int k = 0; k <= 255; k++) {
         double accRep = (double)((k << MJP_NN_TANH_SHIFT) - MJP_NN_TANH_OFFSET) + half;
         int expect = clamp127(roundHalfAway(std::tanh(sW1 * accRep) * 127.0));
-        CHECK_EQ((int)nnTanhLut[k], expect);
+        if (k < MJP_NN_TANH_LO) {
+            CHECK_EQ(expect, -127);  // trimmed tail must be saturated
+        } else if (k > MJP_NN_TANH_HI) {
+            CHECK_EQ(expect, 127);
+        } else {
+            CHECK_EQ((int)nnTanhLut[k - MJP_NN_TANH_LO], expect);
+        }
     }
 
-    // LUT sanity: monotonic, saturating at both ends.
-    CHECK_EQ((int)nnTanhLut[0], -127);
-    CHECK_EQ((int)nnTanhLut[255], 127);
-    for (int k = 1; k <= 255; k++) {
+    // LUT sanity: monotonic, endpoints of the stored range not saturated
+    // (else the trim would have been wrong to cut them).
+    CHECK(MJP_NN_TANH_LO <= MJP_NN_TANH_HI);
+    CHECK_EQ((int)nnTanhLut[0], clamp127(
+        roundHalfAway(std::tanh(sW1 *
+            ((double)(MJP_NN_TANH_LO << MJP_NN_TANH_SHIFT) -
+             MJP_NN_TANH_OFFSET + half)) * 127.0)));
+    CHECK((int)nnTanhLut[MJP_NN_TANH_HI - MJP_NN_TANH_LO] != 127);
+    for (int k = 1; k <= MJP_NN_TANH_HI - MJP_NN_TANH_LO; k++) {
         CHECK((int)nnTanhLut[k - 1] <= (int)nnTanhLut[k]);
     }
 }
@@ -97,12 +111,13 @@ static void nnInferRef(const uint8_t *input, int8_t *out) {
             acc += (long long)nnW1[h * 128 + i] * (long long)input[i];
         }
         int idx = (int)((acc + MJP_NN_TANH_OFFSET) >> MJP_NN_TANH_SHIFT);
-        if (idx < 0) {
-            idx = 0;
-        } else if (idx > 255) {
-            idx = 255;
+        if (idx < MJP_NN_TANH_LO) {
+            refHidden[h] = -127;
+        } else if (idx > MJP_NN_TANH_HI) {
+            refHidden[h] = 127;
+        } else {
+            refHidden[h] = nnTanhLut[idx - MJP_NN_TANH_LO];
         }
-        refHidden[h] = nnTanhLut[idx];
     }
     for (int m = 0; m < 74; m++) {
         long long acc = nnB2[m];

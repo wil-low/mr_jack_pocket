@@ -49,15 +49,18 @@ NN_NOINLINE static void nnComputeHidden(const uint8_t *input) {
         for (int i = 0; i < 128; i++) {
             acc = (int16_t)(acc + NN_PB(&nnW1[h * 128 + i]) * (int)input[i]);
         }
-        // Bucket (acc1 + 512) >> 2, clamped to the LUT window; beyond it
-        // tanh is saturated anyway, so clamping is the right saturation.
+        // Bucket (acc1 + 512) >> 2 into the LUT window. The stored table
+        // covers only the interior buckets [MJP_NN_TANH_LO, HI]; outside
+        // it tanh is saturated (the trimmed tails were all -127/127), so
+        // clamping to the endpoints is the exact saturation.
         int idx = (acc + MJP_NN_TANH_OFFSET) >> MJP_NN_TANH_SHIFT;
-        if (idx < 0) {
-            idx = 0;
-        } else if (idx > 255) {
-            idx = 255;
+        if (idx < MJP_NN_TANH_LO) {
+            sHidden[h] = -127;
+        } else if (idx > MJP_NN_TANH_HI) {
+            sHidden[h] = 127;
+        } else {
+            sHidden[h] = NN_PB(&nnTanhLut[idx - MJP_NN_TANH_LO]);
         }
-        sHidden[h] = NN_PB(&nnTanhLut[idx]);
     }
 }
 

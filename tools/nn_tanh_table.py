@@ -95,6 +95,21 @@ def main():
     assert len(w["W2"]) == 74 * 32 and len(w["B2"]) == 74
     assert all(lut[k] <= lut[k + 1] for k in range(255)), "LUT not monotonic"
 
+    # Flash saving: the saturated tail runs (all -127 / all 127) are
+    # rebuilt at lookup time from MJP_NN_TANH_LO/HI, so they are not
+    # stored. Trim only when the clamped endpoints really saturate at
+    # the full +-127 range (otherwise keep the full 256-entry table).
+    lo = hi = None
+    if lut[0] == -127 and lut[255] == 127:
+        lo = next(k for k in range(256) if lut[k] != -127)
+        hi = next(k for k in range(254, -1, -1) if lut[k] != 127)
+    if lo is None:
+        lo, hi = 0, 255
+        stored = lut
+    else:
+        stored = lut[lo : hi + 1]
+    saved = 256 - len(stored)
+
     def fmt(name, values, comment):
         lines = ["// " + comment, "const int8_t %s[] PROGMEM = {" % name]
         for i in range(0, len(values), 16):
@@ -136,15 +151,23 @@ def main():
                 "Bias folded into W1 units: round(b1 * sB1 / sW1), "
                 "range [%d, %d]." % (min(b1_fold), max(b1_fold)))
     body += "\n\n"
-    body += fmt("nnTanhLut", lut,
-                "Quantized tanh: LUT[(acc1 + 512) >> 2] (clamped to "
-                "[0, 255]), value = tanh(sW1 * acc) * 127.")
-    body += "\n\n#endif  // MJP_NN_TABLES_H\n"
+    body += fmt("nnTanhLut", stored,
+                "Quantized tanh, interior buckets [%d, %d] only: "
+                "LUT[(acc1 + 512) >> 2 - %d], value = tanh(sW1 * acc) "
+                "* 127. Buckets outside the range clamp to -127/127 "
+                "(nn.cpp) — the saturated tail runs are not stored "
+                "(%d B saved)." % (lo, hi, lo, saved))
+    body += ("\n\n#define MJP_NN_TANH_LO %d  // first stored bucket "
+             "(acc1 + 512) >> 2\n" % lo)
+    body += ("#define MJP_NN_TANH_HI %d  // last stored bucket\n\n"
+             "#endif  // MJP_NN_TABLES_H\n") % hi
 
     with open(OUT, "w") as f:
         f.write(body)
     print("wrote %s" % OUT)
     print("  B1FOLD range [%d, %d]" % (min(b1_fold), max(b1_fold)))
+    print("  LUT interior [%d, %d], %d entries (%d B saved)" %
+          (lo, hi, len(stored), saved))
     print("  LUT[0]=%d LUT[128]=%d LUT[255]=%d" % (lut[0], lut[128], lut[255]))
 
 
