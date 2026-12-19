@@ -323,3 +323,53 @@ a fresh seed batch (500 games, seeds 5000–5499): old 445 / new 442
 `tests/run.sh` 3,355 checks, 0 failures. No device/sim timing measured
 for this change — the CPU saving is structural (fewer enumerated
 children), not yet measured end-to-end.
+
+## NN policy level first measurement (ml-plan step 9, 2026-12-19)
+
+**Code:** `6cdce59` (HEAD; NN wiring from `ee6967f`, weights from
+`b926450`). Level 7 = `AI_LEVEL_NN` selectable in `tests/ai_matrix.cpp`
+(plain level argument; no driver logic change needed). The weights under
+test are the step-5 export trained on the **200-game smoke dataset**
+(/tmp only, val_top1 ~0.045) — NOT the real ~10k dataset, which is still
+pending. This is the go/no-go measurement against shipped L4 strength
+for the smoke weights.
+
+**Run:** `/tmp/mjp_ai_matrix` (-O2 host build via tests/run.sh), 500
+games per cell, seeds 1000–1499, both seats; plus the 32-game guard
+cells now in run.sh. Timeouts: 0 everywhere (1064 NN games + 160 guard
+games, no invalid moves/crashes).
+
+| Cell | NN wins / 500 | Reference (L1 or L4 vs same, 500g, same seeds) |
+|------|---------------|------------------------------------------------|
+| NN(7) vs L0, Investigator | 356 | L1: 479, L4: 500 |
+| NN(7) vs L0, MrJack | 117 | L1: 349, L4: 491 |
+| NN(7) vs L4, Investigator | 9 | — |
+| NN(7) vs L4, MrJack | 1 | — |
+
+32-game guard cells (seeds 1000.., run.sh, no win thresholds — weights
+are retrained every expert-iteration round, mirror treatment):
+
+| Cell | Observed |
+|------|----------|
+| NN vs L0, Inv | 19/32 |
+| NN vs L0, Jack | 7/32 |
+| NN vs L4, Inv | 0/32 |
+| NN vs L4, Jack | 0/32 |
+| NNvNN mirror, Inv seat | 24/8 |
+
+**Reading:** NO-GO for the smoke weights vs L4 — 10 wins / 1000 games
+(1%), far below the 2σ-noise band of any plausible strength; the net
+also loses to the random baseline on the MrJack seat (117/500 = 23%,
+vs ~50% expected from a coin flip) while beating it on the Investigator
+seat (356/500 = 71%). Both facts are consistent with a 200-game
+training set (val_top1 4.5%, ≈ chance+ε): the net has barely learned
+beyond the seat's structural bias, and its MrJack-seat play is worse
+than random. The wiring itself is validated (step 7 host tests + zero
+invalid-move/timeouts across ~1200 games here). Next: real ~10k-game
+dataset + retrain (steps 10–11 prereqs), then re-measure this matrix —
+the guard cells above are the re-measurement harness.
+
+**Verification:** `make all` clean (29,118 B flash, 1,114 B RAM);
+`tests/run.sh` 3,580 + 307 + 6,895 checks, 0 failures; NN guard cells
+pass (termination/no-crash only). Device: user ran AIBATTLE LEVEL=7 —
+works (functional pass; step 8 headroom/timing unmeasured, skipped).
