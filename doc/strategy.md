@@ -222,3 +222,105 @@ policy head) remains an option, but the tuning result lowers its expected
 value: the cheapest learned-strength levers are already taken, and the
 distance-term A/B (weight 1 still worth z ≈ +3.7 over weight 0) is exactly
 the kind of small-signal term a policy network would have to relearn.
+
+### Policy-network design estimate (2026-12-19, track 2 sizing)
+
+Estimate for the pure policy head (state → best move, one inference per
+pick), 8-bit weights and biases, host-trained. No NN code exists; this is
+the sizing baseline for when track 2 is picked up.
+
+**Output: 74 logits** — one per canonical move (`MJP_MOVE_COUNT`;
+MoveX 10 + Joker 4 + Rotation 27 + Exchange 36 + Alibi 1). At inference
+mask with `isLegalMove` (per-state reachable set is ≤ 67,
+`AI_MAX_MOVES`) and argmax; ties via `nextRandom` for seed reproducibility.
+
+**Input** — two encodings, both derived from the `GameState` fields:
+
+- *Compact bit encoding (~128 inputs)*: 9 tiles × 7 bits (suspect 4 +
+  wallDir 2 + suspectUp 1) = 63; detectives 3 × ring pos 4 = 12; turn 4 +
+  picker 1; tokenUp 4 + tokensUsed 4 + rotatedTiles 9; hourglassesSeen 4 +
+  Jack hourglasses 3; suspects-up count 4 + LOS mask 9; jackSeen +
+  continuing; jackIdentity 4 (Jack seat only). Totals ~123, pad to 128.
+- *One-hot encoding (~234 inputs)*: tiles 14 × 9 = 126 (suspect one-hot 9
+  + wall 4 + up 1); detectives 12 × 3 = 36; turn 8; picker 1; tokenUp 4;
+  tokensUsed 4; rotated 9; hgSeen 9; Jack hg 7; count 10; LOS 9; flags 2;
+  jackIdentity 9. Trains better on an int8 MLP.
+
+No-peek: for the Investigator seat the UI feeds zeros into the
+`jackIdentity`/Jack-hourglass fields — one shared net, the secret block
+goes all-zero (or add one explicit seat bit).
+
+**Architecture and PROGMEM storage** (1 byte per weight/bias; single
+hidden layer, tanh or ReLU):
+
+| Variant | Input | Hidden | W1 | b1 | W2 (→74) | b2 | Total |
+|---------|-------|--------|------|----|----------|----|-------|
+| A: compact | 128 | 32 | 4,096 | 32 | 2,368 | 74 | 6,570 B ≈ 6.4 KB |
+| B: one-hot | 234 | 24 | 5,616 | 24 | 1,776 | 74 | 7,490 B ≈ 7.3 KB |
+| C: tiny | 128 | 16 | 2,048 | 16 | 1,184 | 74 | 3,322 B ≈ 3.2 KB |
+
+Budget check: A and B fit the ~11 KB flash slack but consume most of it;
+C leaves room. MACs: A ≈ 6.5k ≈ ~1.5 ms per inference (~32 inferences per
+game ≈ 50 ms total — negligible against the 2.3 s mean depth-4 pick).
+RAM: activations only, ~130–250 B int8 — must live in `.bss`, not the
+stack (234 B headroom at LEVEL=4). Weights stream via `pgm_read_byte`,
+no RAM copy.
+
+**Training sketch (host-only)**: play self-play/ladder games with the
+shipped depth-4 AI on the host, record (state, root move scores) per pick,
+distill the search's root ranking into the policy (softmax cross-entropy
+over the 74-move vector, invalid moves masked — better signal than
+win/loss labels; a value head could come later). Quantize per-tensor
+symmetric int8, export a PROGMEM array with a small converter script
+(same pattern as `tools/png2progmem.py`). Full pipeline in § Search
+distillation and expert iteration below.
+
+Recommendation: start with **variant A (128 → 32 → 74, ~6.4 KB)**; if it
+underperforms, the one-hot input (B) is the upgrade to try before blaming
+the architecture. Temper expectations per § Positioning: this competes
+with a CEM-tuned depth-4 search, not a weak baseline.
+
+### Search distillation and expert iteration (2026-12-19)
+
+The goal is a net trained on 4-ply (ideally deeper) lookahead that still
+predicts only the next move at inference. That works — the lookahead lives
+in the **training labels**, not in the network: this is search distillation
+/ expert iteration, the same scheme as AlphaZero's policy head (MCTS does
+the lookahead at training time, the net imitates the result).
+
+Pipeline:
+
+1. **Teacher**: the shipped depth-4 alpha-beta search on the host
+   (`aiSearch` via `aiChooseMove`).
+2. **Data generation**: self-play games; at every pick record the state and
+   the teacher's **root scores for all ~67 legal moves** — the search
+   already computes them, so capturing them is nearly free.
+3. **Label**: softmax cross-entropy against the teacher's root-score
+   distribution (soft labels, not just the argmax; invalid moves masked).
+   The teacher's argmax *is* the depth-4 best move, so the net learns
+   "what a 4-ply search would pick here."
+4. **Device inference**: one forward pass (~1.5 ms, variant A) replaces
+   the search entirely — ~depth-4-class play at ~0.15% of the search time
+   per pick (2.3 s mean → 1.5 ms), plus smoother play where the hand eval's
+   blind spots (wall-blindness, face-blindness) mislead the tree.
+
+Caveats:
+
+- **Pure distillation caps at the teacher** — the net approximates the
+  depth-4 policy, it doesn't exceed it. To go beyond, use **expert
+  iteration**: play games *with the net*, generate fresh states from its
+  own distribution, retrain (each round the net's play feeds the next
+  teacher). This also fixes distribution shift — states the net creates
+  differ from pure self-play states.
+- **2 full turns (8 picks = depth 8) as labels**: possible on the host but
+  expensive (cost roughly doubles-to-triples per ply), and under V2 the
+  appeal is a forced transition, so plies and picks don't map 1:1 across
+  the appeal. Start with depth-4 labels (cheap, big dataset); if the net
+  underperforms, try depth-5/6 labels on a smaller dataset. The shipped
+  search caps at `AI_MAX_DEPTH 6` anyway — depth 8 would need a host-only
+  deeper config.
+- **Data volume**: ~32 labeled picks per game; host depth-4 search is
+  ~0.1–0.3 s/pick, so ~10k games ≈ one overnight run (parallelizable) —
+  enough for a first model; expert iterations grow coverage from there.
+- **No-peek** still applies: Investigator-seat inputs stay public-info-only
+  (the zeroed secret block, § Policy-network design estimate).
