@@ -106,6 +106,16 @@ headroom is 474 B min at LEVEL=2, 355 B at LEVEL=3 and **234 B at LEVEL=4**
 (sim `AIBATTLE SP=1` + analyzer) — below the 300 B target, but the user
 device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
 
+NN policy level (`AI_LEVEL_NN = 7`, ml-plan step 8): the shipped sketch
+builds at **29118 B flash (90% of 32 KB)** and **1114 B RAM (54%)** —
+within the expected ~21.3 + 6.4 KB, warning-clean at default and at
+`LEVEL=7 SP=1` (29174 B / 1116 B) and `LEVEL=7 SP=1 SERIAL=1 FAST=1`
+(31426 B / 1511 B, debug probes only). Stack headroom at LEVEL=7 and
+per-pick inference time (~1–2 ms expected) are **pending**: they need an
+`AIBATTLE SP=1` run with serial logs through
+`tools/mjp_serial_analyze.py` (sim not available to the agent; a
+no-logs device AIBATTLE at LEVEL=7 covers the functional pass only).
+
 ## Known weaknesses (step-16 matrix, see progress.txt)
 
 - **Investigator-seat bias** in mirrors remains but shrank after the eval
