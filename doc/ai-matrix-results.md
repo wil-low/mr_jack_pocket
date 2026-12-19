@@ -438,3 +438,37 @@ loop continues (round 2 dataset generated from the round-1 net).
 
 **Verification:** `make all` clean (28,892 B flash, 1,114 B RAM);
 run.sh 3,580 + 307 + 6,660 checks, 0 failures.
+
+## Expert iteration round 2 (nn_expert_r2.pt) — REGRESSION, loop stopped
+
+**Code under test:** round-2 export from /tmp/nn_expert_r2.pt (expert
+dataset round 2: the ROUND-1 net plays both sides, teacher labels every
+pick; 10k games, seeds 3000000.., 183923 rows; 300 epochs batch 256 lr
+1e-3 GPU; val_top1 0.076 / top3 0.229 on its own holdout; per-tensor
+int8 export, drop 0.002). NOT adopted — tree reverted to the round-1
+weights (b7fa1d7), which remain the best policy net.
+
+**Comparable evidence** (same seeds/opponents as the round-1 entry; the
+val numbers sit on different holdout distributions, so the guard cells
+carry the decision):
+
+| Metric | Round 1 (b7fa1d7, adopted) | Round 2 (rejected) |
+|--------|---------------------------|--------------------|
+| val_top1 / top3 (own holdout) | 0.138 / 0.287 | 0.076 / 0.229 (peak ~0.081) |
+| final train_loss | 1.85 | 1.94 |
+| NNvL0 32g, Inv + Jack (seeds 1000+) | 26 + 13 = 39/64 | 23 + 11 = 34/64 |
+| NNvL4 32g (seeds 1000+) | 0 + 0 | 0 + 0 |
+| NNvNN mirror 32g | 19/13 | 19/13 |
+
+**Reading:** regression on both comparable metrics — the step-11 stop
+rule fires ("stop when a round regresses"). Expert iteration concludes
+with the round-1 weights. Interpretation: teacher labels on the weak
+round-1 net's own trajectories are HARDER to fit (train_loss rose), i.e.
+the weak student's state distribution adds label entropy rather than
+signal; the remaining gap to L4 (12/1000) is not closed by more
+expert-iteration data at this scale. No 500-game go/no-go was run for
+round 2 — the regression is established on the comparable metrics above.
+
+**Verification:** reverted tree builds clean (28,892 B flash, 1,114 B
+RAM); run.sh green 3,580 + 307 + 6,660 checks, NN guard cells reproduce
+the round-1 observations (26/13, 0/0, 19/13).
