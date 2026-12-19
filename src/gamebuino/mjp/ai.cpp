@@ -100,11 +100,18 @@ void mjpEvalTuningInit(void) {
 #endif
 
 // Circular ring distance between two ring positions (clockwise steps
-// either way round the ring, 0..RING_POSITIONS/2).
+// either way round the ring, 0..RING_POSITIONS/2). The modulo is done
+// with compare/subtract instead of `%`: -Os compiles `% RING_POSITIONS`
+// to a __divmodhi4 call — two software 16-bit divisions per ringGap,
+// six per aiGroupTerm, i.e. per leaf eval (x86 -O2 strength-reduces the
+// constant division, so host profiles never showed it). b +
+// RING_POSITIONS - a is 1..23, so one conditional subtract is the exact
+// modulo. Bit-identical for all 144 position pairs.
 static uint8_t ringGap(uint8_t a, uint8_t b) {
-    uint8_t d = (uint8_t)((b + RING_POSITIONS - a) % RING_POSITIONS);
-    uint8_t mirror = (uint8_t)((RING_POSITIONS - d) % RING_POSITIONS);
-    return (d < mirror) ? d : mirror;
+    uint8_t d = (uint8_t)(b + RING_POSITIONS - a);
+    if (d >= RING_POSITIONS) d -= RING_POSITIONS;
+    if (d > RING_POSITIONS / 2) d = (uint8_t)(RING_POSITIONS - d);
+    return d;
 }
 
 // Hourglass value + pacing. `hg` is the count this evaluation may
@@ -137,22 +144,16 @@ static int aiShieldTerm(uint8_t n) {
 #endif
 }
 
-// Detective proximity: each detective's clockwise ring steps to the
-// nearest ring position that looks at Mr Jack's tile (close detectives
-// pressure him). Reads jackIdentity — the caller decides who may peek.
-// The per-(ringPos, slot) minimum is precomputed in MIN_RING_STEPS
-// (progmem.h, derived from RING_LOOK_SLOT; test_ringLookTable re-derives
-// every entry): one table lookup per detective instead of a 12-position
-// scan — bit-identical scores, ~12x fewer inner iterations on the hottest
-// eval path (the Investigator's expected-case eval pays it once per
-// suspect probe). 0xFF = no ring position looks at the slot -> the
-// detective contributes 0 (slot 4 is never looked at).
-static int aiDistTerm(const GameState &state) {
-    uint8_t jackSlot = 0xFF;
-    for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if (state.board[s].suspect == state.jackIdentity) jackSlot = s;
-    }
-    if (jackSlot == 0xFF) return 0;
+// Detective proximity given a known Jack slot: each detective's
+// clockwise ring steps to the nearest ring position that looks at that
+// slot (close detectives pressure him). The per-(ringPos, slot) minimum
+// is precomputed in MIN_RING_STEPS (progmem.h, derived from
+// RING_LOOK_SLOT; test_ringLookTable re-derives every entry): one table
+// lookup per detective instead of a 12-position scan — bit-identical
+// scores, ~12x fewer inner iterations on the hottest eval path. 0xFF =
+// no ring position looks at the slot -> the detective contributes 0
+// (slot 4 is never looked at).
+static int aiDistTermSlot(const GameState &state, uint8_t jackSlot) {
     int score = 0;
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
         uint8_t steps = pgm_read_byte(
@@ -160,6 +161,20 @@ static int aiDistTerm(const GameState &state) {
         if (steps != 0xFF) score += (int)steps * EVAL_DIST_W;
     }
     return score;
+}
+
+// Same, with the slot found by scanning the board for jackIdentity — the
+// caller decides who may peek (no-peek, plan step 15). Used where the
+// slot is not already known: Mr Jack's own tree and the test hook. The
+// expected-case loop passes its loop variable instead (see
+// aiEvaluateExpected — the face-up board view is public there).
+static int aiDistTerm(const GameState &state) {
+    uint8_t jackSlot = 0xFF;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspect == state.jackIdentity) jackSlot = s;
+    }
+    if (jackSlot == 0xFF) return 0;
+    return aiDistTermSlot(state, jackSlot);
 }
 
 // LOS exposure (player-strategy notes, doc/strategy.md): k = face-up
@@ -172,15 +187,21 @@ static int aiDistTerm(const GameState &state) {
 // computes visibleSuspects/countUpSuspects once per leaf and shares them
 // with aiShieldTerm.
 static int aiExposureTerm(const GameState &state, uint16_t los, uint8_t n) {
+    // Running bit instead of `1u << s`: AVR has no barrel shifter, a
+    // variable shift compiles to a loop of adds (s is monotonic here).
     uint16_t faceUp = 0;
+    uint16_t bit = 1;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if (state.board[s].suspectUp != 0) faceUp |= (uint16_t)(1u << s);
+        if (state.board[s].suspectUp != 0) faceUp |= bit;
+        bit += bit;
     }
     uint8_t k = 0;
+    bit = 1;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if ((los & (uint16_t)(1u << s)) && (faceUp & (uint16_t)(1u << s))) {
+        if ((los & bit) && (faceUp & bit)) {
             k++;
         }
+        bit += bit;
     }
     uint8_t spread = (k < (uint8_t)(n - k)) ? k : (uint8_t)(n - k);
     return -(int)EVAL_CLUSTER_W * (int)spread;
@@ -239,7 +260,8 @@ static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) 
     // Shield, exposure and grouping never read jackIdentity — hoist them
     // out of the per-suspect loop (plan step 2). Integer sum is
     // order/associativity invariant, so the leaf scores stay identical;
-    // only the per-probe work drops to aiDistTerm. Los and count are
+    // only the per-probe work drops to aiDistTermSlot (with the slot
+    // passed in — see below). Los and count are
     // computed once here too (plan step 3) and shared with aiShieldTerm;
     // n doubles as the probe count (countUpSuspects counts exactly the
     // suspectUp != 0 tiles the loop iterates).
@@ -250,7 +272,13 @@ static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) 
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (probe.board[s].suspectUp == 0) continue;
         probe.jackIdentity = probe.board[s].suspect;
-        total += shared + aiDistTerm(probe);
+        // Pass the probe tile's slot — the loop variable, public (the
+        // face-up board view) — so aiDistTermSlot skips the jackIdentity
+        // board scan. No-peek safe (plan step 15): the loop already
+        // reads board[s].suspect, and suspect ids are unique on the
+        // board (Fisher-Yates setup; flips/exchanges never duplicate
+        // them), so the scan would have found exactly slot s.
+        total += shared + aiDistTermSlot(probe, s);
     }
     if (n == 0) return -AI_WIN_SCORE;
     return total / (int)n + hourglassTerm(state, state.hourglassesSeen);

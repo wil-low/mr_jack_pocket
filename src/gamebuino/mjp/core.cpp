@@ -588,10 +588,12 @@ static uint16_t detectiveLos(const GameState &state, uint8_t d) {
     ringLook(state.detectives[d], &slot, &dir);
     // First area: seen only if the tile's inward side — the side FACING
     // the detective (dir ^ 2), not the side he looks towards — is open;
-    // a wall facing him blocks everything (rules §6).
-    uint8_t bit = (uint8_t)(1u << (dir ^ 2));
+    // a wall facing him blocks everything (rules §6). SLOT_BIT lookups
+    // instead of `1u << x`: AVR has no barrel shifter — a variable shift
+    // compiles to a loop of adds (see progmem.h).
+    uint8_t bit = (uint8_t)pgm_read_word(&SLOT_BIT[dir ^ 2]);
     if ((tileStreetMask(state.board[slot]) & bit) == 0) return 0;
-    uint16_t mask = (uint16_t)(1u << slot);
+    uint16_t mask = pgm_read_word(&SLOT_BIT[slot]);
     // Up to two more areas: the street continues only while the facing
     // edge between consecutive tiles is open on both sides.
     for (uint8_t step = 0; step < 2; step++) {
@@ -599,7 +601,7 @@ static uint16_t detectiveLos(const GameState &state, uint8_t d) {
         if (next == 0xFF) break;  // board edge
         if (!edgeOpenDir(state, slot, next, dir)) break;  // wall ahead
         slot = next;
-        mask |= (uint16_t)(1u << slot);
+        mask |= pgm_read_word(&SLOT_BIT[slot]);
     }
     return mask;
 }

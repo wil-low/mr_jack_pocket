@@ -23,6 +23,9 @@
 #ifndef pgm_read_byte
 #define pgm_read_byte(addr) (*(const uint8_t *)(addr))
 #endif
+#ifndef pgm_read_word
+#define pgm_read_word(addr) (*(const uint16_t *)(addr))
+#endif
 #endif
 
 // ---------------------------------------------------------------------------
@@ -138,6 +141,18 @@ const uint8_t MIN_RING_STEPS[RING_POSITIONS][TILE_COUNT] PROGMEM = {
       2,   4,   5,   1, 255,   7,   0,  10,   8,  // ring pos 9
       1,   3,   4,   0, 255,   6,  10,   9,   7,  // ring pos 10
       0,   2,   3,  11, 255,   5,   9,   8,   6,  // ring pos 11
+};
+
+// ---------------------------------------------------------------------------
+// Slot bit table: SLOT_BIT[s] = 1u << s for the nine board slots. Replaces
+// the variable `1u << x` shifts in detectiveLos (core.cpp): AVR has no
+// barrel shifter, a variable shift compiles to a loop of adds — and the
+// LOS walk runs per detective per leaf, the hottest path in the eval.
+// 9 * 2 = 18 bytes of flash. Read with pgm_read_word() (host fallback in
+// this header).
+// ---------------------------------------------------------------------------
+const uint16_t SLOT_BIT[TILE_COUNT] PROGMEM = {
+      1,    2,    4,    8,   16,   32,   64,  128,  256,
 };
 
 // ---------------------------------------------------------------------------
