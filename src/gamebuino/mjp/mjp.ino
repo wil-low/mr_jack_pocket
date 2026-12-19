@@ -379,8 +379,11 @@ static uint32_t aiThinkNextMs;
 
 // Persistent HUD (rules §6): Mr Jack's hourglass row and the turn
 // number, top-left/bottom-left. For the Investigator the Mr Jack row
-// shows only the public turn-token part, marked '+' (his secret Alibi
-// draws may add more). When the human is Mr Jack (user request) the
+// shows the public turn-token part, marked '+' — until his total
+// reaches the six-hourglass goal, when the secret stops being worth
+// hiding and the row splits into "<hidden Alibi count>+<visible
+// count>" (user request, 2026-12-19; applies in aiVsAi mode too,
+// same masked view). When the human is Mr Jack (user request) the
 // rows swap AND he gets his own secrets back: "<identity>:<count>"
 // bottom-left — his alibi digit and his hourglass total.
 static void drawHud() {
@@ -399,7 +402,17 @@ static void drawHud() {
         gb.display.drawChar(10, yGlass,
                             (unsigned char)('0' + gameState.hourglasses), 1);
     } else {
-        gb.display.drawChar(2, yGlass, '\35', 1); // hourglass glyph
+        if (gameState.hourglasses >= JACK_GOAL_HOURLASSES) {
+            // Reveal "<hidden Alibi count>+<visible count>": the hidden
+            // part is total minus public — at most 8 (deck-hourglass
+            // sum), so a single digit.
+            uint8_t hidden =
+                (uint8_t)(gameState.hourglasses - gameState.hourglassesSeen);
+            gb.display.drawChar(2, yGlass,
+                                (unsigned char)('0' + hidden), 1);
+        } else {
+            gb.display.drawChar(2, yGlass, '\35', 1); // hourglass glyph
+        }
         gb.display.drawChar(6, yGlass, '+', 1);
         gb.display.drawChar(10, yGlass,
                             (unsigned char)('0' + gameState.hourglassesSeen), 1);
