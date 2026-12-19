@@ -158,3 +158,58 @@ device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
 
 These are tuning notes for a later pass (step-23 neighborhood), not
 blockers: every game terminates within the turn cap, no crashes.
+
+## ML feasibility: 8-bit NN strategy (assessment, not implemented)
+
+Can a small neural network (8-bit weights and biases) replace or assist
+the hand-tuned evaluation? Assessed 2026-12 against the shipped budgets;
+no code exists yet. Verdict: **feasible only if the network replaces move
+selection, not the leaf evaluation.**
+
+### Platform constraints (the binding facts)
+
+- ATmega328 @ 16 MHz, 2 KB SRAM, 32 KB flash, no FPU; the only integer
+  multiply is `mul` (8×8 → 16, ~2 cycles).
+- The shipped build already uses ~20.9 KB flash (`progress.txt`), leaving
+  ~11 KB of slack — a quantized net must fit in **≤ ~8–10 KB** to be safe.
+- Stack is the hard ceiling: 234 B min headroom at LEVEL=4 (see § Budget),
+  so inference must run in a non-recursive frame and must not grow the
+  `aiSearch` chain (`doc/architecture.md` § "AI stack budget").
+- Search is already slow: LEVEL=4 is 2,312 ms mean / 6,781 ms max per pick
+  over ~5k–25k nodes (`doc/ai-search-depth.md`). Any per-leaf cost is paid
+  thousands of times per pick.
+
+### Why NN-as-leaf-eval fails
+
+`aiEvaluate` is integer add/compare — near-free. Even an 8-bit MLP
+(input ~128, hidden 32 → ~4k MACs ≈ ~1 ms per inference on the AVR) at
+every leaf would turn a 25k-node pick into ~25 s. Replacing
+`aiEvaluate`/`aiEvaluateExpected` with NN inference is not viable.
+
+### What is feasible
+
+- **Root-level policy head**: score the ≤ 67 root candidates directly
+  (one inference each → tens of ms per pick) to order moves, or a pure
+  policy network (position → distribution over the actions, **one
+  inference per turn, ~1 ms**). Both keep the recursion path untouched.
+- **Weights in PROGMEM, 1 byte each** (quantized 8-bit) — that is what
+  makes the net fit the flash slack; float weights would not. RAM cost is
+  activations only (int8), trivial.
+- **Training is offline/host-only** (self-play or replay), quantized to
+  8-bit, exported as a PROGMEM array — no on-device learning (no storage,
+  no speed).
+- **No-peek rule still applies**: for the Investigator the net's inputs
+  must be public-info only; Mr. Jack's own tree may encode
+  `jackIdentity`.
+
+### Positioning
+
+The current eval weights are untuned initial values (§ Known weaknesses),
+so the highest-value ML step may simply be **offline tuning of the existing
+integer weights** — cheaper, keeps alpha-beta strength, no flash/stack
+risk. A tiny 8-bit policy head is a reasonable later experiment, but it
+should be framed as move ordering / root selection and expected to be a
+side-grade against depth-4 alpha-beta, not a win-condition improvement.
+A host-side pipeline (encode → train → quantize → PROGMEM export →
+`ai_matrix` A/B against the existing harness) is the natural first step if
+ever pursued.
