@@ -13,6 +13,12 @@ $CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -I ../src/gamebuino/mjp \
     -o /tmp/mjp_tests
 /tmp/mjp_tests
 
+# NN input encoder (ml-plan step 1): tests/test_nnfeat.cpp.
+$CXX -std=c++17 -Wall -Wextra -I ../src/gamebuino/mjp \
+    test_nnfeat.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/nnfeat.cpp \
+    -o /tmp/mjp_nnfeat_tests
+/tmp/mjp_nnfeat_tests
+
 # AI strength matrix (plan step 16). -O2 because the search trees make
 # the matrix slow unoptimized. Fixed seeds (seedBase + g, default 1000)
 # make every result reproducible; thresholds carry margin below the
