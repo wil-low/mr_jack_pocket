@@ -162,6 +162,14 @@ min **234 B** (mean 285) — LEVEL=4 is below the 300 B target but ships
 `make all SP=1 SERIAL=1 LEVEL=4` + the analyzer — in the **libretro host
 harness**, not the browser sim (see below).
 
+Packed UI state (2026-12-19, RAM cut for this budget): the seven bools and
+four small enums (`Phase`, `HumanSide`, `ScreenSource`, `AppealStage`) are
+bit-packed into two bytes (`UiPacked` in `mjp.ino`, macros + typed
+accessors), and the eight ms/frame deadline variables shrank
+uint32→uint16 — every comparison was already a wrap-safe diff. Globals
+880→856 B: +24 B of headroom. Probe run after the change (`AIBATTLE=1
+SP=1 SERIAL=1`, 4096 frames, libretro harness): min headroom **255 B**.
+
 In-recursion yield (2026-12-18, user: "yield more often"): `aiSearchBranch`
 now also calls the published `AIHooks.yieldFn` every `AI_YIELD_NODES` (64)
 branch visits (ai.cpp), so the screen keeps drawing during one root

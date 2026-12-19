@@ -29,7 +29,7 @@ extern uint16_t g_mjpMinHeadroom; // TEMP stack probe, ai.cpp
 extern "C" void mjpProbeSp(); // ai.cpp: lowest SP seen (SP=1 builds)
 #endif
 
-enum class Phase : uint8_t {
+enum Phase : uint8_t {
     Title,    // title screen / start menu
     Setup,    // pre-game: choose options
     Playing,  // the manhunt + appeal for witnesses
@@ -37,7 +37,34 @@ enum class Phase : uint8_t {
     Help,
 };
 
-Phase phase = Phase::Title;
+// Packed UI state (RAM budget for the LEVEL=4 stack headroom, see
+// doc/architecture.md): seven bools and four small enums used to cost
+// eleven separate bytes; packed they cost two. The macros below keep
+// every call site unchanged; the enums are unscoped so they convert
+// into the bitfields. All-zero initializers match the old defaults.
+struct UiPacked {
+    uint8_t prevThinking : 1;
+    uint8_t appealJackVisible : 1;   // the visibility claim just applied
+    uint8_t appealJackTookToken : 1; // Mr Jack gained the turn token
+    uint8_t aiSearchBusy : 1;
+    uint8_t aiThinking : 1;
+    uint8_t aiStepActive : 1;
+    uint8_t aiVsAi : 1;
+    uint8_t phase : 3;
+    uint8_t humanSide : 1;
+    uint8_t helpSource : 1;
+    uint8_t appealStage : 2;
+};
+static UiPacked ui;
+#define prevThinking ui.prevThinking
+#define appealJackVisible ui.appealJackVisible
+#define appealJackTookToken ui.appealJackTookToken
+#define aiSearchBusy ui.aiSearchBusy
+#define aiThinking ui.aiThinking
+#define aiStepActive ui.aiStepActive
+#define aiVsAi ui.aiVsAi
+#define phase ui.phase
+#define appealStage ui.appealStage
 
 // The frame's ONE millis() read (refreshed at the top of each loop()
 // iteration after gb.update()): every gameplay timing decision uses it,
@@ -49,7 +76,7 @@ Phase phase = Phase::Title;
 // (redraw throttle across a multi-second search), the SEARCH-ms
 // measurement, and the AI replay cadence in aiEnsureSteps/aiStepDue
 // (the serial analyzer compares planned-vs-fired ms there).
-static uint32_t g_nowMs;
+static uint16_t g_nowMs; // truncated millis(): every comparison is a diff
 
 // Plan step 22 — which side the human plays; the setup menu picks it and
 // the AI takes the other side.
@@ -57,7 +84,6 @@ enum class HumanSide : uint8_t {
     Investigator,
     MrJack,
 };
-static HumanSide humanSide = HumanSide::Investigator;
 
 // "AI battle" mode (setup-menu option after Play): NO human side — both
 // sides are
@@ -65,7 +91,6 @@ static HumanSide humanSide = HumanSide::Investigator;
 // auto-restarts after AI_AUTO_MS (user: demo mode loops itself). The
 // same delay auto-dismisses the appeal result, so bot games never wait
 // on a button press.
-static bool aiVsAi = false;
 // Fast-test cadence (user: temporary, for sim runs): build with
 // -DMJP_FAST_SIM to shrink every AI pause. The shipped values are the
 // #else branch.
@@ -81,8 +106,21 @@ enum class ScreenSource : uint8_t {
     StartMenu,
     Playing,
 };
-static ScreenSource helpSource = ScreenSource::StartMenu;
 static uint8_t helpPage;
+// Typed accessors for the two packed enums whose enumerators would leak
+// into the global scope (see UiPacked above).
+static inline HumanSide getHumanSide() {
+    return static_cast<HumanSide>(ui.humanSide);
+}
+static inline void setHumanSide(HumanSide s) {
+    ui.humanSide = static_cast<uint8_t>(s);
+}
+static inline ScreenSource getHelpSource() {
+    return static_cast<ScreenSource>(ui.helpSource);
+}
+static inline void setHelpSource(ScreenSource s) {
+    ui.helpSource = static_cast<uint8_t>(s);
+}
 
 // --- Hidden-information masking (plan step 21; rules §5.3/§6/§7) ----------
 // The core is omniscient — GameState.jackIdentity and GameState.hourglasses
@@ -216,17 +254,14 @@ static uint8_t uiTurns;    // 1-3 (PickTurns)
 // omniscient core (isJackVisible) — no Seen/Not-seen choice menu (user
 // decision: the game knows the visibility); the result icon
 // (bmp_visible/bmp_invisible) shows the claim as usual.
-enum class AppealStage : uint8_t {
+enum AppealStage : uint8_t {
     Off,     // manhunt in progress
     Pausing, // 4th token spent — short beat before the claim goes up
     Result,  // showing the appeal outcome (claim + token/hourglass)
 };
-static AppealStage appealStage = AppealStage::Off;
-static bool appealJackVisible;   // the visibility claim just applied
-static bool appealJackTookToken; // Mr Jack gained the turn token
 static uint8_t appealTurn;       // turn the appeal was made on
-static uint32_t appealAtMs;      // when the claim went up (aiVsAi auto)
-static uint32_t appealPauseAtMs; // when the 4th token landed (pre-appeal)
+static uint16_t appealAtMs;      // when the claim went up (aiVsAi auto)
+static uint16_t appealPauseAtMs; // when the 4th token landed (pre-appeal)
 
 // Pause between the last manhunt token landing and the Appeal: the board
 // just sits there for a beat before the claim goes up — purely time-based,
@@ -373,9 +408,7 @@ static void drawBoard(bool appealShowing) {
 // next move": the picker underline grows as the "thinking" marker
 // (top_cap style; normally steady for the AI player). The pick cursor
 // is hidden for the AI's WHOLE turn (drawCursor gates on aiTurns()).
-static bool aiSearchBusy = false;
-static bool aiThinking;
-static uint32_t aiThinkNextMs;
+static uint16_t aiThinkNextMs;
 
 // Persistent HUD (rules §6): Mr Jack's hourglass row and the turn
 // number, top-left/bottom-left. For the Investigator the Mr Jack row
@@ -390,7 +423,8 @@ static void drawHud() {
     gb.display.setColor(BLACK);
     // In aiVsAi mode there is no human to grant secrets to — mask as for
     // the Investigator (public hourglass view only).
-    bool mrJackHuman = !aiVsAi && (humanSide == HumanSide::MrJack);
+    bool mrJackHuman =
+        !aiVsAi && (getHumanSide() == HumanSide::MrJack);
     uint8_t yGlass = mrJackHuman ? 39 : 3;
     uint8_t yTurn = mrJackHuman ? 3 : 39;
     if (mrJackHuman) {
@@ -434,19 +468,19 @@ static void drawHud() {
     if (appealStage != AppealStage::Result) {
         Player picker = currentPicker(gameState);
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
-        bool humanPicks = !aiVsAi && ((picker == MrJack)
-                                          ? (humanSide == HumanSide::MrJack)
-                                          : (humanSide == HumanSide::Investigator));
+        HumanSide hs = (picker == MrJack) ? HumanSide::MrJack
+                                          : HumanSide::Investigator;
+        bool humanPicks = !aiVsAi && (getHumanSide() == hs);
         // The growth is anchored to the frame thinking began (user,
         // 2026-12-18: gb.frameCount % 11 would start the line
         // mid-cycle instead of short), so every thinking phase opens
         // with a 1 px line.
-        static uint32_t thinkStartFrame;
-        static bool prevThinking;
+        static uint16_t thinkStartFrame;
         if (aiThinking || aiSearchBusy) {
             if (!prevThinking) thinkStartFrame = gb.frameCount;
             prevThinking = true;
-            uint8_t w = (uint8_t)((gb.frameCount - thinkStartFrame) % 11) + 1;
+            uint16_t df = (uint16_t)(gb.frameCount - thinkStartFrame);
+            uint8_t w = (uint8_t)(df % 11) + 1;
             gb.display.drawLine(2, yLine + 6, 1 + w, yLine + 6);
         } else {
             prevThinking = false;
@@ -494,7 +528,7 @@ static const AIConfig AI_INVESTIGATOR = {AI_LEVEL, AI_LEVEL};
 // The AI plays whichever side the human does not control (or BOTH sides
 // in aiVsAi mode — aiTurns() below covers that case).
 static Player aiSide() {
-    return (humanSide == HumanSide::Investigator) ? MrJack : Investigator;
+    return (getHumanSide() == HumanSide::Investigator) ? MrJack : Investigator;
 }
 
 // True when the AI must act now: normal mode only on its own side's turn,
@@ -812,8 +846,7 @@ struct AiStep {
 static AiStep aiStepBuf[AI_STEP_QUEUE];
 static uint8_t aiStepCount;
 static uint8_t aiStepPos;
-static bool aiStepActive;
-static uint32_t aiStepNextMs;
+static uint16_t aiStepNextMs;
 static uint16_t aiTokensAtBuild;
 static Move aiPending;
 
@@ -957,9 +990,9 @@ static void aiSearchYield(void *ctx) {
     // of lines per search.
     mjpProbeSp();
 #endif
-    static uint32_t lastDrawMs = 0;
-    uint32_t now = millis();
-    if ((uint32_t)(now - lastDrawMs) < 40)
+    static uint16_t lastDrawMs = 0;
+    uint16_t now = (uint16_t)millis();
+    if ((uint16_t)(now - lastDrawMs) < 40)
         return; // no draw, no update: nothing on screen changes
     lastDrawMs = now;
     drawBoard(false);
@@ -988,7 +1021,7 @@ static void aiEnsureSteps() {
         aiThinkNextMs = g_nowMs + AI_THINK_PAUSE_MS;
         return;
     }
-    if ((int32_t)(g_nowMs - aiThinkNextMs) < 0) return;
+    if ((int16_t)(g_nowMs - aiThinkNextMs) < 0) return;
     aiThinking = false;
     Move move;
     // Config by WHOSE turn it is (aiVsAi mode needs both sides' configs).
@@ -1057,7 +1090,7 @@ static void aiEnsureSteps() {
 // else -1. Exhaustion is handled by aiEnsureSteps().
 static int8_t aiStepDue() {
     if (!aiStepActive || aiStepPos >= aiStepCount) return -1;
-    if ((int32_t)(millis() - aiStepNextMs) < 0) return -1;
+    if ((int16_t)((uint16_t)millis() - aiStepNextMs) < 0) return -1;
     uint8_t idx = aiStepPos++;
     aiStepNextMs = millis() + AI_KEY_DELAY_MS;
     return (int8_t)idx;
@@ -1136,7 +1169,7 @@ static void handleHelp() {
     } else if (gb.buttons.pressed(BTN_RIGHT)) {
         if (helpPage + 1 < NUM_HELP_PAGES) ++helpPage;
     } else if (gb.buttons.pressed(BTN_A) || gb.buttons.pressed(BTN_C)) {
-        if (helpSource == ScreenSource::StartMenu)
+        if (getHelpSource() == ScreenSource::StartMenu)
             runStartMenu();
         else
             phase = Phase::Playing; // resume the game directly
@@ -1172,7 +1205,7 @@ static void drawHelp() {
 }
 
 static void openHelp(ScreenSource source) {
-    helpSource = source;
+    setHelpSource(source);
     helpPage = 0;
     phase = Phase::Help;
 }
@@ -1220,7 +1253,7 @@ static void handleSetup() {
         return;
     }
     aiVsAi = false; // normal one-human game
-    humanSide = (opt == 0) ? HumanSide::Investigator : HumanSide::MrJack;
+    setHumanSide((opt == 0) ? HumanSide::Investigator : HumanSide::MrJack);
     startGame();
 }
 
@@ -1255,9 +1288,9 @@ static void startGame() {
 // In aiVsAi mode the screen also auto-dismisses after AI_AUTO_MS
 // and starts the next game (user: the bot demo loops itself); A/B stay
 // available until then.
-static uint32_t gameOverAtMs;
+static uint16_t gameOverAtMs;
 static void handleGameOver() {
-    if (aiVsAi && (uint32_t)(g_nowMs - gameOverAtMs) >= AI_AUTO_MS) {
+    if (aiVsAi && (uint16_t)(g_nowMs - gameOverAtMs) >= AI_AUTO_MS) {
         startGame();
         return;
     }
@@ -1369,7 +1402,7 @@ void loop() {
                     || gb.buttons.pressed(BTN_RIGHT);
 #endif
                 ack = ack || (aiVsAi
-                                  && (uint32_t)(g_nowMs - appealAtMs)
+                                  && (uint16_t)(g_nowMs - appealAtMs)
                                          >= AI_AUTO_MS); // bot demo: no waiting
                 if (ack) {
                     appealStage = AppealStage::Off;
@@ -1382,9 +1415,11 @@ void loop() {
                         // P1 does. In a human game P0 is whoever the
                         // human picks (humanSide, step 22); in aiVsAi P0
                         // is always the Investigator.
-                        bool p0Won = (winner(gameState) == Investigator)
-                            ? (aiVsAi || humanSide == HumanSide::Investigator)
-                            : (humanSide == HumanSide::MrJack);
+                        bool p0Inv = (winner(gameState) == Investigator);
+                        bool p0Won = p0Inv
+                            ? (aiVsAi ||
+                               getHumanSide() == HumanSide::Investigator)
+                            : (getHumanSide() == HumanSide::MrJack);
                         gb.sound.playPattern(
                             p0Won ? patternVictory : patternDefeat, 0);
                     }
@@ -1419,7 +1454,7 @@ void loop() {
                 drawBoard(false);
             } else { // AppealStage::Pausing
                 // Wait out the beat; no input is read while it elapses.
-                if ((uint32_t)(g_nowMs - appealPauseAtMs)
+                if ((uint16_t)(g_nowMs - appealPauseAtMs)
                     >= APPEAL_PAUSE_MS) {
                     startAppeal();  // manhunt over -> Appeal for Witnesses
                     drawAppealResult(); // show the outcome this frame
