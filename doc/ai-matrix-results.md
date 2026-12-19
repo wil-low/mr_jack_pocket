@@ -373,3 +373,35 @@ the guard cells above are the re-measurement harness.
 `tests/run.sh` 3,580 + 307 + 6,895 checks, 0 failures; NN guard cells
 pass (termination/no-crash only). Device: user ran AIBATTLE LEVEL=7 —
 works (functional pass; step 8 headroom/timing unmeasured, skipped).
+
+## Real-dataset retrain (4f714ba) — go/no-go re-measurement
+
+**Code under test:** 4f714ba (weights from /tmp/nn_real10k_300.pt:
+10k-game teacher self-play dataset, seeds 1000000.., 198424 rows, 300
+epochs batch 256 lr 1e-3 CPU; val_top1 0.061 / top3 0.146 on 1000
+held-out games; per-tensor int8 export, degradation 0.057 -> 0.056).
+Opponents: L0 / L4 at the same commits (core unchanged since 6cdce59
+apart from weights/tables).
+
+**Run:** `/tmp/mjp_ai_matrix`, 500 games per cell, seeds 1000-1499,
+both seats. Timeouts/invalid moves: 0 (~2064 games).
+
+| Cell | NN wins / 500 | Smoke weights (4ad3ced, same seeds) |
+|------|---------------|-------------------------------------|
+| NN(7) vs L0, Investigator | 374 | 356 |
+| NN(7) vs L0, MrJack | 135 | 117 |
+| NN(7) vs L4, Investigator | 9 | 9 |
+| NN(7) vs L4, MrJack | 0 | 1 |
+
+32-game guard cells (run.sh, updated observations): NNvL0 24/8, NNvL4
+1/0 + 0/32, mirror 23/9.
+
+**Reading:** still NO-GO vs L4 (9/1000) — 10x the training data moved
+val_top1 only 4.5% -> 6.1% and strength barely (MrJack-seat vs random
+27% remains below chance). Consistent with the variant-A capacity/
+label-entropy ceiling noted in doc/ml-plan.md: expert iteration (step
+11) is the improvement path, not more teacher data. Wiring remains
+validated (zero invalid moves/timeouts).
+
+**Verification:** `make all` clean (28,888 B flash, 1,114 B RAM);
+run.sh 3,580 + 307 + 6,656 checks, 0 failures.
