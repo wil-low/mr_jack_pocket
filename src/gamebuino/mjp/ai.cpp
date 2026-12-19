@@ -285,7 +285,35 @@ int mjpTestEval(const GameState *state, bool jackSeat) {
 // — tie-breaks and reproducibility depend on it. The visitor returns false
 // to stop early (handoff W1: the AI recursion iterates moves one at a
 // time instead of filling a Move[AI_MAX_MOVES] scratch array per frame).
+// Exchange pairs that would be a no-op swap (mjpExchangeNoOp) are pruned —
+// see that function for the rule and its degenerate-position fallback.
 typedef bool (*MoveVisitor)(const Move &move, void *ctx);
+
+// True when swapping tiles a and b would not change the board in any
+// meaningful way (2026-12-19 user request: prune no-op exchanges from the
+// AI enumeration — the human UI still offers every pair). The rule:
+//   - the face-up state must match;
+//   - Empty-side-up tiles compare by wallDir only — the hidden suspect
+//     identity is NOT compared (swapping such tiles only moves hidden
+//     information);
+//   - the crossing is the exception: suspect #2's Empty side has no wall
+//     (streets open on all four sides), so its wallDir is meaningless, and
+//     whether a tile is the crossing changes the street layout — a
+//     crossing is never interchangeable with an ordinary Empty-side tile;
+//   - a face-up swap is never a no-op: suspects are unique per tile, so
+//     two distinct face-up tiles always trade visible suspects between
+//     areas.
+static bool mjpExchangeNoOp(Tile a, Tile b) {
+    if (a.suspectUp != b.suspectUp) return false;
+    if (a.suspectUp == 0) {
+        bool aCross = (a.suspect == CROSSING_SUSPECT);
+        bool bCross = (b.suspect == CROSSING_SUSPECT);
+        if (aCross != bCross) return false;
+        if (aCross) return true;  // both crossings — impossible, wallDir moot
+        return a.wallDir == b.wallDir;
+    }
+    return false;
+}
 
 static void forEachLegalAction(const GameState &state, MoveVisitor visit,
                                void *ctx) {
@@ -337,10 +365,28 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
         }
     }
     if (has[ActionExchange]) {
-        for (uint8_t a = 0; a < TILE_COUNT; a++) {
-            for (uint8_t b = (uint8_t)(a + 1); b < TILE_COUNT; b++) {
-                TRY_MOVE(ActionExchange, a, b);
+        // Prune no-op exchanges (mjpExchangeNoOp): enumerate only the
+        // pairs that change the board. If EVERY pair is a no-op (all
+        // nine tiles mutually interchangeable), keep one so Exchange
+        // stays playable in the degenerate position.
+        bool anyDistinct = false;
+        for (uint8_t a = 0; a < TILE_COUNT && !anyDistinct; a++) {
+            for (uint8_t b = (uint8_t)(a + 1);
+                 b < TILE_COUNT && !anyDistinct; b++) {
+                if (!mjpExchangeNoOp(state.board[a], state.board[b]))
+                    anyDistinct = true;
             }
+        }
+        if (anyDistinct) {
+            for (uint8_t a = 0; a < TILE_COUNT; a++) {
+                for (uint8_t b = (uint8_t)(a + 1); b < TILE_COUNT; b++) {
+                    if (mjpExchangeNoOp(state.board[a], state.board[b]))
+                        continue;
+                    TRY_MOVE(ActionExchange, a, b);
+                }
+            }
+        } else {
+            TRY_MOVE(ActionExchange, 0, 1);
         }
     }
     if (has[ActionAlibi]) TRY_MOVE(ActionAlibi, 0, 0);
