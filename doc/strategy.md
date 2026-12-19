@@ -55,9 +55,9 @@ Investigator's tree no-peek, see below).
 | Term | Weight | Meaning |
 |------|--------|---------|
 | suspects still face-up | table 30..250 | his shield, **convex**: the marginal grows as the count shrinks — ≤1 suspect is the Investigator's goal (§7), so the last suspects are worth most (`EVAL_SUSPECT_SHIELD`, progmem.h; replaces the old linear ×40, which mispriced the endgame) |
-| his hourglass count | × 60 + pacing | his goal; at hg ≥ 4 a bonus `3 × hg × turns-left` rewards converting early (§7/§8) |
-| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 8 | pressure proxy (wall-blind — kept from step 15) |
-| LOS exposure | −15 × min(k, n−k) | k = face-up suspects in the union line of sight. The appeal flips the in-LOS set (not-visible claim) or its complement (visible claim), so the shield loss peaks near k = n/2 — Mr. Jack's tree steers away from it (scatter the suspects), the Investigator's minimisation steers towards it ("half light, half dark") |
+| his hourglass count | × 77 + pacing | his goal; at hg ≥ 4 a bonus `7 × hg × turns-left` rewards converting early (§7/§8) |
+| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 1 | pressure proxy — **near-worthless at L4**: the 2026-12-19 CEM tuning drove the weight 8 → 1, i.e. effectively off (wall-blindness is moot at weight 1) |
+| LOS exposure | −14 × min(k, n−k) | k = face-up suspects in the union line of sight. The appeal flips the in-LOS set (not-visible claim) or its complement (visible claim), so the shield loss peaks near k = n/2 — Mr. Jack's tree steers away from it (scatter the suspects), the Investigator's minimisation steers towards it ("half light, half dark") |
 | detective grouping | −5 × pairwise ring gap | Mr. Jack prefers the detectives grouped, the Investigator's minimisation prefers them spread |
 
 The last two terms are seat-symmetric board quantities: minimax flips the
@@ -133,10 +133,15 @@ device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
   (up to ~40% faster; a few both-sides-deep cells are ~5–15% slower —
   confounded by the changed game trajectories, so per-pick device times
   still need the SP=1 re-measure).
-- Heuristic weights are untuned initial values (`EVAL_CLUSTER_W`,
-  `EVAL_GROUP_W`, `EVAL_PACE_W`, the shield table). The distance term is
-  still wall-blind (ring steps to the position that *could* look at Jack's
-  tile).
+- **Heuristic weights**: the five scalars were tuned offline 2026-12-19
+  (CEM over candidate-vs-baseline mirror games — `tests/ai_tune.cpp` +
+  `tests/tune_weights.py`, results in `doc/ai-matrix-results.md`);
+  shipped values hourglassW 77, distW 1, clusterW 14, groupW 5, paceW 7.
+  The gains are depth-4-specific (L2/L3 transfer neutral — the shipped
+  game plays level 4). The `EVAL_SUSPECT_SHIELD` table is still an untuned
+  initial value and is the remaining target for a second pass. The
+  distance term's wall-blindness (ring steps to the position that *could*
+  look at Jack's tile) is moot at its tuned weight of 1.
 - **The next turn's faces are never planned.** Under V2 the appeal is a
   forced transition that ends the line: the post-appeal position (the new
   turn's thrown/flipped faces included) is scored and nothing beyond it is
@@ -159,11 +164,13 @@ device-tested LEVEL=4 and accepted it (2026-12-18), so depth 4 ships.
 These are tuning notes for a later pass (step-23 neighborhood), not
 blockers: every game terminates within the turn cap, no crashes.
 
-## ML feasibility: 8-bit NN strategy (assessment, not implemented)
+## ML feasibility: 8-bit NN strategy (assessment; track 1 done)
 
 Can a small neural network (8-bit weights and biases) replace or assist
-the hand-tuned evaluation? Assessed 2026-12 against the shipped budgets;
-no code exists yet. Verdict: **feasible only if the network replaces move
+the hand-tuned evaluation? Assessed 2026-12 against the shipped budgets.
+Track 1 (offline integer-weight tuning, no NN) is implemented and adopted
+— see § Positioning and `doc/ai-matrix-results.md`; the NN options below
+remain assessments, no NN code exists. Verdict: **feasible only if the network replaces move
 selection, not the leaf evaluation.**
 
 ### Platform constraints (the binding facts)
@@ -204,12 +211,13 @@ every leaf would turn a 25k-node pick into ~25 s. Replacing
 
 ### Positioning
 
-The current eval weights are untuned initial values (§ Known weaknesses),
-so the highest-value ML step may simply be **offline tuning of the existing
-integer weights** — cheaper, keeps alpha-beta strength, no flash/stack
-risk. A tiny 8-bit policy head is a reasonable later experiment, but it
-should be framed as move ordering / root selection and expected to be a
-side-grade against depth-4 alpha-beta, not a win-condition improvement.
-A host-side pipeline (encode → train → quantize → PROGMEM export →
-`ai_matrix` A/B against the existing harness) is the natural first step if
-ever pursued.
+Track 1 is **done** (2026-12-19): the five scalar eval weights were tuned
+offline with CEM over candidate-vs-baseline mirror games and adopted
+(hourglassW 60→77, distW 8→1, clusterW 15→14, paceW 3→7; held-out
++220 W−L over 5,120 L4 games, z ≈ 3.1 — see `doc/ai-matrix-results.md`).
+The harness (`tests/ai_tune.cpp` + `tests/tune_weights.py`) stays in the
+repo for the shield-table pass and any future re-tuning. Track 2 (the NN
+policy head) remains an option, but the tuning result lowers its expected
+value: the cheapest learned-strength levers are already taken, and the
+distance-term finding (a hand-designed term the tuner zeroed) is exactly
+the kind of mispricing a policy network would have to relearn.
