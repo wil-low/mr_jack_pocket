@@ -427,13 +427,15 @@ static void drawHud() {
         !aiVsAi && (getHumanSide() == HumanSide::MrJack);
     uint8_t yGlass = mrJackHuman ? 39 : 3;
     uint8_t yTurn = mrJackHuman ? 3 : 39;
+    uint8_t yDagger = mrJackHuman ? 31 : 9;
+    uint8_t yLoupe = mrJackHuman ? 9 : 30;
     if (mrJackHuman) {
         // Human Mr Jack sees his own identity and total (masking policy
         // exception: one's own secrets are fine to render to oneself).
-        gb.display.drawChar(2, yGlass,
+        gb.display.drawChar(3, yGlass,
                             (unsigned char)('1' + gameState.jackIdentity), 1);
-        gb.display.drawChar(6, yGlass, ':', 1);
-        gb.display.drawChar(10, yGlass,
+        gb.display.drawChar(7, yGlass, ':', 1);
+        gb.display.drawChar(11, yGlass,
                             (unsigned char)('0' + gameState.hourglasses), 1);
     } else {
         if (gameState.hourglasses >= JACK_GOAL_HOURLASSES) {
@@ -442,18 +444,21 @@ static void drawHud() {
             // sum), so a single digit.
             uint8_t hidden =
                 (uint8_t)(gameState.hourglasses - gameState.hourglassesSeen);
-            gb.display.drawChar(2, yGlass,
+            gb.display.drawChar(3, yGlass,
                                 (unsigned char)('0' + hidden), 1);
         } else {
-            gb.display.drawChar(2, yGlass, '\35', 1); // hourglass glyph
+            gb.display.drawChar(3, yGlass, '\35', 1); // hourglass glyph
         }
-        gb.display.drawChar(6, yGlass, '+', 1);
-        gb.display.drawChar(10, yGlass,
+        gb.display.drawChar(7, yGlass, '+', 1);
+        gb.display.drawChar(11, yGlass,
                             (unsigned char)('0' + gameState.hourglassesSeen), 1);
     }
-    gb.display.drawChar(2, yTurn, 'T', 1);
-    gb.display.drawChar(6, yTurn, ':', 1);
-    gb.display.drawChar(10, yTurn,
+    gb.display.drawBitmap(5, yDagger, bmp_dagger);
+    gb.display.drawBitmap(6, yLoupe, bmp_loupe);
+
+    gb.display.drawChar(3, yTurn, 'T', 1);
+    gb.display.drawChar(7, yTurn, ':', 1);
+    gb.display.drawChar(11, yTurn,
                         (unsigned char)('0' + shownTurn()), 1);
 
     // Whose move is now: underline the picking side's label —
@@ -470,6 +475,8 @@ static void drawHud() {
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
         HumanSide hs = (picker == MrJack) ? HumanSide::MrJack
                                           : HumanSide::Investigator;
+        if (yLine < LCDHEIGHT / 2)
+            yLine -= 8;
         bool humanPicks = !aiVsAi && (getHumanSide() == hs);
         // The growth is anchored to the frame thinking began (user,
         // 2026-12-18: gb.frameCount % 11 would start the line
@@ -481,11 +488,11 @@ static void drawHud() {
             prevThinking = true;
             uint16_t df = (uint16_t)(gb.frameCount - thinkStartFrame);
             uint8_t w = (uint8_t)(df % 11) + 1;
-            gb.display.drawLine(2, yLine + 6, 1 + w, yLine + 6);
+            gb.display.drawLine(3, yLine + 6, 1 + w, yLine + 6);
         } else {
             prevThinking = false;
             if (!humanPicks || blinkOn())
-                gb.display.drawLine(2, yLine + 6, 12, yLine + 6);
+                gb.display.drawLine(3, yLine + 6, 13, yLine + 6);
         }
     }
 }
@@ -1142,17 +1149,9 @@ static void drawAppealResult() {
     drawBoard(true);
     gb.display.setColor(BLACK);
     if (blinkOn())
-        gb.display.drawBitmap(4, 20,
+        gb.display.drawBitmap(5, 20,
                               appealJackVisible ? bmp_visible : bmp_invisible,
                               NOROT, NOFLIP);
-    // Banner kept for later — the icon carries the claim meanwhile:
-    // gb.display.setColor(WHITE);
-    // gb.display.fillRect(6, 14, 72, 20);
-    // gb.display.setColor(BLACK);
-    // gb.display.drawRect(6, 14, 72, 20);
-    // drawCenteredText(17, appealJackVisible ? "JACK SEEN" : "JACK HIDDEN");
-    // if (appealJackTookToken)
-    //     gb.display.drawChar((int8_t)((LCDWIDTH - 3) / 2), 25, '\35', 1);
 }
 
 // --- Plan step 22: UI phases (title / setup / help / game over) -----------

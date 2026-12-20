@@ -106,7 +106,6 @@ build/flags.stamp: force
 force: ;
 
 build/mjp.ino.hex: build/flags.stamp $(DEPS)
-	clear
 	mkdir -p build bin
 	$(HOME)/.local/bin/arduino-cli compile \
 		--fqbn arduino:avr:uno \
