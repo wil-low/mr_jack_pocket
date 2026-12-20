@@ -1182,14 +1182,14 @@ static void printCenteredLines(const char *text) {
     gb.display.textWrap = false;
     while (true) {
         uint8_t len = 0;
-        while (pgm_read_byte(line + len) != '\0' &&
-               pgm_read_byte(line + len) != '\n')
+        uint8_t c;
+        while ((c = pgm_read_byte(line + len)) != '\0' && c != '\n')
             ++len;
         gb.display.cursorX =
             (LCDWIDTH - len * gb.display.fontWidth) / 2;
         for (uint8_t i = 0; i < len; ++i)
             gb.display.write(pgm_read_byte(line + i));
-        if (pgm_read_byte(line + len) == '\0')
+        if (c == '\0')
             break;
         gb.display.write('\n');
         line += len + 1;
