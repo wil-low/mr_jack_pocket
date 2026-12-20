@@ -1248,7 +1248,7 @@ static void runStartMenu() {
 // per boot (startMenuTimer); Exit from the pause menu re-displays the menu
 // without the splash.
 static void showTitle() {
-    gb.titleScreen(F("MR JACK POCKET"));
+    gb.titleScreen(F(""), bmp_logo);
     gb.battery.show = false;
     runStartMenu();
 }
