@@ -1210,21 +1210,20 @@ static void openHelp(ScreenSource source) {
 }
 
 // Start menu: Play opens the setup menu (side choice or AI battle),
-// Help opens the help pages; a cancel (B/C) re-displays the menu until
-// an option is chosen.
+// Help opens the help pages; a cancel (B/C, gb.menu returns -1) drops
+// back to the game title — loop() re-runs showTitle() from Phase::Title.
 static void runStartMenu() {
-    while (true) {
-        int8_t opt =
-            gb.menu(startMenu, sizeof(startMenu) / sizeof(startMenu[0]));
-        if (opt == 0) {
-            phase = Phase::Setup;
-            return;
-        }
-        if (opt == 1) {
-            openHelp(ScreenSource::StartMenu);
-            return;
-        }
+    int8_t opt =
+        gb.menu(startMenu, sizeof(startMenu) / sizeof(startMenu[0]));
+    if (opt == 0) {
+        phase = Phase::Setup;
+        return;
     }
+    if (opt == 1) {
+        openHelp(ScreenSource::StartMenu);
+        return;
+    }
+    phase = Phase::Title; // B/C cancel: back to the title screen
 }
 
 // Title splash + start menu. The library's title screen only shows once
