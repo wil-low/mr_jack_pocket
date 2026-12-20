@@ -178,10 +178,11 @@ const char optResume[] PROGMEM = "Resume";
 const char optExit[] PROGMEM = "Exit";
 const char *const pauseMenu[] PROGMEM = {optResume, optHelp, optExit};
 
-// Help pages: a title (< 12 chars) and wrapped body text (21 chars/line
-// at font3x5, <= 5 lines). \n = newline; individual PROGMEM arrays since
-// PSTR/F are not allowed in global initializers; the page table's pointer
-// members are read with pgm_read_word (top_cap pattern).
+// Help pages: a title (< 12 chars) and newline-delimited body text
+// (<= 5 lines at font3x5). Each body line is centered when printed.
+// \n = newline; individual PROGMEM arrays since PSTR/F are not allowed in
+// global initializers; the page table's pointer members are read with
+// pgm_read_word (top_cap pattern).
 struct HelpPage {
     const char *title; // PROGMEM string
     const char *text;  // PROGMEM string
@@ -193,81 +194,80 @@ const char helpTitles[][12] PROGMEM = {"ABOUT",      "GOAL",      "TURNS",
                                        "BOTH WIN",  "CONTROLS"};
 
 const char helpAbout[] PROGMEM =
-    "   Mr Jack Pocket:\n"
-    "   a 2 player game\n"
-    "    of deduction.\n"
-    "   9 suspects hide\n"
-    "       Mr Jack!";
+    "Mr Jack Pocket:\n"
+    "a 2 player game\n"
+    "of deduction.\n"
+    "9 suspects hide\n"
+    "Mr Jack!";
 
 const char helpGoal[] PROGMEM =
-    "  Detectives: only\n"
-    "  1 suspect left =\n"
-    "  win. Mr Jack: get\n"
-    "  6 \35 in 8 turns.";
+    "Detectives: only\n"
+    "1 suspect left =\n"
+    "win. Mr Jack: get\n"
+    "6 \35 in 8 turns.";
 
 const char helpTurns[] PROGMEM =
-    "  4 tokens per turn:\n"
-    "   move detectives\n"
-    "  (1-2 steps), the\n"
-    "  joker, rotate or\n"
-    "  swap tiles, alibi.";
+    "4 tokens per turn:\n"
+    "move detectives\n"
+    "(1-2 steps), the\n"
+    "joker, rotate or\n"
+    "swap tiles, alibi.";
 
 const char helpJoker[] PROGMEM =
-    "    The joker lets\n"
-    "     you move any\n"
-    "    detective one\n"
-    "   space clockwise.\n"
-    "  Mr Jack may pass.";
+    "The joker lets\n"
+    "you move any\n"
+    "detective one\n"
+    "space clockwise.\n"
+    "Mr Jack may pass.";
 
 const char helpRotate[] PROGMEM =
-    "   Rotate any tile\n"
-    "    90, 180 or 270\n"
-    "   degrees. Cannot\n"
-    "   rotate the same\n"
-    "     tile twice.\n";
+    "Rotate any tile\n"
+    "90, 180 or 270\n"
+    "degrees. Cannot\n"
+    "rotate the same\n"
+    "tile twice.\n";
 
 const char helpAlibi[] PROGMEM =
-    "    Alibi: draw a\n"
-    " card. The detective\n"
-    " flips that suspect\n"
-    "   if still there.\n"
-    "   Mr Jack gains \35.";
+    "Alibi: draw a card\n"
+    "The detective\n"
+    "flips that suspect\n"
+    "if still there.\n"
+    "Mr Jack gains \35.";
 
 const char helpAppeal[] PROGMEM =
-    "    After the 4th\n"
-    "   token, Mr Jack\n"
-    "    says if he is\n"
-    "  seen. Tiles flip;\n"
-    "    unseen: +1 \35.";
+    "After the 4th\n"
+    "token, Mr Jack\n"
+    "says if he is seen.\n"
+    "Tiles flip;\n"
+    "unseen: +1 \35.";
 
 // Win-condition pages: detective win, Mr Jack win, and both goals in the
 // same turn (rules.md §8: before turn 8 the game continues; at the end of
 // turn 8 Mr Jack wins unless the detectives see him).
 const char helpDetectWin[] PROGMEM =
-    "  Only one suspect\n"
-    "   left after the\n"
-    "  appeal? That one\n"
-    "  is Mr Jack - the\n"
-    "   detectives win!";
+    "Only one suspect\n"
+    "left after the\n"
+    "appeal? That one\n"
+    "is Mr Jack - the\n"
+    "detectives win!";
 
 const char helpJackWin[] PROGMEM =
-    "   Mr Jack wins if\n"
-    " he holds 6 or more\n"
-    "  hourglasses when\n"
-    " the appeal is done.";
+    "Mr Jack wins if\n"
+    "he holds 6 \35 or more\n"
+    "when appeal is done.";
 
 const char helpBothWin[] PROGMEM =
-    " Both goals at once?\n"
-    "    Before turn 8:\n"
-    "       play on.\n"
-    "   At turn 8: Jack\n"
-    "  wins unless seen!";
+    "Both goals at once?\n"
+    "Before turn 8:\n"
+    "play on.\n"
+    "At turn 8: Jack\n"
+    "wins unless seen!";
 
-    const char helpControls[] PROGMEM =
-    "  Arrows: cursor\n"
-    "  \25  confirm\n"
-    "   \26 cancel\n"
-    "  \27  menu";
+const char helpControls[] PROGMEM =
+    "Arrows: cursor\n"
+    "\25  confirm\n"
+    " \26 cancel \n"
+    "\27  menu   ";
 
 const HelpPage helpPages[] PROGMEM = {
     {helpTitles[0], helpAbout},    {helpTitles[1], helpGoal},

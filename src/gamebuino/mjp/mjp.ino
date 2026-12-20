@@ -1175,8 +1175,29 @@ static void handleHelp() {
     }
 }
 
-// Draw one help page: centered title, wrapped body text, page arrows and
-// the back footer.
+// Print a PROGMEM string one '\n'-delimited line at a time, centering
+// each line horizontally. The display's automatic wrapping must be off.
+static void printCenteredLines(const char *text) {
+    const char *line = text;
+    gb.display.textWrap = false;
+    while (true) {
+        uint8_t len = 0;
+        while (pgm_read_byte(line + len) != '\0' &&
+               pgm_read_byte(line + len) != '\n')
+            ++len;
+        gb.display.cursorX =
+            (LCDWIDTH - len * gb.display.fontWidth) / 2;
+        for (uint8_t i = 0; i < len; ++i)
+            gb.display.write(pgm_read_byte(line + i));
+        if (pgm_read_byte(line + len) == '\0')
+            break;
+        gb.display.write('\n');
+        line += len + 1;
+    }
+}
+
+// Draw one help page: centered title and body text, page arrows and the
+// back footer.
 static void drawHelp() {
     // the page table lives in flash: fetch the string pointers first
     const char *title =
@@ -1192,11 +1213,8 @@ static void drawHelp() {
         gb.display.drawChar(2, 1, '\x11', 1); // left arrow
     if (helpPage + 1 < NUM_HELP_PAGES)
         gb.display.drawChar(LCDWIDTH - 6, 1, '\x10', 1); // right arrow
-    gb.display.textWrap = true;
-    gb.display.cursorX = 0;
     gb.display.cursorY = 10;
-    gb.display.print((const __FlashStringHelper *)text);
-    gb.display.textWrap = false; // keep other screens unwrapped
+    printCenteredLines(text);
     uint8_t footerLen = strlen_P(helpFooter);
     gb.display.cursorX = LCDWIDTH - footerLen * gb.display.fontWidth;
     gb.display.cursorY = LCDHEIGHT - gb.display.fontHeight - 1;
