@@ -8,6 +8,11 @@ Watson and their dog Toby. Over at most 8 turns the Investigator tries to
 unmask Mr. Jack among the nine suspects while Mr. Jack collects hourglasses
 to stay unseen.
 
+|  |  |  |
+|-|-|-|
+| ![screenshot](screenshots/MJP.2026-12-20-20-46-06.png) | ![screenshot](screenshots/MJP.2026-12-20-20-46-20.png) | ![screenshot](screenshots/MJP.2026-12-20-20-47-02.png) |
+| ![screenshot](screenshots/MJP.2026-12-20-20-47-50.png) | ![screenshot](screenshots/MJP.2026-12-20-20-48-16.png) | ![screenshot](screenshots/MJP.2026-12-20-20-48-24.png) |
+
 - Rules: [doc/rules.md](doc/rules.md)
 - Architecture: [doc/architecture.md](doc/architecture.md)
 
