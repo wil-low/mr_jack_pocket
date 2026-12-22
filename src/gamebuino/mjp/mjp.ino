@@ -663,7 +663,41 @@ static void moveTileCursor(uint8_t *tile, int8_t dx, int8_t dy) {
 // Apply `move`; on success park the cursor for the next pick (or stop —
 // the appeal for witnesses ends the turn, step 20).
 static void commitMove(const Move &move) {
-    if (!applyMove(&gameState, move)) return; // isLegalMove said no
+#ifdef MJP_SIM_SERIAL
+    // Rotation no-change alert (user request 2026-12-22): capture the
+    // target tile's wall direction before the commit. If the move is
+    // rejected (applyMove false) or the applied rotation leaves the
+    // direction unchanged, alert on serial. Gated: shipping builds pay
+    // nothing. Covers both commit paths — the human PickTurns confirm
+    // and the AI replay's AiStepCommit — through this one choke point.
+    uint8_t rAct, rA, rB;
+    mjpMoveDecode(move, &rAct, &rA, &rB);
+    bool rRot = (rAct == ActionRotation);
+    uint8_t wdBefore = rRot ? gameState.board[rA].wallDir : 0;
+#endif
+    if (!applyMove(&gameState, move)) {
+#ifdef MJP_SIM_SERIAL
+        if (rRot) {
+            SIM_LOG("ROT-NOCHANGE applyMove-failed tile=");
+            SIM_LOG((unsigned)rA);
+            SIM_LOG(" turns=");
+            SIM_LOG((unsigned)rB);
+            SIM_LOG(" wd=");
+            SIM_LOGLN((unsigned)wdBefore);
+        }
+#endif
+        return; // isLegalMove said no
+    }
+#ifdef MJP_SIM_SERIAL
+    if (rRot && gameState.board[rA].wallDir == wdBefore) {
+        SIM_LOG("ROT-NOCHANGE tile=");
+        SIM_LOG((unsigned)rA);
+        SIM_LOG(" turns=");
+        SIM_LOG((unsigned)rB);
+        SIM_LOG(" wd=");
+        SIM_LOGLN((unsigned)wdBefore);
+    }
+#endif
     // The token's move is applied: give the standard menu-navigation
     // tick (same sound gb.menu() uses while navigating).
     gb.sound.playTick();
