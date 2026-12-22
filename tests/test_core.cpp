@@ -1304,6 +1304,54 @@ static void test_aiChooseMove() {
     CHECK(moveKey(mg) == moveKey(mh));
 }
 
+// No-peek guarantee on the APPEAL path (V2.1 regression): at the last pick
+// of a turn the forced truthful appeal lands inside the search horizon, and
+// its flip outcome depends on jackIdentity — the Investigator's leaf must
+// resolve the claim expected-case (aiLeafAppealExpected: LOS-weighted
+// branches), never read the secret. Public-identical states differing only
+// in the hidden identity must choose the same move. The test above only
+// covers a turn-1 depth-2 state where the appeal is out of reach — it
+// passed even while aiLeafScore applied isJackVisible unconditionally.
+static void test_noPeekAppeal() {
+    AIConfig cfg;
+    cfg.level = 2;
+    cfg.depth = 2;
+    AIConfig rnd;
+    rnd.level = 0;
+    rnd.depth = 0;
+    for (uint32_t seed = 1; seed <= 6; seed++) {
+        GameState s;
+        initGame(&s, seed);  // odd turn: Investigator starts (§5.1)
+        // Three level-0 picks (Inv, Jack, Jack) — the fourth pick is the
+        // Investigator's, and every line completes the turn (appeal
+        // included) within depth 2.
+        for (uint8_t i = 0; i < 3; i++) {
+            Move m;
+            aiChooseMove(&s, rnd, &m);
+            CHECK(m != MJP_MOVE_INVALID);
+            CHECK(applyMove(&s, m));
+        }
+        CHECK(currentPicker(s) == Investigator);
+        Move first = MJP_MOVE_INVALID;
+        bool differ = false;
+        for (uint8_t t = 0; t < TILE_COUNT; t++) {
+            if (s.board[t].suspectUp == 0) continue;
+            GameState v = s;
+            v.jackIdentity = s.board[t].suspect;  // hidden info varies
+            v.rng = 4242;                          // fixed tie-break source
+            Move m;
+            aiChooseMove(&v, cfg, &m);
+            CHECK(isLegalMove(v, m));
+            if (first == MJP_MOVE_INVALID) {
+                first = m;
+            } else if (moveKey(m) != moveKey(first)) {
+                differ = true;  // choice tracked the secret identity
+            }
+        }
+        CHECK(!differ);
+    }
+}
+
 // --- AI evaluation terms (MJP_EVAL_TESTS build; tests/run.sh) ------------
 
 static void test_evalTerms() {
@@ -1527,6 +1575,7 @@ int main() {
     test_snapshotReplay();
     test_section8Playthrough();
     test_aiChooseMove();
+    test_noPeekAppeal();
     test_evalTerms();
 #ifdef MJP_NN_DATA
     test_rootScores();

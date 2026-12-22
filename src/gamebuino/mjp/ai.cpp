@@ -447,20 +447,88 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
 #undef TRY_MOVE
 }
 
+// One post-appeal branch of a completed-turn leaf: terminal check first
+// (rules §7 judges the goals after the appeal), then the evaluation.
+// The Investigator's branches score through the expected-case evaluation
+// (no-peek); Mr Jack's own tree scores through the leaf's shared tail.
+static int aiLeafBranchScore(GameState &branch, uint8_t ply, bool peek) {
+    if (gameFinished(branch)) {
+        if (winner(branch) == MrJack) return AI_WIN_SCORE - (int)ply;
+        return -(AI_WIN_SCORE - (int)ply);
+    }
+    return peek ? aiEvaluate(branch) : aiEvaluateExpected(branch);
+}
+
+// The forced truthful appeal (V2) resolved under no-peek (V2.1).
+//
+// Whether Mr Jack is in the line of sight is secret, and the appeal's
+// flip pattern differs between the two possible outcomes — so a leaf
+// that applied `isJackVisible` (the omniscient claim) leaked jackIdentity
+// into the Investigator's search: the post-appeal board it evaluated
+// encoded where Jack really was (probe: public-identical states with
+// different hidden identities chose different moves). The two outcomes
+// are the only possibilities given the public board:
+//   visible claim    (Jack in LOS): flip the OUT-of-LOS tiles, no token;
+//   not-visible claim (Jack out):   flip the IN-LOS tiles, token to Jack.
+// Weight each outcome by the number of face-up suspects on its side of
+// the LOS — the same uniform-over-face-up-suspects prior
+// aiEvaluateExpected uses — and score each branch's terminal/eval
+// separately. When Mr Jack's own tile was flipped face-down by an Alibi
+// draw the prior is approximate (his tile no longer counts as a
+// candidate); that matches the evaluation's existing assumption and stays
+// no-peek. Zero face-up suspects scores the plain mean of the
+// two branches. Determinism: each branch runs on a copy and is
+// discarded, so the RNG throws inside appealForWitnesses never reach
+// the live state.
+//
+// noinline: the branch GameState copy rides THIS frame, never
+// aiLeafScore's — the leaf chain must stay within the handoff W1 stack
+// budget at the deepest point.
+static __attribute__((noinline)) int aiLeafAppealExpected(GameState *state,
+                                                          uint8_t ply) {
+    uint16_t los = visibleSuspects(*state);
+    uint8_t n = 0;
+    uint8_t cIn = 0;
+    uint16_t bit = 1;  // running bit: AVR has no barrel shifter
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state->board[s].suspectUp != 0) {
+            n++;
+            if (los & bit) cIn++;
+        }
+        bit += bit;
+    }
+    GameState branch = *state;
+    // Visible branch: Jack in LOS -> flip the complement.
+    appealForWitnesses(&branch, true);
+    int visible = aiLeafBranchScore(branch, ply, false);
+    // Not-visible branch: Jack out of LOS -> flip the LOS set, token to Jack.
+    branch = *state;
+    appealForWitnesses(&branch, false);
+    int hidden = aiLeafBranchScore(branch, ply, false);
+    if (n == 0) return (visible + hidden) / 2;
+    return ((int)cIn * visible + (int)(n - cIn) * hidden) / (int)n;
+}
+
 // Score a node that would otherwise be reached by recursing one ply past
 // the depth horizon: the terminal check first (a finished game scores the
 // ply-adjusted win regardless of ply), then the evaluation. Calling this
 // at ply + 1 == depth removes the deepest aiSearch frame (handoff W1).
 //
 // The appeal (V2): when the move scored here is the 4th token of the turn,
-// the forced truthful appeal is applied to `state` FIRST — it is not a
-// decision and not a ply, so the line ends here — and the post-appeal
-// position is what gets terminal-checked and evaluated (rules §7 judges
-// the goals after the appeal; §8's continuation bit is set by it). Callers
-// that would otherwise recurse into aiSearch route completed-turn children
-// here instead (aiSearchBranch / aiChooseMove root loop), so aiSearch
-// never sees tokensUsed == 0xF. `state` is mutated in place —
-// every caller passes a local child snapshot.
+// the forced truthful appeal is applied FIRST — it is not a decision and
+// not a ply, so the line ends here — and the post-appeal position is what
+// gets terminal-checked and evaluated (rules §7 judges the goals after the
+// appeal; §8's continuation bit is set by it). Callers that would
+// otherwise recurse into aiSearch route completed-turn children here
+// instead (aiSearchBranch / aiChooseMove root loop), so aiSearch never
+// sees tokensUsed == 0xF. `state` is mutated in place — every caller
+// passes a local child snapshot.
+//
+// The appeal claim (V2.1): Mr Jack's own tree reads isJackVisible (he
+// knows where he is); the Investigator's tree resolves the claim through
+// the expected-case appeal (aiLeafAppealExpected) — jackIdentity is never
+// read outside his tree (no-peek, plan step 15; doc/strategy.md "Hidden
+// information").
 // noinline (LTO insurance, top_cap pattern): the recursion must call this,
 // never absorb it — see aiEvaluateCore.
 static __attribute__((noinline)) int aiLeafScore(GameState &state,
@@ -469,13 +537,13 @@ static __attribute__((noinline)) int aiLeafScore(GameState &state,
     mjpProbeSp();  // deepest function on every path (handoff W1)
 #endif
     if (state.tokensUsed == 0xF) {  // all 4 tokens consumed
-        appealForWitnesses(&state, isJackVisible(state));
+        if (peek) {
+            appealForWitnesses(&state, isJackVisible(state));
+        } else {
+            return aiLeafAppealExpected(&state, ply);
+        }
     }
-    if (gameFinished(state)) {
-        if (winner(state) == MrJack) return AI_WIN_SCORE - (int)ply;
-        return -(AI_WIN_SCORE - (int)ply);
-    }
-    return peek ? aiEvaluate(state) : aiEvaluateExpected(state);
+    return aiLeafBranchScore(state, ply, peek);
 }
 
 // Forward declaration: the branch visitor below calls back into the
