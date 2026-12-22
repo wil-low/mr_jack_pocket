@@ -534,3 +534,90 @@ remaining variable shifts inlined into `visibleSuspects` — `edgeOpenDir`'s
 `forEachLegalAction`'s `tokensUsed >> t` (range 0..3). The host profile
 cannot price AVR shift loops; a device-side measurement (SERIAL logs)
 would decide whether a table pass is worth it.
+
+## 2026-12-22 — No-peek appeal fix: expected-case appeal for the Investigator tree (bc4061a)
+
+**Code:** `bc4061a` (base `a09ef47`). User-reported suspicion confirmed:
+`aiLeafScore` applied the forced truthful appeal (V2) with
+`isJackVisible` **unconditionally**, so the Investigator's search leaves
+evaluated a board whose appeal flips encoded Mr Jack's real slot — a
+no-peek leak at every decision whose line completed a turn within the
+horizon (always true at levels 3–4). Probe: public-identical states with
+different hidden `jackIdentity` chose different Investigator moves
+(6/8, 4/7, 3/5 candidates in 10 probed states). Fix: Mr Jack's tree
+keeps the omniscient claim; the Investigator's resolves it expected-case
+(`aiLeafAppealExpected`) — the two possible claim outcomes (visible:
+flip ¬LOS, no token; not-visible: flip LOS, token to Jack) scored
+separately and weighted by the face-up-suspect count on each LOS side,
+the same uniform prior `aiEvaluateExpected` uses. `core.cpp`/`core.h`
+byte-identical between the trees (diff checked) — the A/B isolates the
+AI change. Terminal checks keep the true hourglass total in both trees
+(user decision: the total becomes public at six hourglasses; below six
+the two counts cannot diverge on the h6 test).
+
+**Run:** `tests/ai_matrix.cpp`, one binary per tree, `-O2 -DMJP_NN`
+(guard cells) / plain (A/B). Mode 1: full run.sh cell list, 32 games
+(seeds 1000+), 0 timeouts. Mode 2: 500 games per cell, seeds 1000–1499,
+both seats, no minWins; the three biggest Investigator drops re-run on
+fresh seeds 2000–2499.
+
+Threshold matrix (old observed → new, seeds 1000+):
+
+| cell | old | new | threshold |
+|---|---|---|---|
+| 1v0 Inv / Jack | 28/32, 28/32 | 28/32, 28/32 | unchanged |
+| 2v0 Inv / Jack | 32/32, 29/32 | 32/32, 29/32 | unchanged |
+| 3v0 Inv / Jack | 31/32, 30/32 | 31/32, 30/32 | unchanged |
+| 4v0 Inv / Jack | 32/32, 32/32 | 32/32, 32/32 | unchanged |
+| 1v1 mirror (Inv/Jack) | 20/32, 12/32 | 14/32, 18/32 | no threshold |
+| 2v2 mirror (Inv/Jack) | 27/32,  5/32 | 18/32, 14/32 | no threshold |
+| 2v1 Inv / Jack | 31/32, 25/32 | 28/32, 24/32 | 23/12 kept |
+| 3v1 Inv / Jack | 32/32, 29/32 | 29/32, 29/32 | 23/13 kept |
+| 3v2 Inv / Jack | 30/32, 14/32 | **16/32**, 21/32 | **20 → 10** (new level, margin restored) |
+| 4v1 Inv / Jack (16 g) | 16/16, 16/16 | 16/16, 14/16 | 12/7 kept |
+| 5v1 Inv / Jack (8 g) | 8/8, 8/8 | 8/8, 7/8 | no threshold |
+| 7v0 Inv / Jack | 26/32, 13/32 | 26/32, 13/32 | no threshold |
+| 7v4 Inv / Jack | 0/32, 0/32 | 0/32, 1/32 | no threshold |
+| 7v7 mirror | 19/13 | 19/13 | no threshold |
+
+A/B, 500 games per cell, seeds 1000–1499 (old → new, AI-seat wins):
+
+| cell (Inv seat) | old | new | Δ | cell (Jack seat) | old | new | Δ |
+|---|---|---|---|---|---|---|---|
+| 1v0 | 479 | 471 | −8 | 1v0 | 350 | 350 | 0 |
+| 2v0 | 493 | 491 | −2 | 2v0 | 439 | 439 | 0 |
+| 3v0 | 496 | 495 | −1 | 3v0 | 476 | 476 | 0 |
+| 4v0 | 500 | 489 | −11 | 4v0 | 493 | 493 | 0 |
+| 2v1 | 456 | 398 | −58 | 2v1 | 396 | 400 | +4 |
+| 3v1 | 494 | 430 | −64 | 3v1 | 455 | 450 | −5 |
+| 4v1 | 498 | 416 | −82 | 4v1 | 472 | 476 | +4 |
+| 3v2 | 470 | 329 | −141 | 3v2 | 234 | 347 | +113 |
+| 4v2 | 492 | 337 | −155 | 4v2 | 365 | 422 | +57 |
+| 1v1 mirror | 295 | 238 | −57 | — | — | — | — |
+| 2v2 mirror | 354 | 263 | −91 | — | — | — | — |
+
+Fresh-seed confirmation (500 games, seeds 2000–2499, Inv seat):
+3v2 469 → 331, 4v2 489 → 324, 3v1 496 → 417 — same magnitude, no
+outlier retests needed (every Investigator ladder cell dropped, none
+recovered; σ ≈ 10–13 wins at these rates, all drops ≥ 4σ).
+
+**Reading:** the leak fix removes strength the Investigator seat was
+cheating with: −500 wins across the five ladder cells (2,500 games,
+≈ −20%, all ≥ 4σ) plus small drops vs random (−22/2,000, ≈ −3σ — the
+leak only fired when a line completed a turn, rare at low depth). Mr
+Jack's seat is unchanged on identical-opponent cells (his tree was never
+peek-blocked; cells against the Investigator move only through changed
+trajectories, ±113 max at 3v2 where the leaked opponent had been
+winning 47%). The old Investigator mirror bias (27/5 at 32 games,
+~75/25 at L4) was largely the leak — L1/L2 mirrors are now near even
+(14/18, 18/14). Verdict: **not a strength regression — honest
+recalibration**; the previous numbers were inflated by hidden information.
+run.sh: observed comments refreshed, 3v2-Inv threshold 20 → 10.
+
+**Verification:** `make all` 21,974 B flash (+260 B vs a09ef47's
+21,714 B), 858 B RAM (unchanged — the branch `GameState` rides the
+stack); tests green (run.sh: unit + NN + full cell list, 0 failures,
+0 timeouts). Not measured: SP=1 device stack probe — `aiLeafAppealExpected`
+adds one `GameState`-sized frame to the deepest leaf path (the V2
+handoff already flagged the appeal call as stack-relevant; the yield
+chain does not go through it). Sim timing not measured.

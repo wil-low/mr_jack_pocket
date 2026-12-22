@@ -303,4 +303,20 @@ instruction.
   consecutive picks) to ascending token order; verified sound — boards
   covered by complementary rotation targets, and `rotatedTiles` inert
   because `TOKEN_PAIRING` makes two-Rotations and Exchange mutually
-  exclusive; recorded only, not implemented.
+  exclusive; recorded only, not implemented.- **2026-12-22 — V2.1 no-peek appeal fix** (`bc4061a`): `aiLeafScore`
+  applied the forced truthful appeal with `isJackVisible`
+  unconditionally — the Investigator's leaves evaluated appeal flips
+  that encoded Mr Jack's real slot (no-peek leak; probe:
+  public-identical states with different hidden identities chose
+  different moves). Mr Jack's tree keeps the omniscient claim; the
+  Investigator's resolves it expected-case (`aiLeafAppealExpected`):
+  the two possible claim outcomes (visible: flip ¬LOS, no token;
+  not-visible: flip LOS, token to Jack), each scored terminal-then-
+  eval, weighted by the face-up-suspect count on each LOS side — the
+  same uniform prior `aiEvaluateExpected` uses. Appeal stays out of
+  the ply structure (V2 unchanged); the branch copies ride a new
+  `noinline` helper frame below `aiLeafScore` (one `GameState`, stack
+  re-measure pending). Terminal checks keep the true hourglass total:
+  the count becomes public at six (user decision 2026-12-22). Matrix:
+  Investigator ladder −20% wins (the leak's inflation), Jack's seat
+  flat, mirrors rebalanced (doc/ai-matrix-results.md).

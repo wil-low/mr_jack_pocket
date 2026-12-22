@@ -71,10 +71,13 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
 # usage: ai_matrix <aiLevel> <oppLevel> <games> [swap] [seedBase] [minWins]
 # Default seat: AI = Investigator; swap=1: AI = Mr. Jack.
 # Level vs the random baseline (level 0), both seats:
-# (observed refreshed 2026-12-19 after the no-op Exchange / crossing-
-# rotation pruning — 70bf11e + 20d5033; all cells within noise of the
-# previous run, every threshold keeps its margin. Earlier refresh: after
-# the CEM eval-weight tuning, tests/tune_weights.py.)
+# (observed refreshed 2026-12-22 after the no-peek appeal fix — bc4061a:
+# the Investigator's appeal leaves no longer read jackIdentity, so his
+# seat lost the strength the leak had inflated (A/B 500-game, seeds
+# 1000-1499 + 2000-2499: ladder cells down 20-160 wins/500, Mr. Jack's
+# seat flat, mirrors rebalanced toward Jack; 3v2-Inv threshold lowered
+# 20 -> 10 for the new level). Earlier refresh: 2026-12-19 after the
+# no-op Exchange / crossing-rotation pruning — 70bf11e + 20d5033.)
 /tmp/mjp_ai_matrix 1 0 32 0 1000 23   # observed 28/32
 /tmp/mjp_ai_matrix 1 0 32 1 1000 18   # observed 28/32
 /tmp/mjp_ai_matrix 2 0 32 0 1000 27   # observed 32/32
@@ -83,26 +86,30 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
 /tmp/mjp_ai_matrix 3 0 32 1 1000 20   # observed 30/32
 /tmp/mjp_ai_matrix 4 0 32 0 1000 27   # observed 32/32
 /tmp/mjp_ai_matrix 4 0 32 1 1000 22   # observed 32/32
-# Mirrors: the Investigator seat still wins most mirrors (first pick of the
-# turn + expected-case eval), but the eval rework (convex shield, LOS
-# exposure, grouping, no-peek hourglass fix) cut the old 26/6 and 27/5
-# biases — no win-rate threshold, termination + no-crash only (step 16).
-/tmp/mjp_ai_matrix 1 1 32 0 1000      # observed 20/32
-/tmp/mjp_ai_matrix 1 1 32 1 1000      # observed 12/32 (same games, other seat)
-/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 27/32
-/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed  5/32
+# Mirrors: no win-rate threshold, termination + no-crash only (step 16).
+# The old Investigator mirror bias (26/6, 27/5, ~75/25 at L4) was largely
+# the jackIdentity appeal leak: after bc4061a the L1/L2 mirrors are near
+# even (14/18, 18/14 at 32 games; 238/262 and 263/237 at 500) — the
+# remaining edge belongs to Mr. Jack's peeking tree.
+/tmp/mjp_ai_matrix 1 1 32 0 1000      # observed 14/32
+/tmp/mjp_ai_matrix 1 1 32 1 1000      # observed 18/32 (same games, other seat)
+/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 18/32
+/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed 14/32
 # Level ladder, both seats:
-/tmp/mjp_ai_matrix 2 1 32 0 1000 23   # observed 31/32
-/tmp/mjp_ai_matrix 2 1 32 1 1000 12   # observed 25/32
-/tmp/mjp_ai_matrix 3 1 32 0 1000 23   # observed 32/32
+/tmp/mjp_ai_matrix 2 1 32 0 1000 23   # observed 28/32
+/tmp/mjp_ai_matrix 2 1 32 1 1000 12   # observed 24/32
+/tmp/mjp_ai_matrix 3 1 32 0 1000 23   # observed 29/32
 /tmp/mjp_ai_matrix 3 1 32 1 1000 13   # observed 29/32
-/tmp/mjp_ai_matrix 3 2 32 0 1000 20   # observed 30/32
-/tmp/mjp_ai_matrix 3 2 32 1 1000 8    # observed 14/32
+# 3v2-Inv threshold 20 -> 10 (2026-12-22, bc4061a): the leak-free seat
+# measures 16/32 here (329/500 + 331/500 over two seed batches vs the
+# leaked 470/469) — threshold lowered to restore the margin, not noise.
+/tmp/mjp_ai_matrix 3 2 32 0 1000 10   # observed 16/32
+/tmp/mjp_ai_matrix 3 2 32 1 1000 8    # observed 21/32
 /tmp/mjp_ai_matrix 4 1 16 0 1000 12   # observed 16/16
-/tmp/mjp_ai_matrix 4 1 16 1 1000 7    # observed 16/16
+/tmp/mjp_ai_matrix 4 1 16 1 1000 7    # observed 14/16
 # Depth-5 smoke (termination + no crashes only, 8 games):
 /tmp/mjp_ai_matrix 5 1 8 0 1000       # observed  8/8
-/tmp/mjp_ai_matrix 5 1 8 1 1000       # observed  8/8 (old eval: 3/8)
+/tmp/mjp_ai_matrix 5 1 8 1 1000       # observed  7/8 (old eval: 3/8)
 # NN policy level (7 = AI_LEVEL_NN, ml-plan steps 7/9): smoke cells only,
 # NO win thresholds — weights are retrained every expert-iteration round
 # (step 11), so thresholds would churn; termination + no-crash is the
@@ -114,5 +121,5 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
 /tmp/mjp_ai_matrix 7 0 32 0 1000      # observed 26/32
 /tmp/mjp_ai_matrix 7 0 32 1 1000      # observed 13/32
 /tmp/mjp_ai_matrix 7 4 32 0 1000      # observed  0/32
-/tmp/mjp_ai_matrix 7 4 32 1 1000      # observed  0/32
+/tmp/mjp_ai_matrix 7 4 32 1 1000      # observed  1/32
 /tmp/mjp_ai_matrix 7 7 32 0 1000      # observed 19/13 (mirror, Inv seat)

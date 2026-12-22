@@ -75,9 +75,22 @@ mean of `aiEvaluateCore` over every still face-up suspect taken as Jack
 (probe state copies); zero face-up scores as a lost game. That is why the
 two seats play different games from the same state. The appeal is no
 longer a decision node in either tree (V2): it is a forced truthful
-transition — the same `isJackVisible` claim the game itself uses — so the
-flips the Investigator's tree evaluates are exactly the public flips the
-game produces.
+transition — the same `isJackVisible` claim the game itself uses. Mr.
+Jack's own tree reads that claim (he knows where he is). The
+Investigator's tree resolves it **expected-case** (V2.1, 2026-12-22):
+whether he is in the line of sight is secret and the flip pattern differs
+per claim, so `aiLeafScore` used to apply `isJackVisible` unconditionally
+— a no-peek leak (probe: public-identical states with different hidden
+identities chose different Investigator moves; the flips encoded his real
+slot into the evaluated board). The two possible claim outcomes are the
+only ones given the public board — visible (Jack in LOS): flip the
+out-of-LOS set, no token; not-visible: flip the in-LOS set, token to him
+— so `aiLeafAppealExpected` scores each branch's terminal/eval separately
+and weights them by the face-up-suspect count on each side of the LOS
+(the same uniform prior `aiEvaluateExpected` uses). Regression test:
+`test_noPeekAppeal` (final-pick states, appeal inside the horizon);
+the old turn-1 depth-2 test never reached the appeal and passed while
+the leak was live.
 
 The hourglass split belongs to the same guarantee: `aiEvaluateExpected`
 adds `hourglassTerm(state, hourglassesSeen)` — the public part only. Mr.
@@ -86,7 +99,12 @@ state), and the old leaf evaluation read that total directly at every
 Investigator leaf — a no-peek leak, fixed in the eval rework (the
 Investigator's leaves now see the public count only). Unit-tested via the
 `MJP_EVAL_TESTS` hooks (`mjpTestEval`): changing only the secret total
-must not move the expected-case score.
+must not move the expected-case score. Terminal checks (`gameFinished`/
+`winner`) still read the true total in both trees — agreed 2026-12-22:
+the total becomes public once Mr Jack reaches six hourglasses (the goal
+ends the game and reveals the count), and below six the two counts can
+diver only across the `h6` test, which the public rule permits — the
+shipped code already matches that rule.
 
 ## Levels
 
