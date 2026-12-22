@@ -482,13 +482,18 @@ static void drawHud() {
         // 2026-12-18: gb.frameCount % 11 would start the line
         // mid-cycle instead of short), so every thinking phase opens
         // with a 1 px line.
-        static uint16_t thinkStartFrame;
+        static uint32_t thinkStartFrame;
         if (aiThinking || aiSearchBusy) {
-            if (!prevThinking) thinkStartFrame = gb.frameCount;
-            prevThinking = true;
-            uint16_t df = (uint16_t)(gb.frameCount - thinkStartFrame);
-            uint8_t w = (uint8_t)(df % 11) + 1;
-            gb.display.drawLine(3, yLine + 6, 1 + w, yLine + 6);
+            uint32_t df = 0;
+            if (!prevThinking) {
+                thinkStartFrame = gb.frameCount;
+                prevThinking = true;
+            }
+            else {
+                df = gb.frameCount - thinkStartFrame;
+            }
+            uint8_t w = (uint8_t)(df % 11);
+            gb.display.drawLine(3, yLine + 6, 3 + w, yLine + 6);
         } else {
             prevThinking = false;
             if (!humanPicks || blinkOn())
