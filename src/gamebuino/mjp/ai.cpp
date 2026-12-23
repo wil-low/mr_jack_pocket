@@ -579,6 +579,31 @@ static void (*s_yieldFn)(void *ctx);
 static void *s_yieldCtx;
 static uint16_t s_yieldTick;
 
+// Search-only move application with the no-peek Alibi correction
+// (2026-12-23 user decision): the pile's ORDER is face-down (rules §2.3)
+// — hidden from both seats — so Mr Jack's Alibi draws enter the tree at
+// their expected value, a flat +1 hourglass (the true next-draw
+// expectation is 0.75..1.0 depending on his own card — deck values
+// 0,0,1,1,1,1,1,1,2, sum 8; 1 keeps it simple). The real game keeps the
+// exact card: applyMove itself (the UI path) is untouched. The
+// Investigator's own draws flip tiles (public, board-visible) — no
+// correction there. The deckPos guard: a draw the engine rejected (pile
+// exhausted — unreachable in real play) adds nothing, so the expectation
+// must not fire either.
+static bool applySearchMove(GameState *state, const Move &move) {
+    uint8_t picker = currentPicker(*state);
+    uint8_t hgBefore = state->hourglasses;
+    uint8_t deckPosBefore = state->deckPos;
+    if (!applyMove(state, move)) return false;
+    uint8_t action, a, b;
+    mjpMoveDecode(move, &action, &a, &b);
+    if (picker == MrJack && action == ActionAlibi &&
+        state->deckPos != deckPosBefore) {
+        state->hourglasses = hgBefore + 1;
+    }
+    return true;
+}
+
 // Apply one legal child move, score it (inline leaf at the depth horizon
 // or on a completed turn — no deepest aiSearch frame, handoff W1) and fold
 // it into alpha/beta. Returns false on cutoff, true to continue the
@@ -590,7 +615,7 @@ static bool aiSearchBranch(const Move &move, void *ctxp) {
     }
     AiBranchCtx *ctx = (AiBranchCtx *)ctxp;
     GameState child = *ctx->state;  // POD snapshot (design decision)
-    if (!applyMove(&child, move)) return true;  // enumerated legal
+    if (!applySearchMove(&child, move)) return true;  // enumerated legal
     int score;
     // Completed turn (4th token) OR the depth horizon: score inline —
     // aiLeafScore applies the forced truthful appeal for a completed turn
@@ -689,7 +714,7 @@ static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
     int16_t scores[AI_MAX_MOVES];
     for (uint8_t i = 0; i < count; i++) {
         GameState child = *state;
-        if (!applyMove(&child, moves[i])) {
+        if (!applySearchMove(&child, moves[i])) {
             // Unreachable through forEachLegalAction (enumerated legal);
             // sink the move defensively so it orders last.
             scores[i] = peek ? (int16_t)-AI_INF : (int16_t)AI_INF;
@@ -829,7 +854,7 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
         // No RNG on this path: determinism holds.
         if (hooks && hooks->yieldFn && i != 0) hooks->yieldFn(hooks->ctx);
         GameState child = *state;
-        if (!applyMove(&child, moves[i])) continue;
+        if (!applySearchMove(&child, moves[i])) continue;
         int score;
         // ply 1 already at the horizon, OR the root move completed the
         // turn: score inline — aiLeafScore applies the forced truthful
@@ -903,7 +928,7 @@ void mjpAiRootScores(const GameState *state, const AIConfig &config,
     for (uint8_t i = 0; i < n; i++) {
         GameState child = *state;
         int s;
-        if (!applyMove(&child, out[i])) {
+        if (!applySearchMove(&child, out[i])) {
             // Unreachable through forEachLegalAction; sink the move
             // defensively (worst value for the searching seat).
             scores[i] = peek ? (int16_t)-AI_INF : (int16_t)AI_INF;

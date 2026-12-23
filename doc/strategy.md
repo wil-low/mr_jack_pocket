@@ -106,6 +106,25 @@ ends the game and reveals the count), and below six the two counts can
 diver only across the `h6` test, which the public rule permits — the
 shipped code already matches that rule.
 
+The Alibi pile was the last hidden object, closed by user decision
+(2026-12-23): the remaining deck ORDER is face-down (rules §2.3) and the
+search never consults it. `applySearchMove` (ai.cpp) wraps every search-side
+apply point and overwrites Mr Jack's draw with its expected value — a flat
+**+1 hourglass** (the true next-draw expectation is 0.75..1.0 depending on
+his own card — deck values 0,0,1,1,1,1,1,1,2, sum 8; 1 is the agreed
+simplification). This applies to **both seats**: Mr Jack's tree sees his own
+draws at expectation (its leaves still read the true `hourglasses` — each
+draw just adds +1 instead of the exact card), and the Investigator's tree
+loses the one path Jack's draws had into it — the terminal `h6` check (the
+2026-12-22 exception) now sees the expected count. The Investigator's **own**
+draw stays exact at consumption: the card is drawn openly in the real game
+and the tile flip is its effect — the single point where either tree "sees"
+a card, and only when the Alibi token is consumed, never while the move is
+being enumerated or evaluated. The real game (UI path, `applyMove`) is
+untouched — exact draw. Regression test: `test_noPeekDeck` (a pile-order
+permutation must not move any root score, except the Investigator's own
+Alibi move, whose public flip may differ).
+
 ## Levels
 
 - `0` = uniform random among legal moves (baseline / automated testing;
