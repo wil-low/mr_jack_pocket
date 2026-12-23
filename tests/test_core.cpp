@@ -1511,7 +1511,7 @@ static void test_evalTerms() {
     // k = 0 and the penalty is zero; opening Holmes's street (ring pos
     // 11, looking E at slot 0 — wallDir 3 faces him at setup) can put
     // suspects in his LOS. Formula: -EVAL_CLUSTER_W * min(k, n-k)
-    // (EVAL_CLUSTER_W = 14 in ai.cpp — keep in sync).
+    // (EVAL_CLUSTER_W = 19 in ai.cpp — keep in sync).
     GameState e;
     initGame(&e, 77);
     CHECK(mjpTestEvalTerms(&e, true).exposure == 0);
@@ -1524,18 +1524,18 @@ static void test_evalTerms() {
     CHECK(k >= 1);
     uint8_t spread = (k < (uint8_t)(TILE_COUNT - k)) ? k
                                                      : (uint8_t)(TILE_COUNT - k);
-    CHECK(mjpTestEvalTerms(&e, true).exposure == -(int)14 * (int)spread);
+    CHECK(mjpTestEvalTerms(&e, true).exposure == -(int)19 * (int)spread);
 
     // Grouping: RING_SETUP {11, 3, 7} sits at circular ring distance 4
     // per pair (sum 12); grouped detectives (2, 3, 4) sum to 4. Penalty
-    // is -EVAL_GROUP_W per ring step of spread (EVAL_GROUP_W = 5 — sync).
+    // is -EVAL_GROUP_W per ring step of spread (EVAL_GROUP_W = 3 — sync).
     GameState g;
     initGame(&g, 77);
-    CHECK(mjpTestEvalTerms(&g, true).grouping == -60);  // -5 * 12
+    CHECK(mjpTestEvalTerms(&g, true).grouping == -36);  // -3 * 12
     g.detectives[Holmes] = 2;
     g.detectives[Watson] = 3;
     g.detectives[Toby] = 4;
-    CHECK(mjpTestEvalTerms(&g, true).grouping == -20);  // -5 * 4
+    CHECK(mjpTestEvalTerms(&g, true).grouping == -12);  // -3 * 4
 
     // No-peek hourglass fix: the Investigator's expected-case evaluation
     // must not see Mr Jack's secret total — only hourglassesSeen.
@@ -1547,18 +1547,18 @@ static void test_evalTerms() {
     int jack2 = mjpTestEval(&h, true);
     h.hourglasses = 5;  // secret Alibi progress — invisible to the seat
     CHECK(mjpTestEval(&h, false) == inv2);
-    // His own seat does see it: base 3*77 + pacing 7*5*8 (turn 1).
-    CHECK(mjpTestEval(&h, true) == jack2 + 511);
-    // The expected eval does track the public count: +2 seen = +2*77
+    // His own seat does see it: base 3*89 + pacing 1*5*8 (turn 1).
+    CHECK(mjpTestEval(&h, true) == jack2 + 307);
+    // The expected eval does track the public count: +2 seen = +2*89
     // (no pacing below 4).
     h.hourglasses = 0;
     h.hourglassesSeen = 0;
     int invSeen0 = mjpTestEval(&h, false);
     h.hourglassesSeen = 2;
-    CHECK(mjpTestEval(&h, false) == invSeen0 + 154);
+    CHECK(mjpTestEval(&h, false) == invSeen0 + 178);
 
     // Pacing: at hg >= 4 the bonus scales with turns left (turn 1 -> 8
-    // left vs turn 5 -> 4 left: 3*4*8 vs 3*4*4).
+    // left vs turn 5 -> 4 left: 1*4*8 vs 1*4*4).
     GameState p;
     initGame(&p, 55);
     p.hourglasses = 4;
@@ -1566,7 +1566,7 @@ static void test_evalTerms() {
     int early = mjpTestEval(&p, true);
     p.turn = 5;
     int late = mjpTestEval(&p, true);
-    CHECK(early == late + 112);  // 224 - 112
+    CHECK(early == late + 16);  // 32 - 16
 #endif // MJP_EVAL_TESTS
 }
 

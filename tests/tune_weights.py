@@ -31,14 +31,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, "src", "gamebuino", "mjp")
 
-# (name, default, lo, hi) — ranges around the shipped defaults; the harness
-# clamps nothing, sampling stays inside.
+# (name, default, lo, hi) — ranges around the shipped defaults (2026-12-23
+# re-tune after bc4061a's appeal no-peek fix: 89 / 2 / 19 / 3 / 1; the
+# 2026-12-19 pass moved hourglassW 60 -> 77, distW 8 -> 1, paceW 3 -> 7 —
+# see doc/ai-matrix-results.md). The harness clamps nothing, sampling
+# stays inside.
 PARAMS = [
-    ("hourglassW", 60, 20, 140),
-    ("distW", 8, 0, 24),
-    ("clusterW", 15, 0, 40),
-    ("groupW", 5, 0, 16),
-    ("paceW", 3, 0, 12),
+    ("hourglassW", 89, 55, 130),
+    ("distW", 2, 0, 6),
+    ("clusterW", 19, 10, 28),
+    ("groupW", 3, 0, 8),
+    ("paceW", 1, 0, 8),
 ]
 SHIELD_DEFAULT = [0, 30, 85, 130, 165, 195, 218, 234, 243, 250]
 NAMES = [p[0] for p in PARAMS]

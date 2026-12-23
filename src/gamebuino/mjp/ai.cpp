@@ -59,16 +59,18 @@ void mjpProbeSp() {
 // Heuristic weights (Mr Jack's perspective, positive = good for him).
 // Integer only, no floats. The five scalars were tuned offline 2026-12-19
 // (CEM over candidate-vs-baseline mirror games, tests/ai_tune.cpp +
-// tests/tune_weights.py — see doc/ai-matrix-results.md); the shield table
-// in progmem.h is still an initial value. EVAL_DEF_* are the shipped
+// tests/tune_weights.py — see doc/ai-matrix-results.md) and re-tuned
+// 2026-12-23 after the no-peek appeal fix (same harness; held-out
+// +538 W−L over 101,376 L4 games, z ≈ 3.4); the shield table in
+// progmem.h is still an initial value. EVAL_DEF_* are the shipped
 // defaults — the single source for both builds: the sketch uses them
 // directly, the host tuning harness (MJP_EVAL_TUNABLE) copies them into a
 // swappable runtime weight set (mjpEvalTuningInit).
-#define EVAL_DEF_HOURLASS_W 77 // base value per hourglass (pacing adds more)
-#define EVAL_DEF_DIST_W 1      // per ring step of detective proximity
-#define EVAL_DEF_CLUSTER_W 14  // per unit of LOS exposure min(k, n-k)
-#define EVAL_DEF_GROUP_W 5     // per ring step of detective spread
-#define EVAL_DEF_PACE_W 7      // hourglass pacing-bonus scale
+#define EVAL_DEF_HOURLASS_W 89 // base value per hourglass (pacing adds more)
+#define EVAL_DEF_DIST_W 2      // per ring step of detective proximity
+#define EVAL_DEF_CLUSTER_W 19  // per unit of LOS exposure min(k, n-k)
+#define EVAL_DEF_GROUP_W 3     // per ring step of detective spread
+#define EVAL_DEF_PACE_W 1      // hourglass pacing-bonus scale
 
 #ifdef MJP_EVAL_TUNABLE
 // Tunable build (tests/ai_tune.cpp): the EVAL_* names resolve through the

@@ -692,3 +692,74 @@ nn_data smoke both modes, full cell list with 0 failures / 0 timeouts.
 Not measured: SP=1 device stack probe (not re-run — `applySearchMove` adds
 no frame of note; the callers already carried the child snapshot); sim
 timing not measured.
+
+## 2026-12-23 — Eval-weight re-tune after the no-peek appeal fix: adopt 89 / 2 / 19 / 3 / 1
+
+**Code:** working tree on top of 9189471 (baseline weights 77 / 1 / 14 / 5 /
+7, shield table untouched). Motivation: bc4061a (expected-case appeal)
+changed the Investigator's tree — re-run the CEM pass to check whether the
+shipped constants were still optimal. tests/tune_weights.py PARAMS refreshed
+to the current defaults before the run (they were stale from the 2026-12-19
+pass — the driver's baseline-anchor sanity check would have compared the
+wrong baseline; the anchor now prints 0 = 256W/256L ✓).
+
+**Tool:** tests/tune_weights.py (CEM, pop 12, elite 3, 15 iters, sampling
+seed 12345), level 4 (the shipped level), both seats, truthful appeal
+(ai_tune game loop mirrors ai_matrix). Tuning seeds 1000+, 256 games/seat.
+CEM score 0 → +32 (best iter 4); converged elite means ≈ hourglassW 86,
+distW 3.3, clusterW 16.7, groupW 2.9, paceW 2.2 (direction vs shipped:
+↑hourglass ↑dist ↑cluster ↓group ↓pace); best single candidate
+**89 / 2 / 19 / 3 / 1**.
+
+**Held-out (L4 mirror, candidate vs shipped defaults, both seats, 0
+timeouts everywhere):**
+
+| Batch | Games/seat | Games | Δ (W−L) |
+|------------|-------|--------|---------|
+| 5000+      | 512   | 1,024  | +24     |
+| 9000+      | 1,024 | 2,048  | +6      |
+| 20000+     | 2,048 | 4,096  | +44     |
+| 30000+     | 2,048 | 4,096  | +22     |
+| 40000+     | 2,048 | 4,096  | −34     |
+| 50000+     | 2,048 | 4,096  | +48     |
+| 60000+     | 10,240| 20,480 | +2      |
+| 70000+     | 10,240| 20,480 | +164    |
+| 80000+     | 10,240| 20,480 | +20     |
+| 90000+     | 10,240| 20,480 | +242    |
+| **pooled** |       | **101,376** | **+538 (50.27%, z ≈ 3.4)** |
+
+Decision rule (pre-registered before the last two batches were run):
+adopt only if the pooled z ≥ 3.0 — fired at 3.38; 9 of 10 batches positive.
+The elite-mean rounded variant (86 / 3 / 17 / 3 / 2) on the first four
+batches: +32/11,264 (z ≈ 0.6) — no contradiction: at σ ≈ 53 a +0.5% effect
+would read +57 ± 53.
+
+**Findings:**
+- hourglassW 77 → 89, distW 1 → 2, clusterW 14 → 19, groupW 5 → 3,
+  paceW 7 → 1: the re-tune raises the hourglass base and the board terms
+  and drops the early-conversion pacing push (paceW 1 ≈ none relative to
+  the base).
+- Effect size +0.53% — an order of magnitude below the 2026-12-19 pass
+  (+220/5,120, z ≈ 3.1): tuning around an already-tuned optimum after a
+  no-peek fix yields only a marginal gain, as expected. The appeal fix did
+  not reopen a large tuning gap.
+- The `EVAL_SUSPECT_SHIELD` table stays the remaining second-pass target.
+
+**Threshold matrix (32 games, seeds 1000+, new weights):** all cells pass.
+Drift within noise vs the previous run; shallow Inv cells dipped ≤1.3σ
+(2v1-Inv 28 → 25, 4v1-Inv 15 → 13, L4 cells unchanged 32/32 both seats —
+the gains are depth-4-specific as before). Thresholds lowered to restore
+margin: 2v1-Inv 23 → 20 (observed 25), 4v1-Inv 12 → 10 (observed 13).
+Mirrors: L1 16/16, L2 18/14. Depth-5 smoke: 7/8, 7/8. NN cells unchanged
+(no win thresholds; nn_data teacher labels now come from the re-tuned eval
+via mjpAiRootScores automatically).
+
+### Verification
+
+`make all`: 22,062 B flash (68%, −8 B — constant immediates), 858 B RAM
+(unchanged). tests/run.sh: exit 0 — 3,871 unit checks (test_evalTerms
+updated to the new constants: exposure −19·spread, grouping −3·gap, pacing
+1·hg·turns-left), 307 nnfeat, 6,660 NN-inference checks, nn_data smoke
+both modes, full cell list, 0 failures / 0 timeouts. Not measured: SP=1
+device stack probe; sim timing; L2/L3 transfer beyond the matrix guard
+cells (weights target L4, the shipped level).

@@ -47,9 +47,10 @@ are flagged.
 
 Leaf scores (Jack's seat, `peek = true`): terminal → ±(10000 − ply),
 ply-adjusted so faster wins score better; otherwise `aiEvaluate` = convex
-suspect shield (`EVAL_SUSPECT_SHIELD`) + 60/hourglass (+ pacing bonus when
-≥ 4) + 8 · (detective ring steps to Jack's LOS views) − 15 · min(k, n−k)
-exposure − 5 · detective grouping, reading the **true** `jackIdentity` and
+suspect shield (`EVAL_SUSPECT_SHIELD`) + 89/hourglass (+ pacing bonus when
+≥ 4) + 2 · (detective ring steps to Jack's LOS views) − 19 · min(k, n−k)
+exposure − 3 · detective grouping (the shipped `EVAL_DEF_*` weights,
+re-tuned 2026-12-23), reading the **true** `jackIdentity` and
 hourglass total. For completed-turn children the leaf is the **post-appeal**
 position: flips, the +1 turn token (when the truthful claim is not-visible)
 and the turn advance are all in the evaluated state. Root ties break through

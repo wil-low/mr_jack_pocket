@@ -55,10 +55,10 @@ Investigator's tree no-peek, see below).
 | Term | Weight | Meaning |
 |------|--------|---------|
 | suspects still face-up | table 30..250 | his shield, **convex**: the marginal grows as the count shrinks — ≤1 suspect is the Investigator's goal (§7), so the last suspects are worth most (`EVAL_SUSPECT_SHIELD`, progmem.h; replaces the old linear ×40, which mispriced the endgame) |
-| his hourglass count | × 77 + pacing | his goal; at hg ≥ 4 a bonus `7 × hg × turns-left` rewards converting early (§7/§8) |
-| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 1 | pressure proxy — the CEM tuning scaled it 8 → 1, but a 0-vs-1 A/B (5,120 held-out L4 games) shows removing it loses z ≈ −3.7: the term carries signal at any weight and stays |
-| LOS exposure | −14 × min(k, n−k) | k = face-up suspects in the union line of sight. The appeal flips the in-LOS set (not-visible claim) or its complement (visible claim), so the shield loss peaks near k = n/2 — Mr. Jack's tree steers away from it (scatter the suspects), the Investigator's minimisation steers towards it ("half light, half dark") |
-| detective grouping | −5 × pairwise ring gap | Mr. Jack prefers the detectives grouped, the Investigator's minimisation prefers them spread |
+| his hourglass count | × 89 + pacing | his goal; at hg ≥ 4 a bonus `1 × hg × turns-left` — the 2026-12-23 re-tune raised the base (hourglassW 77 → 89) and dropped the early-conversion push (paceW 7 → 1) (§7/§8) |
+| per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 2 | pressure proxy — the CEM tuning scaled it 8 → 1 (2026-12-19), the re-tune raised it to 2; a 0-vs-1 A/B (5,120 held-out L4 games) shows removing it loses z ≈ −3.7: the term carries signal at any weight and stays |
+| LOS exposure | −19 × min(k, n−k) | k = face-up suspects in the union line of sight. The appeal flips the in-LOS set (not-visible claim) or its complement (visible claim), so the shield loss peaks near k = n/2 — Mr. Jack's tree steers away from it (scatter the suspects), the Investigator's minimisation steers towards it ("half light, half dark") |
+| detective grouping | −3 × pairwise ring gap | Mr. Jack prefers the detectives grouped, the Investigator's minimisation prefers them spread |
 
 The last two terms are seat-symmetric board quantities: minimax flips the
 incentive, so one term produces the two opposite player strategies (the
@@ -183,8 +183,9 @@ no-logs device AIBATTLE at LEVEL=7 covers the functional pass only).
   still need the SP=1 re-measure).
 - **Heuristic weights**: the five scalars were tuned offline 2026-12-19
   (CEM over candidate-vs-baseline mirror games — `tests/ai_tune.cpp` +
-  `tests/tune_weights.py`, results in `doc/ai-matrix-results.md`);
-  shipped values hourglassW 77, distW 1, clusterW 14, groupW 5, paceW 7.
+  `tests/tune_weights.py`, results in `doc/ai-matrix-results.md`) and
+  re-tuned 2026-12-23 after the no-peek appeal fix; shipped values
+  hourglassW 89, distW 2, clusterW 19, groupW 3, paceW 1.
   The gains are depth-4-specific (L2/L3 transfer neutral — the shipped
   game plays level 4). The `EVAL_SUSPECT_SHIELD` table is still an untuned
   initial value and is the remaining target for a second pass. The
@@ -264,7 +265,9 @@ Track 1 is **done** (2026-12-19): the five scalar eval weights were tuned
 offline with CEM over candidate-vs-baseline mirror games and adopted
 (hourglassW 60→77, distW 8→1, clusterW 15→14, paceW 3→7; held-out
 +220 W−L over 5,120 L4 games, z ≈ 3.1 — see `doc/ai-matrix-results.md`).
-The harness (`tests/ai_tune.cpp` + `tests/tune_weights.py`) stays in the
+Re-tuned 2026-12-23 after the no-peek appeal fix (adopted: 89 / 2 / 19 / 3 /
+1; held-out +538 W−L over 101,376 L4 games, z ≈ 3.4 — same log). The
+harness (`tests/ai_tune.cpp` + `tests/tune_weights.py`) stays in the
 repo for the shield-table pass and any future re-tuning. Track 2 (the NN
 policy head) remains an option, but the tuning result lowers its expected
 value: the cheapest learned-strength levers are already taken, and the
