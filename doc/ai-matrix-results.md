@@ -621,3 +621,74 @@ stack); tests green (run.sh: unit + NN + full cell list, 0 failures,
 adds one `GameState`-sized frame to the deepest leaf path (the V2
 handoff already flagged the appeal call as stack-relevant; the yield
 chain does not go through it). Sim timing not measured.
+
+## 2026-12-23 — No-peek Alibi pile: expected +1 draw for Mr Jack in AI search (9189471)
+
+**Code:** 9189471 on top of 09b0e89 (A/B base; `core.cpp`/`core.h` verified
+byte-identical between the trees — the comparison isolates the AI change).
+`applySearchMove` (ai.cpp) wraps every search-side apply point and
+overwrites Mr Jack's Alibi draw with its expected value — a flat +1
+hourglass (the pile order is face-down, rules §2.3; user decision: keep it
+simple). Before the fix the search read `deck[deckPos]` through `applyMove`,
+so Mr Jack's tree knew his next card exactly. Both seats affected: Jack's
+leaves now add +1 per draw instead of the exact card; the Investigator's
+terminal `h6` check (the 2026-12-22 exception) sees the expected count.
+The Investigator's own draw stays exact at consumption (public flip). The
+UI path is untouched. See doc/strategy.md "Hidden information".
+
+**Run:** `tests/run.sh` threshold matrix (32-game cells, seeds 1000+,
+0 timeouts) + A/B (one binary per tree, `-O2`, identical cells and seeds):
+7 cells × 500 games, seeds 1000–1499.
+
+Threshold matrix (old observed → new, seeds 1000+):
+
+| cell | old | new | threshold |
+|---|---|---|---|
+| 1v0 Inv / Jack | 28/32, 28/32 | 28/32, **26/32** | 23/18 kept |
+| 2v0 Inv / Jack | 32/32, 29/32 | 32/32, **27/32** | 27/24 kept |
+| 3v0 Inv / Jack | 31/32, 30/32 | 31/32, **29/32** | 27/20 kept |
+| 4v0 Inv / Jack | 32/32, 32/32 | 32/32, 32/32 | 27/22 kept |
+| 1v1 mirror (Inv/Jack) | 14/32, 18/32 | **16/32, 16/32** | no threshold |
+| 2v2 mirror (Inv/Jack) | 18/32, 14/32 | **13/32, 19/32** | no threshold |
+| 2v1 Inv / Jack | 28/32, 24/32 | 28/32, 24/32 | 23/12 kept |
+| 3v1 Inv / Jack | 29/32, 29/32 | 29/32, **28/32** | 23/13 kept |
+| 3v2 Inv / Jack | 16/32, 21/32 | **18/32**, 21/32 | 10/8 kept |
+| 4v1 Inv / Jack (16 g) | 16/16, 14/16 | **15/16**, 14/16 | 12/7 kept |
+| 5v1 Inv / Jack (8 g) | 8/8, 7/8 | 8/8, 7/8 | no threshold |
+| 7v0 Inv / Jack | 26/32, 13/32 | 26/32, 13/32 | no threshold |
+| 7v4 Inv / Jack | 0/32, 1/32 | **1/32**, 1/32 | no threshold |
+| 7v7 mirror | 19/13 | 19/13 | no threshold |
+
+A/B, 500 games per cell, seeds 1000–1499 (old → new, AI-seat wins):
+
+| cell | old | new | Δ | σ ≈ | Δ/σ |
+|---|---|---|---|---|---|
+| 1v0 MrJack | 350 | 357 | +7 | 9.8 | +0.7 |
+| 2v0 MrJack | 439 | 443 | +4 | 8.4 | +0.5 |
+| 3v0 MrJack | 476 | 476 | 0 | 6.5 | 0 |
+| 4v0 MrJack | 493 | 494 | +1 | 5.0 | +0.2 |
+| 2v0 Inv | 491 | 489 | −2 | 5.6 | −0.4 |
+| 4v0 Inv | 489 | 490 | +1 | 5.6 | +0.2 |
+| 2v2 mirror (Inv seat) | 263 | 266 | +3 | 11.2 | +0.3 |
+
+**Reading:** strength-neutral — the no-peek purity costs nothing measurable.
+No cell exceeds 1σ (max +7 at 1v0 MrJack, 0.7σ); aggregate Mr Jack vs L0:
+1758 → 1770 wins / 2,000 (87.9% → 88.5%, z ≈ +0.8); the Investigator
+controls move −2/+1; the L2 mirror moves 263 → 266. The 32-game mirror flip
+(18 → 13 Inv seat) and the small Jack-v0 drifts are sample noise at n=32
+(σ ≈ 2.4–2.8/cell) — the 500-game runs settle them. Interpretation: knowing
+the next card exactly never converted into wins — Mr Jack cannot influence
+which card comes next, and the search did not exploit the foreknowledge
+to time the Alibi draw better. The 2v0-Jack threshold margin is now 3 wins
+(27 vs 24); kept — the A/B shows the cell's true rate unchanged (443/500),
+so lowering it on 32-game noise would be wrong.
+
+**Verification:** `make all` 22,070 B flash (+96 B vs bc4061a's 21,974 B —
+the `applySearchMove` helper), 858 B RAM (unchanged — the helper is flat:
+no `GameState` copy, no recursion). Tests green: 3,871 unit checks (new
+`test_noPeekDeck`: pile-order permutation moves no root score except the
+Investigator's own Alibi move), 307 nnfeat, 6,660 NN-inference checks,
+nn_data smoke both modes, full cell list with 0 failures / 0 timeouts.
+Not measured: SP=1 device stack probe (not re-run — `applySearchMove` adds
+no frame of note; the callers already carried the child snapshot); sim
+timing not measured.
