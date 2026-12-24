@@ -143,10 +143,12 @@ static inline void setHelpSource(ScreenSource s) {
 //     Nothing may preview it.
 // AUDIT (step 21): drawAppealResult shows the CLAIM only. The sole
 // exception is drawHud() for a human Mr Jack: it renders HIS OWN
-// jackIdentity and hourglass total ("<identity>:<count>", user request)
-// — a player's own secrets are never a leak, but they must stay out of
-// every Investigator-visible path. Keep any future HUD element within
-// this policy.
+// hourglass total (hourglass glyph + right-aligned count, which can
+// reach two digits — user request), while his identity now lives on
+// the board as the jack tile (drawSuspectFace) — a player's own
+// secrets are never a leak, but they must stay out of every
+// Investigator-visible path. Keep any future HUD element within this
+// policy.
 
 // Game seed (plan step 22): shipping seeds from boot entropy (millis ^
 // frameCount at game start) so games vary. make all SEED=1 pins the fixed
@@ -180,14 +182,26 @@ static uint8_t tileRotation(uint8_t wallDir) {
     return (uint8_t)((4 - wallDir) & 3);
 }
 
-// Suspect side up: white 7x7 rect in the tile centre + the suspect
-// number (1-9) as a black 3x5 digit centred in the rect (asset-sheet
-// spec; offsets pixel-verified against the sheet).
+// Suspect side up: white 7x7 rect in the tile centre (asset-sheet spec;
+// offsets pixel-verified against the sheet). When a human plays Mr Jack
+// his own tile shows the jack bitmap and the other suspects the generic
+// one, centred in the rect at (x+4, y+4) — the other identities are
+// labels only (the appeal claim and his goals never reference them),
+// and his identity no longer needs a digit anywhere (the HUD shows only
+// his hourglass total). aiVsAi and the Investigator view keep the plain
+// digits (masked-view policy).
 static void drawSuspectFace(uint8_t x, uint8_t y, uint8_t suspect) {
     gb.display.setColor(WHITE);
     gb.display.fillRect(x + 3, y + 3, 7, 7);
-    gb.display.setColor(BLACK); // bgcolor==color: drawChar skips bg fill
-    gb.display.drawChar(x + 5, y + 4, (unsigned char)('1' + suspect), 1);
+    gb.display.setColor(BLACK); // set bits draw in the current color
+    if (!aiVsAi && getHumanSide() == HumanSide::MrJack) {
+        const uint8_t *bmp =
+            (suspect == gameState.jackIdentity) ? bmp_jack : bmp_suspect;
+        gb.display.drawBitmap(x + 4, y + 4, bmp);
+    } else {
+        gb.display.drawChar(x + 5, y + 4,
+                            (unsigned char)('1' + suspect), 1);
+    }
 }
 
 // Token face icon inside the 7x7 frame, centred (3x3 icons at +2,+2;
@@ -417,8 +431,11 @@ static uint16_t aiThinkNextMs;
 // hiding and the row splits into "<hidden Alibi count>+<visible
 // count>" (user request, 2026-12-19; applies in aiVsAi mode too,
 // same masked view). When the human is Mr Jack (user request) the
-// rows swap AND he gets his own secrets back: "<identity>:<count>"
-// bottom-left — his alibi digit and his hourglass total.
+// rows swap AND he gets his own secrets back: "<hourglass glyph>:<total
+// count>" bottom-left — right-aligned, two digits when the total
+// reaches 10 (deck hourglasses sum 8 + turn tokens). His identity is
+// not in the HUD: the board shows his tile with the jack bitmap
+// (drawSuspectFace).
 static void drawHud() {
     gb.display.setColor(BLACK);
     // In aiVsAi mode there is no human to grant secrets to — mask as for
@@ -430,13 +447,18 @@ static void drawHud() {
     uint8_t yDagger = mrJackHuman ? 31 : 9;
     uint8_t yLoupe = mrJackHuman ? 9 : 30;
     if (mrJackHuman) {
-        // Human Mr Jack sees his own identity and total (masking policy
-        // exception: one's own secrets are fine to render to oneself).
-        gb.display.drawChar(3, yGlass,
-                            (unsigned char)('1' + gameState.jackIdentity), 1);
-        gb.display.drawChar(7, yGlass, ':', 1);
+        // Human Mr Jack sees his own hourglass total (masking policy
+        // exception: one's own secrets are fine to render to oneself):
+        // hourglass glyph + right-aligned count, two digits when >= 10
+        // (same edge as the Investigator's count below).
+        gb.display.drawChar(3, yGlass, '\35', 1); // hourglass glyph
+        uint8_t total = gameState.hourglasses;
+        if (total >= 10) {
+            gb.display.drawChar(7, yGlass,
+                                (unsigned char)('0' + total / 10), 1);
+        }
         gb.display.drawChar(11, yGlass,
-                            (unsigned char)('0' + gameState.hourglasses), 1);
+                            (unsigned char)('0' + total % 10), 1);
     } else {
         if (gameState.hourglasses >= JACK_GOAL_HOURLASSES) {
             // Reveal "<hidden Alibi count>+<visible count>": the hidden
@@ -462,7 +484,7 @@ static void drawHud() {
                         (unsigned char)('0' + shownTurn()), 1);
 
     // Whose move is now: underline the picking side's label —
-    // identity:count (or hourglass+n for the Investigator) = Mr Jack,
+    // hourglass+total (or hourglass+n for the Investigator) = Mr Jack,
     // T:n = the Investigator. Hidden while the
     // appeal claim icon is up (user: no marker during the result).
     // Blinks while the HUMAN picks (user: no blinking for the AI
