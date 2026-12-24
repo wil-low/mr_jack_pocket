@@ -763,3 +763,41 @@ updated to the new constants: exposure −19·spread, grouping −3·gap, pacing
 both modes, full cell list, 0 failures / 0 timeouts. Not measured: SP=1
 device stack probe; sim timing; L2/L3 transfer beyond the matrix guard
 cells (weights target L4, the shipped level).
+
+## 2026-12-24 — Belief / opponent-model experiment: REVERTED (all variants lose)
+
+**Code:** baseline `8a325c0` vs uncommitted belief experiment (same
+`ai_matrix.cpp`, `-O2` host builds; `progmem.h`/`ai.h` identical).
+`belief[9]` posterior in `GameState`, updated on Mr Jack's picks by
+relative hiding gain, weighted into `aiEvaluateExpected` and
+`aiLeafAppealExpected`. Cost if shipped: +994 B flash (22162 → 23156),
++9 B RAM. **Reverted after the A/B — no belief code remains.**
+
+**Runs:** 7 Investigator cells × 2 batches (500 games seeds 1000–1499
++ 500 games seeds 5000–5299 = 1,000/cell, 7,000 total), timeouts 0.
+Baseline Investigator wins (pooled): 4,465. Variants measured against
+it (pooled Δ):
+
+| Variant | Inv wins / 7000 | Δ vs baseline |
+|---------|-----------------|--------------|
+| dist+LOS, ×2/÷2, clamp 4–64, path-dependent | 4,360 | −105 |
+| LOS-only, ×2/÷2, clamp 4–64 | 4,337 | −128 |
+| LOS-only tempered ×3/2, ×2/3, clamp 8–32 | 4,408 | −57 |
+| appeal-only weighted (leaf uniform) | 4,443 | −22 |
+| frozen belief in search + weighted leaf | 4,386 | −79 |
+
+Per-cell (wins / 1000, baseline → best variant, tempered LOS-only):
+4v0 975 → 976, 4v1 809 → 780, 4v2 674 → 666, 4v3 508 → 527,
+4v4 275 → 268, 2v2 560 → 548, 3v2 664 → 643. No cell is
+significantly better; the aggregate is negative in every variant.
+
+**Reading:** the signal is real (calibration probe: top-1 33.8% vs
+~19.2% uniform, L4 vs L4, 4,988 picks) but leaf/appeal weighting does
+not convert it into strength — the search models Jack's future picks
+under one shared belief, not per-candidate protection. Reverted.
+A per-candidate Jack-response (POMDP-style) model is the untested
+structural alternative; not built.
+
+**Verification:** reverted tree `make all`: 22162 B flash, 858 B RAM;
+host test_core 3871 checks, 0 failures. Not measured: device/sim
+timing (host A/B only).

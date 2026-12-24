@@ -445,3 +445,36 @@ accept the phantom blur (net averages it out) vs. avoid random-turn lookahead
 **Status:** recorded 2026-12-19, not built (user decision to stop). Track-2 NN
 remains at the round-1 expert-iteration weights (val_top1 0.138, still NO-GO
 vs L4) — see doc/ai-matrix-results.md.
+
+## Belief / opponent-model experiment (2026-12-24, REVERTED)
+
+Idea (user): Jack often hides his suspect to earn an hourglass for being
+unseen (rules §6), so his picks should shift the Investigator's
+probabilities over which face-up suspect is Jack, instead of the uniform
+prior `aiEvaluateExpected`/`aiLeafAppealExpected` use. Implemented
+experimentally as a `belief[9]` posterior in `GameState` (uniform 16 at
+init; updated only on Mr Jack's non-Alibi picks by the candidate's
+hiding gain relative to the mean gain of all face-up suspects;
+zeroed on appeal / Investigator-Alibi elimination; weighted into both
+leaf evaluations). **Not shipped — all variants lost in A/B and the
+code was reverted.**
+
+Calibration (host probe, L4 vs L4, seeds 1000–1499): the belief *is*
+informative — top-1 hit 33.8% vs ~19.2% uniform (mean face-up 5.21,
+mean rank 1.97 vs 3.10 expected), true-suspect weight above the mean.
+But using it in the search hurts: the leaf's per-candidate term is
+only the small distance term (shared shield/exposure/grouping terms
+dominate), and the tree models Jack's future picks under the *same*
+belief rather than per-candidate (protecting his true tile) — so the
+weighted leaves steer the Investigator toward the believed suspect
+while Jack's predicted response is wrong for the other candidates.
+Variants (500 games/cell, seeds 1000–1499 + 5000–5299, 7
+Investigator cells, 7,000 games): dist+LOS double/halve −105 wins,
+LOS-only double/halve −128, LOS-only tempered (×3/2, ×2/3,
+clamp 8–32) −57, appeal-only weighting −22, frozen-belief-in-search
+−79 — all vs baseline 4,465 Investigator wins. Full table:
+`doc/ai-matrix-results.md` (2026-12-24 entry). The untested lever
+that would use the signal properly is a per-candidate Jack-response
+model (POMDP-style: for each candidate, predict the move that
+protects *that* suspect, then choose the Investigator move minimising
+the expected loss) — a structural change, not a leaf-weight tweak.
