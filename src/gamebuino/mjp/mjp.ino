@@ -1469,12 +1469,17 @@ void loop() {
                         // fanfare when P0 wins, the sad trombone when
                         // P1 does. In a human game P0 is whoever the
                         // human picks (humanSide, step 22); in aiVsAi P0
-                        // is always the Investigator.
+                        // is always the Investigator and there is no
+                        // human side — getHumanSide() holds a stale value
+                        // there (aiVsAi never sets it), so it must not
+                        // feed the pattern choice.
                         bool p0Inv = (winner(gameState) == Investigator);
-                        bool p0Won = p0Inv
-                            ? (aiVsAi ||
-                               getHumanSide() == HumanSide::Investigator)
-                            : (getHumanSide() == HumanSide::MrJack);
+                        bool p0Won = aiVsAi
+                            ? p0Inv
+                            : (p0Inv
+                                   ? (getHumanSide()
+                                      == HumanSide::Investigator)
+                                   : (getHumanSide() == HumanSide::MrJack));
                         gb.sound.playPattern(
                             p0Won ? patternVictory : patternDefeat, 0);
                     }
