@@ -7,8 +7,8 @@
 #include "nn.h"
 #include "nnfeat.h"
 #endif
-#include "progmem.h"  // TOKEN_PAIRING, RING_LOOK_*, EVAL_SUSPECT_SHIELD
-                      // (PROGMEM; host-safe)
+#include "progmem.h" // TOKEN_PAIRING, RING_LOOK_*, EVAL_SUSPECT_SHIELD
+                     // (PROGMEM; host-safe)
 
 // AI implementation (plan step 15) — search, evaluation and move choice
 // on top of the core rules. Split out of core.cpp; see ai.h for the
@@ -26,7 +26,8 @@ extern char __heap_start;
 extern "C" {
 void mjpProbeSp() {
     uint16_t hr = (uint16_t)SP - (uint16_t)&__heap_start;
-    if (hr < g_mjpMinHeadroom) g_mjpMinHeadroom = hr;
+    if (hr < g_mjpMinHeadroom)
+        g_mjpMinHeadroom = hr;
 }
 }
 #endif
@@ -45,11 +46,12 @@ void mjpProbeSp() {
 // the recursion — and children at the depth horizon are scored inline via
 // aiLeafScore instead of recursing into a leaf frame.
 #define AI_MAX_DEPTH 6
-#define AI_MAX_MOVES 67  // Tokens are double-sided (TOKEN_PAIRING): at most
-                         // 4 faces are up at once (one side per token,
-                         // Rotation deduped). Worst up-set: MoveX 2 + MoveX
-                         // 2 + Exchange C(9,2) 36 + Rotation 9x3 27 = 67
-                         // (verified exhaustively on the host).
+#define AI_MAX_MOVES                                                           \
+    67 // Tokens are double-sided (TOKEN_PAIRING): at most
+       // 4 faces are up at once (one side per token,
+       // Rotation deduped). Worst up-set: MoveX 2 + MoveX
+       // 2 + Exchange C(9,2) 36 + Rotation 9x3 27 = 67
+       // (verified exhaustively on the host).
 
 // Terminal scores dominate the heuristics; ply-adjusted so the AI prefers
 // fast wins and slow losses.
@@ -111,8 +113,10 @@ void mjpEvalTuningInit(void) {
 // modulo. Bit-identical for all 144 position pairs.
 static uint8_t ringGap(uint8_t a, uint8_t b) {
     uint8_t d = (uint8_t)(b + RING_POSITIONS - a);
-    if (d >= RING_POSITIONS) d -= RING_POSITIONS;
-    if (d > RING_POSITIONS / 2) d = (uint8_t)(RING_POSITIONS - d);
+    if (d >= RING_POSITIONS)
+        d -= RING_POSITIONS;
+    if (d > RING_POSITIONS / 2)
+        d = (uint8_t)(RING_POSITIONS - d);
     return d;
 }
 
@@ -126,7 +130,7 @@ static uint8_t ringGap(uint8_t a, uint8_t b) {
 static int hourglassTerm(const GameState &state, uint8_t hg) {
     int score = (int)hg * EVAL_HOURLASS_W;
     if (hg >= JACK_GOAL_HOURLASSES - 2) {
-        uint8_t turnsLeft = (uint8_t)(MAX_TURNS - state.turn + 1);  // 1..8
+        uint8_t turnsLeft = (uint8_t)(MAX_TURNS - state.turn + 1); // 1..8
         score += EVAL_PACE_W * (int)hg * (int)turnsLeft;
     }
     return score;
@@ -158,9 +162,10 @@ static int aiShieldTerm(uint8_t n) {
 static int aiDistTermSlot(const GameState &state, uint8_t jackSlot) {
     int score = 0;
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-        uint8_t steps = pgm_read_byte(
-            &MIN_RING_STEPS[state.detectives[d]][jackSlot]);
-        if (steps != 0xFF) score += (int)steps * EVAL_DIST_W;
+        uint8_t steps =
+            pgm_read_byte(&MIN_RING_STEPS[state.detectives[d]][jackSlot]);
+        if (steps != 0xFF)
+            score += (int)steps * EVAL_DIST_W;
     }
     return score;
 }
@@ -173,9 +178,11 @@ static int aiDistTermSlot(const GameState &state, uint8_t jackSlot) {
 static int aiDistTerm(const GameState &state) {
     uint8_t jackSlot = 0xFF;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if (state.board[s].suspect == state.jackIdentity) jackSlot = s;
+        if (state.board[s].suspect == state.jackIdentity)
+            jackSlot = s;
     }
-    if (jackSlot == 0xFF) return 0;
+    if (jackSlot == 0xFF)
+        return 0;
     return aiDistTermSlot(state, jackSlot);
 }
 
@@ -194,7 +201,8 @@ static int aiExposureTerm(const GameState &state, uint16_t los, uint8_t n) {
     uint16_t faceUp = 0;
     uint16_t bit = 1;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if (state.board[s].suspectUp != 0) faceUp |= bit;
+        if (state.board[s].suspectUp != 0)
+            faceUp |= bit;
         bit += bit;
     }
     uint8_t k = 0;
@@ -237,8 +245,8 @@ static int aiGroupTerm(const GameState &state) {
 static __attribute__((noinline)) int aiEvaluateCore(const GameState &state) {
     uint16_t los = visibleSuspects(state);
     uint8_t n = countUpSuspects(state);
-    return aiShieldTerm(n) + aiDistTerm(state) +
-           aiExposureTerm(state, los, n) + aiGroupTerm(state);
+    return aiShieldTerm(n) + aiDistTerm(state) + aiExposureTerm(state, los, n) +
+           aiGroupTerm(state);
 }
 
 // Mr Jack's own evaluation: his tree may use his true hourglass total.
@@ -256,7 +264,8 @@ static __attribute__((noinline)) int aiEvaluate(const GameState &state) {
 // face-up suspects (Mr Jack unmasked via a lie) scores as a lost game
 // for him. noinline: see aiEvaluateCore — the probe GameState copy must
 // stay out of the recursion's frame.
-static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) {
+static __attribute__((noinline)) int
+aiEvaluateExpected(const GameState &state) {
     int total = 0;
     GameState probe = state;
     // Shield, exposure and grouping never read jackIdentity — hoist them
@@ -272,7 +281,8 @@ static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) 
     int shared =
         aiShieldTerm(n) + aiExposureTerm(state, los, n) + aiGroupTerm(state);
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if (probe.board[s].suspectUp == 0) continue;
+        if (probe.board[s].suspectUp == 0)
+            continue;
         probe.jackIdentity = probe.board[s].suspect;
         // Pass the probe tile's slot — the loop variable, public (the
         // face-up board view) — so aiDistTermSlot skips the jackIdentity
@@ -282,7 +292,8 @@ static __attribute__((noinline)) int aiEvaluateExpected(const GameState &state) 
         // them), so the scan would have found exactly slot s.
         total += shared + aiDistTermSlot(probe, s);
     }
-    if (n == 0) return -AI_WIN_SCORE;
+    if (n == 0)
+        return -AI_WIN_SCORE;
     return total / (int)n + hourglassTerm(state, state.hourglassesSeen);
 }
 
@@ -297,9 +308,8 @@ struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat) {
     uint16_t los = visibleSuspects(*state);
     uint8_t n = countUpSuspects(*state);
     t.shield = aiShieldTerm(n);
-    t.hourglasses =
-        hourglassTerm(*state,
-                      jackSeat ? state->hourglasses : state->hourglassesSeen);
+    t.hourglasses = hourglassTerm(*state, jackSeat ? state->hourglasses
+                                                   : state->hourglassesSeen);
     t.distance = aiDistTerm(*state);
     t.exposure = aiExposureTerm(*state, los, n);
     t.grouping = aiGroupTerm(*state);
@@ -347,12 +357,15 @@ static bool mjpIsCrossing(const Tile &tile) {
 //     two distinct face-up tiles always trade visible suspects between
 //     areas.
 static bool mjpExchangeNoOp(Tile a, Tile b) {
-    if (a.suspectUp != b.suspectUp) return false;
+    if (a.suspectUp != b.suspectUp)
+        return false;
     if (a.suspectUp == 0) {
         bool aCross = (a.suspect == CROSSING_SUSPECT);
         bool bCross = (b.suspect == CROSSING_SUSPECT);
-        if (aCross != bCross) return false;
-        if (aCross) return true;  // both crossings — impossible, wallDir moot
+        if (aCross != bCross)
+            return false;
+        if (aCross)
+            return true; // both crossings — impossible, wallDir moot
         return a.wallDir == b.wallDir;
     }
     return false;
@@ -360,23 +373,28 @@ static bool mjpExchangeNoOp(Tile a, Tile b) {
 
 static void forEachLegalAction(const GameState &state, MoveVisitor visit,
                                void *ctx) {
-    bool faceUp[TOKEN_COUNT];  // which faces the unconsumed tokens show
-    for (uint8_t t = 0; t < TOKEN_COUNT; t++) faceUp[t] = false;
+    bool faceUp[TOKEN_COUNT]; // which faces the unconsumed tokens show
+    for (uint8_t t = 0; t < TOKEN_COUNT; t++)
+        faceUp[t] = false;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if ((state.tokensUsed >> t) & 1u) continue;
+        if ((state.tokensUsed >> t) & 1u)
+            continue;
         faceUp[t] = true;
     }
     // Map faces to action kinds present among the unconsumed tokens.
     bool has[ActionAlibi + 1];
-    for (uint8_t k = 0; k <= ActionAlibi; k++) has[k] = false;
+    for (uint8_t k = 0; k <= ActionAlibi; k++)
+        has[k] = false;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if (!faceUp[t]) continue;
+        if (!faceUp[t])
+            continue;
         has[tokenFace(state.tokenUp, t)] = true;
     }
-#define TRY_MOVE(act, a, b)                                     \
-    do {                                                           \
-        Move m = mjpMoveEncode((act), (a), (b));                  \
-        if (isLegalMove(state, m) && !visit(m, ctx)) return;    \
+#define TRY_MOVE(act, a, b)                                                    \
+    do {                                                                       \
+        Move m = mjpMoveEncode((act), (a), (b));                               \
+        if (isLegalMove(state, m) && !visit(m, ctx))                           \
+            return;                                                            \
     } while (0)
     if (has[ActionMoveHolmes]) {
         TRY_MOVE(ActionMoveHolmes, Holmes, 1);
@@ -395,9 +413,9 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
         // targetA is ignored for passes, so use the UI's canonical 0
         // instead of emitting one duplicate pass per detective), plus one
         // move per detective.
-        TRY_MOVE(ActionJoker, 0, 0);  // pass
+        TRY_MOVE(ActionJoker, 0, 0); // pass
         for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-            TRY_MOVE(ActionJoker, d, 1);  // exactly one space (§5.3)
+            TRY_MOVE(ActionJoker, d, 1); // exactly one space (§5.3)
         }
     }
     if (has[ActionRotation]) {
@@ -409,12 +427,15 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
         // playable.
         bool anyOther = false;
         for (uint8_t slot = 0; slot < TILE_COUNT && !anyOther; slot++) {
-            if (mjpIsCrossing(state.board[slot])) continue;
-            if ((state.rotatedTiles & (uint16_t)(1u << slot)) != 0) continue;
+            if (mjpIsCrossing(state.board[slot]))
+                continue;
+            if ((state.rotatedTiles & (uint16_t)(1u << slot)) != 0)
+                continue;
             anyOther = true;
         }
         for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
-            if (anyOther && mjpIsCrossing(state.board[slot])) continue;
+            if (anyOther && mjpIsCrossing(state.board[slot]))
+                continue;
             for (uint8_t turns = 1; turns <= 3; turns++) {
                 TRY_MOVE(ActionRotation, slot, turns);
             }
@@ -427,8 +448,8 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
         // stays playable in the degenerate position.
         bool anyDistinct = false;
         for (uint8_t a = 0; a < TILE_COUNT && !anyDistinct; a++) {
-            for (uint8_t b = (uint8_t)(a + 1);
-                 b < TILE_COUNT && !anyDistinct; b++) {
+            for (uint8_t b = (uint8_t)(a + 1); b < TILE_COUNT && !anyDistinct;
+                 b++) {
                 if (!mjpExchangeNoOp(state.board[a], state.board[b]))
                     anyDistinct = true;
             }
@@ -445,7 +466,8 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
             TRY_MOVE(ActionExchange, 0, 1);
         }
     }
-    if (has[ActionAlibi]) TRY_MOVE(ActionAlibi, 0, 0);
+    if (has[ActionAlibi])
+        TRY_MOVE(ActionAlibi, 0, 0);
 #undef TRY_MOVE
 }
 
@@ -455,7 +477,8 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
 // (no-peek); Mr Jack's own tree scores through the leaf's shared tail.
 static int aiLeafBranchScore(GameState &branch, uint8_t ply, bool peek) {
     if (gameFinished(branch)) {
-        if (winner(branch) == MrJack) return AI_WIN_SCORE - (int)ply;
+        if (winner(branch) == MrJack)
+            return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);
     }
     return peek ? aiEvaluate(branch) : aiEvaluateExpected(branch);
@@ -491,11 +514,12 @@ static __attribute__((noinline)) int aiLeafAppealExpected(GameState *state,
     uint16_t los = visibleSuspects(*state);
     uint8_t n = 0;
     uint8_t cIn = 0;
-    uint16_t bit = 1;  // running bit: AVR has no barrel shifter
+    uint16_t bit = 1; // running bit: AVR has no barrel shifter
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (state->board[s].suspectUp != 0) {
             n++;
-            if (los & bit) cIn++;
+            if (los & bit)
+                cIn++;
         }
         bit += bit;
     }
@@ -507,7 +531,8 @@ static __attribute__((noinline)) int aiLeafAppealExpected(GameState *state,
     branch = *state;
     appealForWitnesses(&branch, false);
     int hidden = aiLeafBranchScore(branch, ply, false);
-    if (n == 0) return (visible + hidden) / 2;
+    if (n == 0)
+        return (visible + hidden) / 2;
     return ((int)cIn * visible + (int)(n - cIn) * hidden) / (int)n;
 }
 
@@ -533,12 +558,12 @@ static __attribute__((noinline)) int aiLeafAppealExpected(GameState *state,
 // information").
 // noinline (LTO insurance, top_cap pattern): the recursion must call this,
 // never absorb it — see aiEvaluateCore.
-static __attribute__((noinline)) int aiLeafScore(GameState &state,
-                                                 uint8_t ply, bool peek) {
+static __attribute__((noinline)) int aiLeafScore(GameState &state, uint8_t ply,
+                                                 bool peek) {
 #ifdef MJP_SP_PROBE
-    mjpProbeSp();  // deepest function on every path (handoff W1)
+    mjpProbeSp(); // deepest function on every path (handoff W1)
 #endif
-    if (state.tokensUsed == 0xF) {  // all 4 tokens consumed
+    if (state.tokensUsed == 0xF) { // all 4 tokens consumed
         if (peek) {
             appealForWitnesses(&state, isJackVisible(state));
         } else {
@@ -550,8 +575,8 @@ static __attribute__((noinline)) int aiLeafScore(GameState &state,
 
 // Forward declaration: the branch visitor below calls back into the
 // recursion (defined after the visitor helpers).
-static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
-                    int alpha, int beta, bool peek);
+static int aiSearch(GameState *state, uint8_t ply, uint8_t depth, int alpha,
+                    int beta, bool peek);
 
 // One aiSearch node's move-loop context (handoff W1): the node state and
 // search parameters plus pointers to the live alpha/beta, which the
@@ -596,7 +621,8 @@ static bool applySearchMove(GameState *state, const Move &move) {
     uint8_t picker = currentPicker(*state);
     uint8_t hgBefore = state->hourglasses;
     uint8_t deckPosBefore = state->deckPos;
-    if (!applyMove(state, move)) return false;
+    if (!applyMove(state, move))
+        return false;
     uint8_t action, a, b;
     mjpMoveDecode(move, &action, &a, &b);
     if (picker == MrJack && action == ActionAlibi &&
@@ -616,15 +642,15 @@ static bool aiSearchBranch(const Move &move, void *ctxp) {
         s_yieldFn(s_yieldCtx);
     }
     AiBranchCtx *ctx = (AiBranchCtx *)ctxp;
-    GameState child = *ctx->state;  // POD snapshot (design decision)
-    if (!applySearchMove(&child, move)) return true;  // enumerated legal
+    GameState child = *ctx->state; // POD snapshot (design decision)
+    if (!applySearchMove(&child, move))
+        return true; // enumerated legal
     int score;
     // Completed turn (4th token) OR the depth horizon: score inline —
     // aiLeafScore applies the forced truthful appeal for a completed turn
     // and the line ends there (V2: the appeal is not a ply, nothing is
     // searched past it). Only incomplete-turn children recurse.
-    if ((uint8_t)(ctx->ply + 1) >= ctx->depth ||
-        child.tokensUsed == 0xF) {
+    if ((uint8_t)(ctx->ply + 1) >= ctx->depth || child.tokensUsed == 0xF) {
         score = aiLeafScore(child, (uint8_t)(ctx->ply + 1), ctx->peek);
     } else {
         score = aiSearch(&child, (uint8_t)(ctx->ply + 1), ctx->depth,
@@ -633,12 +659,14 @@ static bool aiSearchBranch(const Move &move, void *ctxp) {
     if (ctx->maximizing) {
         if (score > *ctx->alpha) {
             *ctx->alpha = score;
-            if (*ctx->alpha >= *ctx->beta) return false;
+            if (*ctx->alpha >= *ctx->beta)
+                return false;
         }
     } else {
         if (score < *ctx->beta) {
             *ctx->beta = score;
-            if (*ctx->alpha >= *ctx->beta) return false;
+            if (*ctx->alpha >= *ctx->beta)
+                return false;
         }
     }
     return true;
@@ -654,7 +682,8 @@ struct AiCollectCtx {
 
 static bool aiCollectMove(const Move &move, void *ctxp) {
     AiCollectCtx *ctx = (AiCollectCtx *)ctxp;
-    if (ctx->count >= ctx->maxMoves) return false;
+    if (ctx->count >= ctx->maxMoves)
+        return false;
     ctx->moves[ctx->count++] = move;
     return true;
 }
@@ -666,13 +695,14 @@ static bool aiCollectMove(const Move &move, void *ctxp) {
 // to aiLeafScore, which applies the forced truthful appeal and ends the
 // line — this function never sees tokensUsed == 0xF (V2). Returns
 // the score from Mr Jack's perspective.
-static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
-                    int alpha, int beta, bool peek) {
+static int aiSearch(GameState *state, uint8_t ply, uint8_t depth, int alpha,
+                    int beta, bool peek) {
 #ifdef MJP_SP_PROBE
     mjpProbeSp();
 #endif
     if (gameFinished(*state)) {
-        if (winner(*state) == MrJack) return AI_WIN_SCORE - (int)ply;
+        if (winner(*state) == MrJack)
+            return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);
     }
     if (ply >= depth) {
@@ -707,11 +737,11 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth,
 // its frame before alpha-beta starts. Scores fit int16_t: eval terms are
 // small integers, win scores are bounded by AI_WIN_SCORE, AI_INF clamps.
 static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
-                                                        uint8_t count,
-                                                        const GameState *state,
-                                                        bool peek) {
+                                                       uint8_t count,
+                                                       const GameState *state,
+                                                       bool peek) {
 #ifdef MJP_SP_PROBE
-    mjpProbeSp();  // same pattern as aiLeafScore/aiSearch (handoff W1)
+    mjpProbeSp(); // same pattern as aiLeafScore/aiSearch (handoff W1)
 #endif
     int16_t scores[AI_MAX_MOVES];
     for (uint8_t i = 0; i < count; i++) {
@@ -723,8 +753,10 @@ static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
             continue;
         }
         int s = aiLeafScore(child, 1, peek);
-        if (s > AI_INF) s = AI_INF;
-        if (s < -AI_INF) s = -AI_INF;
+        if (s > AI_INF)
+            s = AI_INF;
+        if (s < -AI_INF)
+            s = -AI_INF;
         scores[i] = (int16_t)s;
     }
     // Stable insertion sort, best-first: descending for Mr Jack (he
@@ -735,7 +767,8 @@ static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
         uint8_t j = i;
         while (j > 0) {
             bool shift = peek ? (scores[j - 1] < s) : (scores[j - 1] > s);
-            if (!shift) break;
+            if (!shift)
+                break;
             moves[j] = moves[j - 1];
             scores[j] = scores[j - 1];
             j--;
@@ -771,7 +804,8 @@ static void aiChooseMoveNN(GameState *state, Move *out) {
     uint8_t bestMoves[MJP_MOVE_COUNT];
     uint8_t bestCount = 0;
     for (uint8_t m = 0; m < MJP_MOVE_COUNT; m++) {
-        if (!isLegalMove(*state, (Move)m)) continue;
+        if (!isLegalMove(*state, (Move)m))
+            continue;
         int8_t logit = s_nnLogits[m];
         if (logit > best) {
             best = logit;
@@ -789,7 +823,7 @@ static void aiChooseMoveNN(GameState *state, Move *out) {
     }
     *out = bestMoves[nextRandom(state) % bestCount];
 }
-#endif  // MJP_NN
+#endif // MJP_NN
 
 // AI move choice (plan step 15). See ai.h for the contract: one action
 // for the current pick; level 0 = uniform random (via nextRandom);
@@ -829,9 +863,10 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
         return;
     }
     uint8_t depth = config.depth ? config.depth : config.level;
-    if (depth > AI_MAX_DEPTH) depth = AI_MAX_DEPTH;
+    if (depth > AI_MAX_DEPTH)
+        depth = AI_MAX_DEPTH;
     bool peek = (currentPicker(*state) == MrJack);
-    bool maximizing = peek;  // Mr Jack maximises, Investigator minimises
+    bool maximizing = peek; // Mr Jack maximises, Investigator minimises
     if (depth > 1) {
         // Order the root moves best-first so alpha-beta prunes earlier
         // (ai-performance plan step 6). Skipped at depth 1: no tree to
@@ -854,9 +889,11 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
         // Cooperative yield (handoff W3): between root moves; the
         // in-recursion yields (aiSearchBranch) cover the subtree time.
         // No RNG on this path: determinism holds.
-        if (hooks && hooks->yieldFn && i != 0) hooks->yieldFn(hooks->ctx);
+        if (hooks && hooks->yieldFn && i != 0)
+            hooks->yieldFn(hooks->ctx);
         GameState child = *state;
-        if (!applySearchMove(&child, moves[i])) continue;
+        if (!applySearchMove(&child, moves[i]))
+            continue;
         int score;
         // ply 1 already at the horizon, OR the root move completed the
         // turn: score inline — aiLeafScore applies the forced truthful
@@ -894,14 +931,14 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
                 best = score;
                 bestCount = 0;
             }
-            if (bestCount < AI_MAX_MOVES) bestIdx[bestCount++] = i;
+            if (bestCount < AI_MAX_MOVES)
+                bestIdx[bestCount++] = i;
         }
     }
     s_yieldFn = nullptr;
     // Tie-break through nextRandom — reproducible (design decision).
     *out = moves[bestIdx[nextRandom(state) % bestCount]];
 }
-
 
 #ifdef MJP_NN_DATA
 // NN data-capture hook (ml-plan step 2). Mirrors aiChooseMove's root
@@ -914,8 +951,8 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
 // RNG is NOT advanced (no tie-break happens here), so the hook is
 // idempotent and safe on snapshots. Scores are from Mr Jack's
 // perspective, like aiSearch's return values.
-void mjpAiRootScores(const GameState *state, const AIConfig &config,
-                     Move *out, int16_t *scores, uint8_t *count) {
+void mjpAiRootScores(const GameState *state, const AIConfig &config, Move *out,
+                     int16_t *scores, uint8_t *count) {
     AiCollectCtx ctx;
     ctx.moves = out;
     ctx.maxMoves = MJP_MOVE_COUNT;
@@ -923,9 +960,11 @@ void mjpAiRootScores(const GameState *state, const AIConfig &config,
     forEachLegalAction(*state, aiCollectMove, &ctx);
     uint8_t n = ctx.count;
     *count = n;
-    if (n == 0) return;  // game over / manhunt complete
+    if (n == 0)
+        return; // game over / manhunt complete
     uint8_t depth = config.depth ? config.depth : config.level;
-    if (depth > AI_MAX_DEPTH) depth = AI_MAX_DEPTH;
+    if (depth > AI_MAX_DEPTH)
+        depth = AI_MAX_DEPTH;
     bool peek = (currentPicker(*state) == MrJack);
     for (uint8_t i = 0; i < n; i++) {
         GameState child = *state;
@@ -944,8 +983,10 @@ void mjpAiRootScores(const GameState *state, const AIConfig &config,
         } else {
             s = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
         }
-        if (s > AI_INF) s = AI_INF;
-        if (s < -AI_INF) s = -AI_INF;
+        if (s > AI_INF)
+            s = AI_INF;
+        if (s < -AI_INF)
+            s = -AI_INF;
         scores[i] = (int16_t)s;
     }
 }

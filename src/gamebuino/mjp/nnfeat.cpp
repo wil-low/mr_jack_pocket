@@ -9,8 +9,7 @@
 // Slot layout and no-peek rule: nnfeat.h.
 
 // Write `value` as `width` explicit 0/1 slots at out[base], little-endian.
-static void putBits(uint8_t *out, uint8_t base, uint8_t value,
-                    uint8_t width) {
+static void putBits(uint8_t *out, uint8_t base, uint8_t value, uint8_t width) {
     for (uint8_t i = 0; i < width; i++) {
         out[base + i] = (uint8_t)((value >> i) & 1u);
     }
@@ -37,8 +36,7 @@ void mjpNnEncode(const GameState &state, Player seat, uint8_t *out) {
 
     // Turn, picker (currentPicker: which player picks next).
     putBits(out, MJP_NNF_TURN, state.turn, 4);
-    out[MJP_NNF_PICKER] =
-        (uint8_t)(currentPicker(state) == MrJack ? 1 : 0);
+    out[MJP_NNF_PICKER] = (uint8_t)(currentPicker(state) == MrJack ? 1 : 0);
 
     // Tokens and per-turn bookkeeping.
     putBits(out, MJP_NNF_TOKEN_UP, state.tokenUp, 4);
@@ -66,4 +64,4 @@ void mjpNnEncode(const GameState &state, Player seat, uint8_t *out) {
     }
     // Padding (MJP_NNF_PAD..127) stays zero.
 }
-#endif  // MJP_NN
+#endif // MJP_NN

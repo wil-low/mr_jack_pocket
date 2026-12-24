@@ -33,21 +33,21 @@
 #define MJP_NN_INPUT_SIZE 128
 
 enum : uint8_t {
-    MJP_NNF_TILES = 0,       // 63 slots (9 tiles x 7)
-    MJP_NNF_DETECTIVES = 63, // 12 slots (3 x ring pos 4 bits)
-    MJP_NNF_TURN = 75,       // 4 slots
-    MJP_NNF_PICKER = 79,     // 1 slot
-    MJP_NNF_TOKEN_UP = 80,   // 4 slots
-    MJP_NNF_TOKENS_USED = 84, // 4 slots
-    MJP_NNF_ROTATED = 88,    // 9 slots
-    MJP_NNF_HG_SEEN = 97,    // 4 slots
-    MJP_NNF_JACK_HG = 101,   // 3 slots, SECRET (zeroed for Investigator)
+    MJP_NNF_TILES = 0,         // 63 slots (9 tiles x 7)
+    MJP_NNF_DETECTIVES = 63,   // 12 slots (3 x ring pos 4 bits)
+    MJP_NNF_TURN = 75,         // 4 slots
+    MJP_NNF_PICKER = 79,       // 1 slot
+    MJP_NNF_TOKEN_UP = 80,     // 4 slots
+    MJP_NNF_TOKENS_USED = 84,  // 4 slots
+    MJP_NNF_ROTATED = 88,      // 9 slots
+    MJP_NNF_HG_SEEN = 97,      // 4 slots
+    MJP_NNF_JACK_HG = 101,     // 3 slots, SECRET (zeroed for Investigator)
     MJP_NNF_SUSPECTS_UP = 104, // 4 slots
-    MJP_NNF_LOS = 108,       // 9 slots
+    MJP_NNF_LOS = 108,         // 9 slots
     MJP_NNF_JACK_SEEN = 117,
     MJP_NNF_CONTINUING = 118,
-    MJP_NNF_JACK_ID = 119,   // 4 slots, SECRET (zeroed for Investigator)
-    MJP_NNF_PAD = 123,       // 5 zero slots up to 128
+    MJP_NNF_JACK_ID = 119, // 4 slots, SECRET (zeroed for Investigator)
+    MJP_NNF_PAD = 123,     // 5 zero slots up to 128
 };
 
 // Encode the state for `seat`'s policy input: writes MJP_NN_INPUT_SIZE

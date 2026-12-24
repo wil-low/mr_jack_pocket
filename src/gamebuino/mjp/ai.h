@@ -66,8 +66,8 @@ struct AIConfig {
 // must not touch the game state or the RNG: the search stays deterministic
 // (per-seed results identical). Null (the default) = no yield.
 struct AIHooks {
-    void *ctx;                    // opaque context for yieldFn
-    void (*yieldFn)(void *ctx);   // one UI frame + button service
+    void *ctx;                  // opaque context for yieldFn
+    void (*yieldFn)(void *ctx); // one UI frame + button service
 };
 
 #ifdef MJP_EVAL_TUNABLE
@@ -80,12 +80,12 @@ struct AIHooks {
 // mjpEvalTuningInit loads the shipped defaults (single source: the
 // EVAL_DEF_* constants in ai.cpp and the progmem.h shield table).
 struct EvalTuning {
-    int hourglassW;       // EVAL_HOURLASS_W
-    int distW;            // EVAL_DIST_W
-    int clusterW;         // EVAL_CLUSTER_W
-    int groupW;           // EVAL_GROUP_W
-    int paceW;            // EVAL_PACE_W
-    uint8_t shield[10];   // EVAL_SUSPECT_SHIELD (index 0 unused)
+    int hourglassW;     // EVAL_HOURLASS_W
+    int distW;          // EVAL_DIST_W
+    int clusterW;       // EVAL_CLUSTER_W
+    int groupW;         // EVAL_GROUP_W
+    int paceW;          // EVAL_PACE_W
+    uint8_t shield[10]; // EVAL_SUSPECT_SHIELD (index 0 unused)
 };
 extern EvalTuning *g_evalTuning;
 void mjpEvalTuningInit(void);
@@ -125,8 +125,8 @@ int mjpTestEval(const GameState *state, bool jackSeat);
 // idempotent. `out`/`scores` need at least MJP_MOVE_COUNT entries.
 // `config` must be a search config (level/depth >= 1); depth derives
 // exactly as in aiChooseMove.
-void mjpAiRootScores(const GameState *state, const AIConfig &config,
-                     Move *out, int16_t *scores, uint8_t *count);
+void mjpAiRootScores(const GameState *state, const AIConfig &config, Move *out,
+                     int16_t *scores, uint8_t *count);
 #endif // MJP_NN_DATA
 
 // AI move choice (plan step 15). See the contract above; `hooks` is the

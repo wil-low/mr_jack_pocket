@@ -11,14 +11,14 @@
 // Domain structures agreed for the game design; logic is implemented step
 // by step per doc/plan.md. See doc/rules.md for the ground truth.
 
-const uint8_t BOARD_SIZE = 3;          // the District is a 3x3 grid of area tiles
-const uint8_t TILE_COUNT = 9;          // BOARD_SIZE * BOARD_SIZE area tiles
-const uint8_t MAX_TURNS = 8;           // the game lasts at most 8 turns
+const uint8_t BOARD_SIZE = 3; // the District is a 3x3 grid of area tiles
+const uint8_t TILE_COUNT = 9; // BOARD_SIZE * BOARD_SIZE area tiles
+const uint8_t MAX_TURNS = 8;  // the game lasts at most 8 turns
 const uint8_t JACK_GOAL_HOURLASSES = 6; // Mr Jack's hourglass victory total
-const uint8_t RING_POSITIONS = 12;     // detective ring around the district border
-const uint8_t DECK_SIZE = 9;           // alibi cards, one per suspect
-const uint8_t TOKEN_COUNT = 4;         // double-sided action tokens
-const uint8_t DETECTIVE_COUNT = 3;     // Holmes, Watson and Toby
+const uint8_t RING_POSITIONS = 12; // detective ring around the district border
+const uint8_t DECK_SIZE = 9;       // alibi cards, one per suspect
+const uint8_t TOKEN_COUNT = 4;     // double-sided action tokens
+const uint8_t DETECTIVE_COUNT = 3; // Holmes, Watson and Toby
 
 // The two players; the Investigator (Holmes/Watson/Toby) moves first on
 // odd turns, Mr Jack first on even turns.
@@ -100,42 +100,42 @@ void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b);
 // Full game state. Omniscient: it knows Mr Jack's secret identity and
 // hourglass total; the UI layer must mask them from the Investigator.
 struct GameState {
-    Tile board[TILE_COUNT];               // 9 slots; Exchange swaps contents
-    uint8_t detectives[DETECTIVE_COUNT];  // ring position 0..RING_POSITIONS-1
-    uint8_t turn;                         // 1..MAX_TURNS; starter = odd/even
-    uint8_t hourglasses;                  // Mr Jack's total (initial card excluded)
-    uint8_t hourglassesSeen;              // public part: turn-token hourglasses only
-                                          // (rules §6 places the tokens he takes in
-                                          // front of him hourglass side up); the
-                                          // secret Alibi draws are NOT in here
-    uint8_t deck[DECK_SIZE];              // shuffled alibi card order
-    uint8_t deckPos;                      // index of the next card to draw
-    uint8_t jackIdentity;                 // Mr Jack's alibi card (secret)
-    uint8_t tokenUp;                      // bit i: side of token i currently up
-                                          // (0=A, 1=B): random throw on odd
-                                          // turns, flipped on even (rules §5)
+    Tile board[TILE_COUNT];              // 9 slots; Exchange swaps contents
+    uint8_t detectives[DETECTIVE_COUNT]; // ring position 0..RING_POSITIONS-1
+    uint8_t turn;                        // 1..MAX_TURNS; starter = odd/even
+    uint8_t hourglasses;     // Mr Jack's total (initial card excluded)
+    uint8_t hourglassesSeen; // public part: turn-token hourglasses only
+                             // (rules §6 places the tokens he takes in
+                             // front of him hourglass side up); the
+                             // secret Alibi draws are NOT in here
+    uint8_t deck[DECK_SIZE]; // shuffled alibi card order
+    uint8_t deckPos;         // index of the next card to draw
+    uint8_t jackIdentity;    // Mr Jack's alibi card (secret)
+    uint8_t tokenUp;         // bit i: side of token i currently up
+                             // (0=A, 1=B): random throw on odd
+                             // turns, flipped on even (rules §5)
     // Per-turn bookkeeping — both masks reset at the start of every turn
     // (initGame step 4; appealForWitnesses step 9). Packed into one 16-bit
     // unit to keep GameState compact (4+9 bits fit in one uint16_t).
-    uint16_t tokensUsed : 4;              // bit i: token slot i already acted
-                                          // this turn (rules §5.1/§5.2 pick
-                                          // order: 1, then 2, then the last)
-    uint16_t rotatedTiles : 9;            // bit s: board slot s already rotated
-                                          // this turn — the two Rotation
-                                          // actions may not hit the same tile
-                                          // (rules §5.3)
+    uint16_t tokensUsed : 4;   // bit i: token slot i already acted
+                               // this turn (rules §5.1/§5.2 pick
+                               // order: 1, then 2, then the last)
+    uint16_t rotatedTiles : 9; // bit s: board slot s already rotated
+                               // this turn — the two Rotation
+                               // actions may not hit the same tile
+                               // (rules §5.3)
     // Win-detection bookkeeping (plan step 10, rules §8) — set by
     // appealForWitnesses, still one 16-bit storage unit (15 of 16 bits
     // used). Zeroed by initGame.
-    uint16_t jackSeen : 1;                // Mr Jack was visible at the most
-                                          // recent appeal
-    uint16_t continuing : 1;              // §8 continuation mode: both goals
-                                          // were achieved before turn 8; the
-                                          // game only ends when a later
-                                          // appeal has him visible (the bit
-                                          // then clears, Investigator wins)
-                                          // or turn 8 ends
-    uint32_t rng;                         // seedable PRNG state (xorshift32)
+    uint16_t jackSeen : 1;   // Mr Jack was visible at the most
+                             // recent appeal
+    uint16_t continuing : 1; // §8 continuation mode: both goals
+                             // were achieved before turn 8; the
+                             // game only ends when a later
+                             // appeal has him visible (the bit
+                             // then clears, Investigator wins)
+                             // or turn 8 ends
+    uint32_t rng;            // seedable PRNG state (xorshift32)
 };
 
 // Seedable PRNG (xorshift32): advances and returns state->rng. All shuffles

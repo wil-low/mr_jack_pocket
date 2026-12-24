@@ -38,4 +38,4 @@
 // out:    74 int8 logits, one per move slot (nn_weights.h indexing).
 void nnInfer(const uint8_t *input, int8_t *out);
 
-#endif  // MJP_NN_H
+#endif // MJP_NN_H

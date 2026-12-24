@@ -80,8 +80,8 @@ const uint8_t EVAL_SUSPECT_SHIELD[10] PROGMEM = {
 const uint8_t TOKEN_PAIRING[TOKEN_COUNT * 2] PROGMEM = {
     ActionMoveHolmes, ActionAlibi,    // token 0
     ActionMoveWatson, ActionMoveToby, // token 1
-    ActionRotation, ActionExchange,   // token 2
-    ActionRotation, ActionJoker,      // token 3
+    ActionRotation,   ActionExchange, // token 2
+    ActionRotation,   ActionJoker,    // token 3
 };
 
 // ---------------------------------------------------------------------------
@@ -111,10 +111,10 @@ const uint8_t RING_SETUP[DETECTIVE_COUNT] PROGMEM = {11, 3, 7};
 // 12 + 12 bytes.
 // ---------------------------------------------------------------------------
 const uint8_t RING_LOOK_SLOT[RING_POSITIONS] PROGMEM = {
-    0, 1, 2,  2, 5, 8,  8, 7, 6,  6, 3, 0,
+    0, 1, 2, 2, 5, 8, 8, 7, 6, 6, 3, 0,
 };
 const uint8_t RING_LOOK_DIR[RING_POSITIONS] PROGMEM = {
-    2, 2, 2,  3, 3, 3,  0, 0, 0,  1, 1, 1,
+    2, 2, 2, 3, 3, 3, 0, 0, 0, 1, 1, 1,
 };
 
 // ---------------------------------------------------------------------------
@@ -129,18 +129,18 @@ const uint8_t RING_LOOK_DIR[RING_POSITIONS] PROGMEM = {
 // Generated offline from RING_LOOK_SLOT. 12*9 = 108 bytes.
 // ---------------------------------------------------------------------------
 const uint8_t MIN_RING_STEPS[RING_POSITIONS][TILE_COUNT] PROGMEM = {
-      0,   1,   2,  10, 255,   4,   8,   7,   5,  // ring pos 0
-     10,   0,   1,   9, 255,   3,   7,   6,   4,  // ring pos 1
-      9,  11,   0,   8, 255,   2,   6,   5,   3,  // ring pos 2
-      8,  10,   0,   7, 255,   1,   5,   4,   2,  // ring pos 3
-      7,   9,  10,   6, 255,   0,   4,   3,   1,  // ring pos 4
-      6,   8,   9,   5, 255,  11,   3,   2,   0,  // ring pos 5
-      5,   7,   8,   4, 255,  10,   2,   1,   0,  // ring pos 6
-      4,   6,   7,   3, 255,   9,   1,   0,  10,  // ring pos 7
-      3,   5,   6,   2, 255,   8,   0,  11,   9,  // ring pos 8
-      2,   4,   5,   1, 255,   7,   0,  10,   8,  // ring pos 9
-      1,   3,   4,   0, 255,   6,  10,   9,   7,  // ring pos 10
-      0,   2,   3,  11, 255,   5,   9,   8,   6,  // ring pos 11
+    0,  1,  2,  10, 255, 4,  8,  7,  5,  // ring pos 0
+    10, 0,  1,  9,  255, 3,  7,  6,  4,  // ring pos 1
+    9,  11, 0,  8,  255, 2,  6,  5,  3,  // ring pos 2
+    8,  10, 0,  7,  255, 1,  5,  4,  2,  // ring pos 3
+    7,  9,  10, 6,  255, 0,  4,  3,  1,  // ring pos 4
+    6,  8,  9,  5,  255, 11, 3,  2,  0,  // ring pos 5
+    5,  7,  8,  4,  255, 10, 2,  1,  0,  // ring pos 6
+    4,  6,  7,  3,  255, 9,  1,  0,  10, // ring pos 7
+    3,  5,  6,  2,  255, 8,  0,  11, 9,  // ring pos 8
+    2,  4,  5,  1,  255, 7,  0,  10, 8,  // ring pos 9
+    1,  3,  4,  0,  255, 6,  10, 9,  7,  // ring pos 10
+    0,  2,  3,  11, 255, 5,  9,  8,  6,  // ring pos 11
 };
 
 // ---------------------------------------------------------------------------
@@ -152,7 +152,7 @@ const uint8_t MIN_RING_STEPS[RING_POSITIONS][TILE_COUNT] PROGMEM = {
 // this header).
 // ---------------------------------------------------------------------------
 const uint16_t SLOT_BIT[TILE_COUNT] PROGMEM = {
-      1,    2,    4,    8,   16,   32,   64,  128,  256,
+    1, 2, 4, 8, 16, 32, 64, 128, 256,
 };
 
 // ---------------------------------------------------------------------------
@@ -188,93 +188,81 @@ struct HelpPage {
     const char *text;  // PROGMEM string
 };
 
-const char helpTitles[][12] PROGMEM = {"ABOUT",      "GOAL",      "TURNS",
-                                       "JOKER",     "ROTATE",    "ALIBI",
-                                       "APPEAL",    "DETECT WIN", "JACK WINS",
-                                       "BOTH WIN",  "CONTROLS"};
+const char helpTitles[][12] PROGMEM = {
+    "ABOUT",  "GOAL",       "TURNS",     "JOKER",    "ROTATE",  "ALIBI",
+    "APPEAL", "DETECT WIN", "JACK WINS", "BOTH WIN", "CONTROLS"};
 
-const char helpAbout[] PROGMEM =
-    "Mr Jack Pocket:\n"
-    "a 2 player game\n"
-    "of deduction.\n"
-    "9 suspects hide\n"
-    "Mr Jack!";
+const char helpAbout[] PROGMEM = "Mr Jack Pocket:\n"
+                                 "a 2 player game\n"
+                                 "of deduction.\n"
+                                 "9 suspects hide\n"
+                                 "Mr Jack!";
 
-const char helpGoal[] PROGMEM =
-    "Detectives: only\n"
-    "1 suspect left =\n"
-    "win. Mr Jack: get\n"
-    "6 \35 in 8 turns.";
+const char helpGoal[] PROGMEM = "Detectives: only\n"
+                                "1 suspect left =\n"
+                                "win. Mr Jack: get\n"
+                                "6 \35 in 8 turns.";
 
-const char helpTurns[] PROGMEM =
-    "4 tokens per turn:\n"
-    "move detectives\n"
-    "(1-2 steps), the\n"
-    "joker, rotate or\n"
-    "swap tiles, alibi.";
+const char helpTurns[] PROGMEM = "4 tokens per turn:\n"
+                                 "move detectives\n"
+                                 "(1-2 steps), the\n"
+                                 "joker, rotate or\n"
+                                 "swap tiles, alibi.";
 
-const char helpJoker[] PROGMEM =
-    "The joker lets\n"
-    "you move any\n"
-    "detective one\n"
-    "space clockwise.\n"
-    "Mr Jack may pass.";
+const char helpJoker[] PROGMEM = "The joker lets\n"
+                                 "you move any\n"
+                                 "detective one\n"
+                                 "space clockwise.\n"
+                                 "Mr Jack may pass.";
 
-const char helpRotate[] PROGMEM =
-    "Rotate any tile\n"
-    "90, 180 or 270\n"
-    "degrees. Cannot\n"
-    "rotate the same\n"
-    "tile twice.\n";
+const char helpRotate[] PROGMEM = "Rotate any tile\n"
+                                  "90, 180 or 270\n"
+                                  "degrees. Cannot\n"
+                                  "rotate the same\n"
+                                  "tile twice.\n";
 
-const char helpAlibi[] PROGMEM =
-    "Alibi: draw a card\n"
-    "The detective\n"
-    "flips that suspect\n"
-    "if still there.\n"
-    "Mr Jack gains \35.";
+const char helpAlibi[] PROGMEM = "Alibi: draw a card\n"
+                                 "The detective\n"
+                                 "flips that suspect\n"
+                                 "if still there.\n"
+                                 "Mr Jack gains \35.";
 
-const char helpAppeal[] PROGMEM =
-    "After the 4th\n"
-    "token, Mr Jack\n"
-    "says if he is seen.\n"
-    "Tiles flip;\n"
-    "unseen: +1 \35.";
+const char helpAppeal[] PROGMEM = "After the 4th\n"
+                                  "token, Mr Jack\n"
+                                  "says if he is seen.\n"
+                                  "Tiles flip;\n"
+                                  "unseen: +1 \35.";
 
 // Win-condition pages: detective win, Mr Jack win, and both goals in the
 // same turn (rules.md §8: before turn 8 the game continues; at the end of
 // turn 8 Mr Jack wins unless the detectives see him).
-const char helpDetectWin[] PROGMEM =
-    "Only one suspect\n"
-    "left after the\n"
-    "appeal? That one\n"
-    "is Mr Jack - the\n"
-    "detectives win!";
+const char helpDetectWin[] PROGMEM = "Only one suspect\n"
+                                     "left after the\n"
+                                     "appeal? That one\n"
+                                     "is Mr Jack - the\n"
+                                     "detectives win!";
 
-const char helpJackWin[] PROGMEM =
-    "Mr Jack wins if\n"
-    "he holds 6 \35 or more\n"
-    "when appeal is done.";
+const char helpJackWin[] PROGMEM = "Mr Jack wins if\n"
+                                   "he holds 6 \35 or more\n"
+                                   "when appeal is done.";
 
-const char helpBothWin[] PROGMEM =
-    "Both goals at once?\n"
-    "Before turn 8:\n"
-    "play on.\n"
-    "At turn 8: Jack\n"
-    "wins unless seen!";
+const char helpBothWin[] PROGMEM = "Both goals at once?\n"
+                                   "Before turn 8:\n"
+                                   "play on.\n"
+                                   "At turn 8: Jack\n"
+                                   "wins unless seen!";
 
-const char helpControls[] PROGMEM =
-    "Arrows: cursor\n"
-    "\25  confirm\n"
-    " \26 cancel \n"
-    "\27  menu   ";
+const char helpControls[] PROGMEM = "Arrows: cursor\n"
+                                    "\25  confirm\n"
+                                    " \26 cancel \n"
+                                    "\27  menu   ";
 
 const HelpPage helpPages[] PROGMEM = {
-    {helpTitles[0], helpAbout},    {helpTitles[1], helpGoal},
-    {helpTitles[2], helpTurns},    {helpTitles[3], helpJoker},
-    {helpTitles[4], helpRotate},   {helpTitles[5], helpAlibi},
-    {helpTitles[6], helpAppeal},   {helpTitles[7], helpDetectWin},
-    {helpTitles[8], helpJackWin},  {helpTitles[9], helpBothWin},
+    {helpTitles[0], helpAbout},     {helpTitles[1], helpGoal},
+    {helpTitles[2], helpTurns},     {helpTitles[3], helpJoker},
+    {helpTitles[4], helpRotate},    {helpTitles[5], helpAlibi},
+    {helpTitles[6], helpAppeal},    {helpTitles[7], helpDetectWin},
+    {helpTitles[8], helpJackWin},   {helpTitles[9], helpBothWin},
     {helpTitles[10], helpControls},
 };
 #define NUM_HELP_PAGES (sizeof(helpPages) / sizeof(helpPages[0]))
@@ -289,11 +277,11 @@ const uint16_t patternVictory[] PROGMEM = {0x0268, 0x0278, 0x0288, 0x0298,
                                            0x02FC, 0x0288, 0x0698, 0x0000};
 // Sad-trombone "wah wah waaah": descending semitones G5 F#5 F5, E5 held.
 const uint16_t patternDefeat[] PROGMEM = {0x0388, 0x0384, 0x0380, 0x067C,
-                                         0x0000};
+                                          0x0000};
 // Appeal stingers (rules §6): the short "A-ha!" when the detectives see
 // Mr Jack (staccato G5 -> held C6), and one low note of frustration when
 // he stays hidden (G3). Each plays for 8 frames (400 ms).
 const uint16_t patternAppealSeen[] PROGMEM = {0x0288, 0x0698, 0x0000};
 const uint16_t patternAppealHidden[] PROGMEM = {0x0828, 0x0000};
 
-#endif  // MJP_PROGMEM_H
+#endif // MJP_PROGMEM_H

@@ -1,14 +1,14 @@
-#include "core.h"
 #include "ai.h"
-#include "progmem.h"
 #include "bitmap.h" // generated from art/*.png by tools/png2progmem.py
+#include "core.h"
+#include "progmem.h"
 #include <Gamebuino.h>
 
 // Serial logging to the sim console (the patched USART.js feeds the
 // #serial textbox), OFF by default — the UART/Print buffers cost ~260B
 // RAM. Define MJP_SIM_SERIAL (here, or -DMJP_SIM_SERIAL on the
 // arduino-cli line) to emit the AI-playback logs while debugging.
-//#define MJP_SIM_SERIAL // or make all SERIAL=1
+// #define MJP_SIM_SERIAL // or make all SERIAL=1
 #ifdef MJP_SIM_SERIAL
 #define SIM_LOG(x) Serial.print(x)
 #define SIM_LOGLN(x) Serial.println(x)
@@ -30,9 +30,9 @@ extern "C" void mjpProbeSp(); // ai.cpp: lowest SP seen (SP=1 builds)
 #endif
 
 enum Phase : uint8_t {
-    Title,    // title screen / start menu
-    Setup,    // pre-game: choose options
-    Playing,  // the manhunt + appeal for witnesses
+    Title,   // title screen / start menu
+    Setup,   // pre-game: choose options
+    Playing, // the manhunt + appeal for witnesses
     GameOver,
     Help,
 };
@@ -199,8 +199,7 @@ static void drawSuspectFace(uint8_t x, uint8_t y, uint8_t suspect) {
             (suspect == gameState.jackIdentity) ? bmp_jack : bmp_suspect;
         gb.display.drawBitmap(x + 4, y + 4, bmp);
     } else {
-        gb.display.drawChar(x + 5, y + 4,
-                            (unsigned char)('1' + suspect), 1);
+        gb.display.drawChar(x + 5, y + 4, (unsigned char)('1' + suspect), 1);
     }
 }
 
@@ -209,14 +208,29 @@ static void drawSuspectFace(uint8_t x, uint8_t y, uint8_t suspect) {
 static void drawTokenFace(uint8_t x, uint8_t y, uint8_t face) {
     const uint8_t *icon;
     switch (face) {
-    case ActionMoveHolmes: icon = bmp_holmes; break;
-    case ActionMoveWatson: icon = bmp_watson; break;
-    case ActionMoveToby:   icon = bmp_toby;   break;
-    case ActionJoker:      icon = bmp_joker;  break;
-    case ActionRotation:   icon = bmp_action_rotation; break;
-    case ActionExchange:   icon = bmp_action_exchange; break;
-    case ActionAlibi:      icon = bmp_action_alibi;    break;
-    default:               return; // no face drawn for unknown kinds
+    case ActionMoveHolmes:
+        icon = bmp_holmes;
+        break;
+    case ActionMoveWatson:
+        icon = bmp_watson;
+        break;
+    case ActionMoveToby:
+        icon = bmp_toby;
+        break;
+    case ActionJoker:
+        icon = bmp_joker;
+        break;
+    case ActionRotation:
+        icon = bmp_action_rotation;
+        break;
+    case ActionExchange:
+        icon = bmp_action_exchange;
+        break;
+    case ActionAlibi:
+        icon = bmp_action_alibi;
+        break;
+    default:
+        return; // no face drawn for unknown kinds
     }
     gb.display.drawBitmap(x + 2, y + 2, icon, NOROT, NOFLIP);
 }
@@ -228,38 +242,38 @@ static void drawBoard(bool appealShowing);
 static void ringPosXY(uint8_t pos, uint8_t k, uint8_t n, uint8_t *x,
                       int8_t *y) {
     int8_t off = (int8_t)(k * 4 - (int8_t)(n - 1) * 2);
-    if (pos <= 2) { // top edge, above column pos
+    if (pos <= 2) {                           // top edge, above column pos
         *x = BOARD_X + pos * PITCH + 5 + off; // 3px sprite centred
         *y = BOARD_Y - 3;
-    } else if (pos <= 5) { // right edge, beside row pos-3
+    } else if (pos <= 5) {             // right edge, beside row pos-3
         *x = BOARD_X + 2 * PITCH + 14; // 1px gap right of the board
         *y = BOARD_Y + (pos - 3) * PITCH + 5 + off;
     } else if (pos <= 8) { // bottom edge, below column 8-pos
         *x = BOARD_X + (8 - pos) * PITCH + 5 + off;
         *y = BOARD_Y + 2 * PITCH + 14;
-    } else { // left edge, beside row 11-pos
+    } else {              // left edge, beside row 11-pos
         *x = BOARD_X - 4; // 1px gap left of the board
         *y = BOARD_Y + (11 - pos) * PITCH + 5 + off;
     }
 }
 
 enum class UiStage : uint8_t {
-    PickToken,    // cursor over the unconsumed action tokens
-    PickSteps,    // MoveX: 1 or 2 clockwise steps
-    PickJoker,    // Joker: which detective moves one space
-    PickTile,     // Rotation/Exchange: first tile
-    PickTurns,    // Rotation: 1-3 clockwise turns
-    Tile2,        // Exchange: second tile (must differ from the first)
+    PickToken, // cursor over the unconsumed action tokens
+    PickSteps, // MoveX: 1 or 2 clockwise steps
+    PickJoker, // Joker: which detective moves one space
+    PickTile,  // Rotation/Exchange: first tile
+    PickTurns, // Rotation: 1-3 clockwise turns
+    Tile2,     // Exchange: second tile (must differ from the first)
 };
 
 static UiStage uiStage = UiStage::PickToken;
-static uint8_t uiToken;    // token slot under the cursor (PickToken)
-static uint8_t uiSteps;    // 1 or 2 (PickSteps)
+static uint8_t uiToken;     // token slot under the cursor (PickToken)
+static uint8_t uiSteps;     // 1 or 2 (PickSteps)
 static uint8_t uiJokerDet;  // detective index (PickJoker)
 static uint8_t uiJokerStep; // PickJoker: 0 = pass, 1 = move one space
-static uint8_t uiTile;     // tile slot (PickTile / Tile2 first pick)
-static uint8_t uiTile2;    // tile slot (Tile2 cursor)
-static uint8_t uiTurns;    // 1-3 (PickTurns)
+static uint8_t uiTile;      // tile slot (PickTile / Tile2 first pick)
+static uint8_t uiTile2;     // tile slot (Tile2 cursor)
+static uint8_t uiTurns;     // 1-3 (PickTurns)
 
 // --- Plan step 20: Appeal for Witnesses (rules §6) -------------------------
 // Once all 4 manhunt tokens are spent the turn pauses for the Appeal: Mr.
@@ -308,8 +322,7 @@ static uint8_t tokenFaceUp(uint8_t slot) {
 // icon is up. Same value drives the even-turn token hide, keeping HUD
 // and column consistent.
 static uint8_t shownTurn() {
-    return (appealStage == AppealStage::Result) ? appealTurn
-                                                : gameState.turn;
+    return (appealStage == AppealStage::Result) ? appealTurn : gameState.turn;
 }
 
 // The ONE blink phase (user: the ON state lasts twice as long as OFF —
@@ -340,8 +353,8 @@ static void drawBoard(bool appealShowing) {
         // cursor frame), same phase as the token blink. Exchange
         // (Tile2): the locked first tile; Rotation (PickTurns): the tile
         // picked in PickTile, while the turn count is chosen.
-        if ((uiStage == UiStage::Tile2 || uiStage == UiStage::PickTurns)
-            && s == uiTile && !blinkOn())
+        if ((uiStage == UiStage::Tile2 || uiStage == UiStage::PickTurns) &&
+            s == uiTile && !blinkOn())
             continue;
         uint8_t x = BOARD_X + (s % 3) * PITCH;
         uint8_t y = BOARD_Y + (s / 3) * PITCH;
@@ -351,22 +364,23 @@ static void drawBoard(bool appealShowing) {
         // token — exactly the wallDir + turns the commit will apply.
         if (uiStage == UiStage::PickTurns && s == uiTile)
             wd = (uint8_t)((wd + uiTurns) & 3);
-        gb.display.drawBitmap(x, y, bmp_tile,
-                              tileRotation(wd),
-                              NOFLIP);
+        gb.display.drawBitmap(x, y, bmp_tile, tileRotation(wd), NOFLIP);
         if (gameState.board[s].suspectUp) {
             drawSuspectFace(x, y, gameState.board[s].suspect);
-        }
-        else if (gameState.board[s].suspect == CROSSING_SUSPECT) {
+        } else if (gameState.board[s].suspect == CROSSING_SUSPECT) {
             // Empty side up: suspect #2's wall side is a crossing arm
             // (rules §1 note). The art's wall block faces wallDir, so
             // white-fill that arm — 3px-wide street, 5px from the tile
             // edge to the centre band (rows/cols 5..7 of the art).
             gb.display.setColor(WHITE);
-            if (wd == 0)      gb.display.fillRect(x + 5, y,     3, 5);
-            else if (wd == 1) gb.display.fillRect(x + 8, y + 5, 5, 3);
-            else if (wd == 2) gb.display.fillRect(x + 5, y + 8, 3, 5);
-            else              gb.display.fillRect(x,     y + 5, 5, 3);
+            if (wd == 0)
+                gb.display.fillRect(x + 5, y, 3, 5);
+            else if (wd == 1)
+                gb.display.fillRect(x + 8, y + 5, 5, 3);
+            else if (wd == 2)
+                gb.display.fillRect(x + 5, y + 8, 3, 5);
+            else
+                gb.display.fillRect(x, y + 5, 5, 3);
             gb.display.setColor(BLACK);
         }
     }
@@ -376,16 +390,16 @@ static void drawBoard(bool appealShowing) {
         uint8_t n = 0;
         uint8_t order[DETECTIVE_COUNT];
         for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-            if (gameState.detectives[d] == pos) order[n++] = d;
+            if (gameState.detectives[d] == pos)
+                order[n++] = d;
         }
         for (uint8_t k = 0; k < n; k++) {
             uint8_t x;
             int8_t y;
             ringPosXY(pos, k, n, &x, &y);
-            const uint8_t *sprite =
-                (order[k] == 0) ? bmp_holmes
-                : (order[k] == 1) ? bmp_watson
-                                  : bmp_toby;
+            const uint8_t *sprite = (order[k] == 0)   ? bmp_holmes
+                                    : (order[k] == 1) ? bmp_watson
+                                                      : bmp_toby;
             gb.display.drawBitmap(x, y, sprite, NOROT, NOFLIP);
         }
     }
@@ -406,11 +420,14 @@ static void drawBoard(bool appealShowing) {
         bool spent = appealShowing || ((gameState.tokensUsed >> i) & 1u);
         uint8_t x = TOKEN_X;
         uint8_t y = TOKEN_Y0 + i * TOKEN_STEP;
-        if (spent) x += 7;
+        if (spent)
+            x += 7;
         bool selected = (uiStage != UiStage::PickToken) && (i == uiToken);
         uint8_t face = tokenFaceUp(i);
-        const auto frame = (face == ActionRotation || face == ActionExchange || face == ActionAlibi) ?
-            bmp_token_action : bmp_token_character;
+        const auto frame = (face == ActionRotation || face == ActionExchange ||
+                            face == ActionAlibi)
+                               ? bmp_token_action
+                               : bmp_token_character;
         gb.display.drawBitmap(x, y, frame, NOROT, NOFLIP);
         if (!(selected && blinkOff))
             drawTokenFace(x, y, face);
@@ -440,8 +457,7 @@ static void drawHud() {
     gb.display.setColor(BLACK);
     // In aiVsAi mode there is no human to grant secrets to — mask as for
     // the Investigator (public hourglass view only).
-    bool mrJackHuman =
-        !aiVsAi && (getHumanSide() == HumanSide::MrJack);
+    bool mrJackHuman = !aiVsAi && (getHumanSide() == HumanSide::MrJack);
     uint8_t yGlass = mrJackHuman ? 39 : 3;
     uint8_t yTurn = mrJackHuman ? 3 : 39;
     uint8_t yDagger = mrJackHuman ? 31 : 9;
@@ -454,11 +470,10 @@ static void drawHud() {
         gb.display.drawChar(3, yGlass, '\35', 1); // hourglass glyph
         uint8_t total = gameState.hourglasses;
         if (total >= 10) {
-            gb.display.drawChar(7, yGlass,
-                                (unsigned char)('0' + total / 10), 1);
+            gb.display.drawChar(7, yGlass, (unsigned char)('0' + total / 10),
+                                1);
         }
-        gb.display.drawChar(11, yGlass,
-                            (unsigned char)('0' + total % 10), 1);
+        gb.display.drawChar(11, yGlass, (unsigned char)('0' + total % 10), 1);
     } else {
         if (gameState.hourglasses >= JACK_GOAL_HOURLASSES) {
             // Reveal "<hidden Alibi count>+<visible count>": the hidden
@@ -466,22 +481,20 @@ static void drawHud() {
             // sum), so a single digit.
             uint8_t hidden =
                 (uint8_t)(gameState.hourglasses - gameState.hourglassesSeen);
-            gb.display.drawChar(3, yGlass,
-                                (unsigned char)('0' + hidden), 1);
+            gb.display.drawChar(3, yGlass, (unsigned char)('0' + hidden), 1);
         } else {
             gb.display.drawChar(3, yGlass, '\35', 1); // hourglass glyph
         }
         gb.display.drawChar(7, yGlass, '+', 1);
-        gb.display.drawChar(11, yGlass,
-                            (unsigned char)('0' + gameState.hourglassesSeen), 1);
+        gb.display.drawChar(
+            11, yGlass, (unsigned char)('0' + gameState.hourglassesSeen), 1);
     }
     gb.display.drawBitmap(5, yDagger, bmp_dagger);
     gb.display.drawBitmap(6, yLoupe, bmp_loupe);
 
     gb.display.drawChar(3, yTurn, 'T', 1);
     gb.display.drawChar(7, yTurn, ':', 1);
-    gb.display.drawChar(11, yTurn,
-                        (unsigned char)('0' + shownTurn()), 1);
+    gb.display.drawChar(11, yTurn, (unsigned char)('0' + shownTurn()), 1);
 
     // Whose move is now: underline the picking side's label —
     // hourglass+total (or hourglass+n for the Investigator) = Mr Jack,
@@ -495,8 +508,8 @@ static void drawHud() {
     if (appealStage != AppealStage::Result) {
         Player picker = currentPicker(gameState);
         uint8_t yLine = (picker == MrJack) ? yGlass : yTurn;
-        HumanSide hs = (picker == MrJack) ? HumanSide::MrJack
-                                          : HumanSide::Investigator;
+        HumanSide hs =
+            (picker == MrJack) ? HumanSide::MrJack : HumanSide::Investigator;
         if (yLine < LCDHEIGHT / 2)
             yLine -= 8;
         bool humanPicks = !aiVsAi && (getHumanSide() == hs);
@@ -510,8 +523,7 @@ static void drawHud() {
             if (!prevThinking) {
                 thinkStartFrame = gb.frameCount;
                 prevThinking = true;
-            }
-            else {
+            } else {
                 df = gb.frameCount - thinkStartFrame;
             }
             uint8_t w = (uint8_t)(df % 11);
@@ -575,7 +587,8 @@ static bool aiTurns() {
 static void moveTokenCursor(int8_t dir) {
     for (uint8_t tries = 0; tries < TOKEN_COUNT; tries++) {
         uiToken = (uint8_t)((uiToken + dir + TOKEN_COUNT) % TOKEN_COUNT);
-        if (!((gameState.tokensUsed >> uiToken) & 1u)) return;
+        if (!((gameState.tokensUsed >> uiToken) & 1u))
+            return;
     }
 }
 
@@ -584,7 +597,8 @@ static void resetPickCursor() {
     uiStage = UiStage::PickToken;
     uiToken = 0;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if (!((gameState.tokensUsed >> uiToken) & 1u)) break;
+        if (!((gameState.tokensUsed >> uiToken) & 1u))
+            break;
         uiToken = (uint8_t)((uiToken + 1) % TOKEN_COUNT);
     }
     uiSteps = 1;
@@ -601,8 +615,10 @@ static void detectiveRingXY(uint8_t d, uint8_t *x, int8_t *y) {
     uint8_t pos = gameState.detectives[d];
     uint8_t n = 0, k = 0;
     for (uint8_t t = 0; t < DETECTIVE_COUNT; t++) {
-        if (gameState.detectives[t] != pos) continue;
-        if (t == d) k = n;
+        if (gameState.detectives[t] != pos)
+            continue;
+        if (t == d)
+            k = n;
         n++;
     }
     ringPosXY(pos, k, n, x, y);
@@ -613,13 +629,15 @@ static void drawCursor() {
     // thinking pause + search, step playback, and the gap between the
     // AI's picks — aiTurns() gates it (aiVsAi: never). The thinking
     // marker is the animated picker underline (drawHud).
-    if (aiTurns()) return;
+    if (aiTurns())
+        return;
     // Manhunt complete (all 4 tokens consumed): nothing left to point
     // at. The frame the 4th token lands still draws board + cursor
     // (the loop checked tokensUsed before handlePick), and
     // resetPickCursor parks uiToken on slot 0 — a stray cursor that
     // would flash until the claim icon appears. Draw nothing.
-    if (gameState.tokensUsed == 0xFu) return;
+    if (gameState.tokensUsed == 0xFu)
+        return;
     gb.display.setColor(GRAY);
     switch (uiStage) {
     case UiStage::PickToken: {
@@ -653,7 +671,8 @@ static void drawCursor() {
         gb.display.setColor(BLACK);
         gb.display.drawChar(TOKEN_X + 9, TOKEN_Y0 + uiToken * TOKEN_STEP + 1,
                             (unsigned char)('0' + uiJokerStep), 1);
-        if (uiJokerStep == 0) break; // pass: no detective cursor
+        if (uiJokerStep == 0)
+            break;                 // pass: no detective cursor
         gb.display.setColor(GRAY); // digit above is black; cursor gray
         uint8_t x;
         int8_t ry;
@@ -766,7 +785,8 @@ static void handlePick(uint8_t btn) {
         // available one (user): resetPickCursor would park it on slot 0.
         // Sub-stage values are re-initialised by enterSubStage on the
         // next A press, so only the stage needs resetting here.
-        if (uiStage != UiStage::PickToken) uiStage = UiStage::PickToken;
+        if (uiStage != UiStage::PickToken)
+            uiStage = UiStage::PickToken;
         return;
     }
     switch (uiStage) {
@@ -780,20 +800,21 @@ static void handlePick(uint8_t btn) {
             enterSubStage(face);
             return;
         }
-        if (btn == BTN_UP) moveTokenCursor(-1);
-        else if (btn == BTN_DOWN) moveTokenCursor(1);
+        if (btn == BTN_UP)
+            moveTokenCursor(-1);
+        else if (btn == BTN_DOWN)
+            moveTokenCursor(1);
         return;
     }
     case UiStage::PickSteps: {
         if (btn == BTN_A) {
             uint8_t face = tokenFaceUp(uiToken);
-            commitMove(mjpMoveEncode(face,
-                                     (uint8_t)(face - ActionMoveHolmes),
+            commitMove(mjpMoveEncode(face, (uint8_t)(face - ActionMoveHolmes),
                                      uiSteps));
             return;
         }
-        if (btn == BTN_LEFT || btn == BTN_RIGHT || btn == BTN_UP
-            || btn == BTN_DOWN) {
+        if (btn == BTN_LEFT || btn == BTN_RIGHT || btn == BTN_UP ||
+            btn == BTN_DOWN) {
             uiSteps = (uiSteps == 1) ? 2 : 1;
         }
         return;
@@ -812,20 +833,20 @@ static void handlePick(uint8_t btn) {
         }
         if (uiJokerStep == 0) {
             // any direction key switches to '1' (move mode)
-            if (btn == BTN_UP || btn == BTN_DOWN || btn == BTN_LEFT
-                || btn == BTN_RIGHT)
+            if (btn == BTN_UP || btn == BTN_DOWN || btn == BTN_LEFT ||
+                btn == BTN_RIGHT)
                 uiJokerStep = 1;
             return;
         }
         // move mode: UP/DOWN cycle the detective, LEFT/RIGHT back to '0'
         // (pass — only offered when Mr Jack picks).
         if (btn == BTN_UP)
-            uiJokerDet = (uint8_t)((uiJokerDet + DETECTIVE_COUNT - 1)
-                                   % DETECTIVE_COUNT);
+            uiJokerDet =
+                (uint8_t)((uiJokerDet + DETECTIVE_COUNT - 1) % DETECTIVE_COUNT);
         else if (btn == BTN_DOWN)
             uiJokerDet = (uint8_t)((uiJokerDet + 1) % DETECTIVE_COUNT);
-        else if ((btn == BTN_LEFT || btn == BTN_RIGHT)
-                 && currentPicker(gameState) == MrJack)
+        else if ((btn == BTN_LEFT || btn == BTN_RIGHT) &&
+                 currentPicker(gameState) == MrJack)
             uiJokerStep = 0;
         return;
     }
@@ -844,10 +865,14 @@ static void handlePick(uint8_t btn) {
             }
             return;
         }
-        if (btn == BTN_LEFT) moveTileCursor(&uiTile, -1, 0);
-        else if (btn == BTN_RIGHT) moveTileCursor(&uiTile, 1, 0);
-        else if (btn == BTN_UP) moveTileCursor(&uiTile, 0, -1);
-        else if (btn == BTN_DOWN) moveTileCursor(&uiTile, 0, 1);
+        if (btn == BTN_LEFT)
+            moveTileCursor(&uiTile, -1, 0);
+        else if (btn == BTN_RIGHT)
+            moveTileCursor(&uiTile, 1, 0);
+        else if (btn == BTN_UP)
+            moveTileCursor(&uiTile, 0, -1);
+        else if (btn == BTN_DOWN)
+            moveTileCursor(&uiTile, 0, 1);
         return;
     }
     case UiStage::PickTurns: {
@@ -855,8 +880,8 @@ static void handlePick(uint8_t btn) {
             commitMove(mjpMoveEncode(ActionRotation, uiTile, uiTurns));
             return;
         }
-        if (btn == BTN_UP || btn == BTN_DOWN || btn == BTN_LEFT
-            || btn == BTN_RIGHT) {
+        if (btn == BTN_UP || btn == BTN_DOWN || btn == BTN_LEFT ||
+            btn == BTN_RIGHT) {
             uiTurns = (uint8_t)((uiTurns % 3) + 1); // 1->2->3->1
         }
         return;
@@ -866,10 +891,14 @@ static void handlePick(uint8_t btn) {
             commitMove(mjpMoveEncode(ActionExchange, uiTile, uiTile2));
             return;
         }
-        if (btn == BTN_LEFT) moveTileCursor(&uiTile2, -1, 0);
-        else if (btn == BTN_RIGHT) moveTileCursor(&uiTile2, 1, 0);
-        else if (btn == BTN_UP) moveTileCursor(&uiTile2, 0, -1);
-        else if (btn == BTN_DOWN) moveTileCursor(&uiTile2, 0, 1);
+        if (btn == BTN_LEFT)
+            moveTileCursor(&uiTile2, -1, 0);
+        else if (btn == BTN_RIGHT)
+            moveTileCursor(&uiTile2, 1, 0);
+        else if (btn == BTN_UP)
+            moveTileCursor(&uiTile2, 0, -1);
+        else if (btn == BTN_DOWN)
+            moveTileCursor(&uiTile2, 0, 1);
         return;
     }
     }
@@ -888,7 +917,7 @@ static void handlePick(uint8_t btn) {
 // which proved unreliable on the device. Real buttons are swallowed while
 // a sequence is pending, so the human cannot interleave with the AI's pick.
 #ifdef MJP_FAST_SIM
-#define AI_KEY_DELAY_MS 120 // TEMP (fast test): was 500
+#define AI_KEY_DELAY_MS 120  // TEMP (fast test): was 500
 #define AI_THINK_PAUSE_MS 30 // TEMP (fast test): was 100
 #else
 #define AI_KEY_DELAY_MS 500
@@ -940,7 +969,8 @@ static void buildAiSteps(const Move &move) {
     // Token slot: first unconsumed slot showing the move's face.
     uint8_t slot = 0;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if ((gameState.tokensUsed >> t) & 1u) continue;
+        if ((gameState.tokensUsed >> t) & 1u)
+            continue;
         if (tokenFaceUp(t) == action) {
             slot = t;
             break;
@@ -951,24 +981,27 @@ static void buildAiSteps(const Move &move) {
     case ActionMoveHolmes:
     case ActionMoveWatson:
     case ActionMoveToby:
-        if (targetB == 2) queueStep(AiStepSteps, targetB);
+        if (targetB == 2)
+            queueStep(AiStepSteps, targetB);
         break;
     case ActionJoker:
         // Mr Jack may pass ('0'): moving needs step '1' + the detective;
         // the Investigator starts in move mode, so only the detective can
         // differ from the default.
         if (currentPicker(gameState) == MrJack) {
-            if (targetB != 0) queueStep(AiStepJoker, targetA);
+            if (targetB != 0)
+                queueStep(AiStepJoker, targetA);
         } else if (targetA != 0) {
             queueStep(AiStepJoker, targetA);
         }
         break;
     case ActionRotation:
         queueStep(AiStepTile, targetA); // tile
-        if (targetB != 1) queueStep(AiStepTurns, targetB);
+        if (targetB != 1)
+            queueStep(AiStepTurns, targetB);
         break;
     case ActionExchange:
-        queueStep(AiStepTile, targetA); // first tile
+        queueStep(AiStepTile, targetA);  // first tile
         queueStep(AiStepTile2, targetB); // second tile
         break;
     default:
@@ -1003,8 +1036,12 @@ static void applyAiStep(uint8_t idx) {
         uiToken = s.v;
         enterSubStage(tokenFaceUp(s.v));
         break;
-    case AiStepSteps: uiSteps = s.v; break;
-    case AiStepTile: uiTile = s.v; break;
+    case AiStepSteps:
+        uiSteps = s.v;
+        break;
+    case AiStepTile:
+        uiTile = s.v;
+        break;
     case AiStepTurns:
         uiStage = UiStage::PickTurns; // human flow enters it via PickTile-A
         uiTurns = s.v;
@@ -1071,7 +1108,8 @@ static void aiSearchYield(void *ctx) {
 
 static void aiEnsureSteps() {
     if (aiStepActive) {
-        if (aiStepPos < aiStepCount) return; // still playing back
+        if (aiStepPos < aiStepCount)
+            return; // still playing back
         aiStepActive = false;
         if (gameState.tokensUsed == aiTokensAtBuild) {
             SIM_LOGLN("FALLBACK direct apply");
@@ -1080,7 +1118,8 @@ static void aiEnsureSteps() {
         }
         return;
     }
-    if (currentPicker(gameState) != aiSide() && !aiVsAi) return;
+    if (currentPicker(gameState) != aiSide() && !aiVsAi)
+        return;
     // 100 ms "thinking" pause before the blocking search — part of the
     // thinking marker (cursor hidden, underline grows), so the beat
     // reads as the AI deliberating rather than a stall.
@@ -1089,7 +1128,8 @@ static void aiEnsureSteps() {
         aiThinkNextMs = g_nowMs + AI_THINK_PAUSE_MS;
         return;
     }
-    if ((int16_t)(g_nowMs - aiThinkNextMs) < 0) return;
+    if ((int16_t)(g_nowMs - aiThinkNextMs) < 0)
+        return;
     aiThinking = false;
     Move move;
     // Config by WHOSE turn it is (aiVsAi mode needs both sides' configs).
@@ -1123,7 +1163,7 @@ static void aiEnsureSteps() {
     buildAiSteps(move);
     SIM_LOG("AI pick act=");
     uint8_t logAct, logA, logB;
-    mjpMoveDecode(move, &logAct, &logA, &logB);  // keep the log format
+    mjpMoveDecode(move, &logAct, &logA, &logB); // keep the log format
     SIM_LOG((unsigned)logAct);
     SIM_LOG(" a=");
     SIM_LOG((unsigned)logA);
@@ -1148,7 +1188,8 @@ static void aiEnsureSteps() {
     SIM_LOG(gb.frameCount);
     SIM_LOG(" at=");
     for (uint8_t i = 0; i < aiStepCount; i++) {
-        if (i) SIM_LOG(",");
+        if (i)
+            SIM_LOG(",");
         SIM_LOG((uint32_t)(millis() + (uint32_t)(i + 1) * AI_KEY_DELAY_MS));
     }
     SIM_LOGLN("");
@@ -1157,8 +1198,10 @@ static void aiEnsureSteps() {
 // Next replay step due this frame: its index once its delay has elapsed,
 // else -1. Exhaustion is handled by aiEnsureSteps().
 static int8_t aiStepDue() {
-    if (!aiStepActive || aiStepPos >= aiStepCount) return -1;
-    if ((int16_t)((uint16_t)millis() - aiStepNextMs) < 0) return -1;
+    if (!aiStepActive || aiStepPos >= aiStepCount)
+        return -1;
+    if ((int16_t)((uint16_t)millis() - aiStepNextMs) < 0)
+        return -1;
     uint8_t idx = aiStepPos++;
     aiStepNextMs = millis() + AI_KEY_DELAY_MS;
     return (int8_t)idx;
@@ -1167,17 +1210,24 @@ static int8_t aiStepDue() {
 // A real button press — only reached while no AI sequence is pending (the
 // loop calls aiStepDue() first and swallows buttons while it plays).
 static int8_t nextKey() {
-    if (gb.buttons.pressed(BTN_A)) return BTN_A;
-    if (gb.buttons.pressed(BTN_B)) return BTN_B;
-    if (gb.buttons.pressed(BTN_UP)) return BTN_UP;
-    if (gb.buttons.pressed(BTN_DOWN)) return BTN_DOWN;
-    if (gb.buttons.pressed(BTN_LEFT)) return BTN_LEFT;
-    if (gb.buttons.pressed(BTN_RIGHT)) return BTN_RIGHT;
+    if (gb.buttons.pressed(BTN_A))
+        return BTN_A;
+    if (gb.buttons.pressed(BTN_B))
+        return BTN_B;
+    if (gb.buttons.pressed(BTN_UP))
+        return BTN_UP;
+    if (gb.buttons.pressed(BTN_DOWN))
+        return BTN_DOWN;
+    if (gb.buttons.pressed(BTN_LEFT))
+        return BTN_LEFT;
+    if (gb.buttons.pressed(BTN_RIGHT))
+        return BTN_RIGHT;
     return -1;
-}// Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
+} // Draw `text` centred on row `y` (font3x5 advances 4 px per glyph).
 static void drawCenteredText(int8_t y, const char *text) {
     uint8_t len = 0;
-    while (text[len] != '\0') len++;
+    while (text[len] != '\0')
+        len++;
     int8_t x = (int8_t)((LCDWIDTH - ((int8_t)len * 4 - 1)) / 2);
     for (uint8_t i = 0; i < len; i++)
         gb.display.drawChar((int8_t)(x + (int8_t)i * 4), y,
@@ -1191,7 +1241,7 @@ static void drawCenteredText(int8_t y, const char *text) {
 static void startAppeal() {
     bool claim = isJackVisible(gameState);
     appealJackVisible = claim;
-    appealTurn = gameState.turn; // shown while the claim icon is up
+    appealTurn = gameState.turn;       // shown while the claim icon is up
     appealTokenUp = gameState.tokenUp; // keep these faces until the appeal ends
     appealForWitnesses(&gameState, claim);
     appealJackTookToken = !claim; // unseen -> he takes the token
@@ -1225,9 +1275,11 @@ static void startGame();
 // back into the game.
 static void handleHelp() {
     if (gb.buttons.pressed(BTN_LEFT)) {
-        if (helpPage > 0) --helpPage;
+        if (helpPage > 0)
+            --helpPage;
     } else if (gb.buttons.pressed(BTN_RIGHT)) {
-        if (helpPage + 1 < NUM_HELP_PAGES) ++helpPage;
+        if (helpPage + 1 < NUM_HELP_PAGES)
+            ++helpPage;
     } else if (gb.buttons.pressed(BTN_A) || gb.buttons.pressed(BTN_C)) {
         if (getHelpSource() == ScreenSource::StartMenu)
             runStartMenu();
@@ -1246,8 +1298,7 @@ static void printCenteredLines(const char *text) {
         uint8_t c;
         while ((c = pgm_read_byte(line + len)) != '\0' && c != '\n')
             ++len;
-        gb.display.cursorX =
-            (LCDWIDTH - len * gb.display.fontWidth) / 2;
+        gb.display.cursorX = (LCDWIDTH - len * gb.display.fontWidth) / 2;
         for (uint8_t i = 0; i < len; ++i)
             gb.display.write(pgm_read_byte(line + i));
         if (c == '\0')
@@ -1261,10 +1312,8 @@ static void printCenteredLines(const char *text) {
 // back footer.
 static void drawHelp() {
     // the page table lives in flash: fetch the string pointers first
-    const char *title =
-        (const char *)pgm_read_word(&helpPages[helpPage].title);
-    const char *text =
-        (const char *)pgm_read_word(&helpPages[helpPage].text);
+    const char *title = (const char *)pgm_read_word(&helpPages[helpPage].title);
+    const char *text = (const char *)pgm_read_word(&helpPages[helpPage].text);
     gb.display.setColor(BLACK);
     uint8_t titleLen = strlen_P(title);
     gb.display.cursorX = (LCDWIDTH - titleLen * gb.display.fontWidth) / 2;
@@ -1292,8 +1341,7 @@ static void openHelp(ScreenSource source) {
 // Help opens the help pages; a cancel (B/C, gb.menu returns -1) drops
 // back to the game title — loop() re-runs showTitle() from Phase::Title.
 static void runStartMenu() {
-    int8_t opt =
-        gb.menu(startMenu, sizeof(startMenu) / sizeof(startMenu[0]));
+    int8_t opt = gb.menu(startMenu, sizeof(startMenu) / sizeof(startMenu[0]));
     if (opt == 0) {
         phase = Phase::Setup;
         return;
@@ -1393,8 +1441,7 @@ static void drawGameOver() {
     // first inversion attempt render black-on-black.)
     gb.display.setColor(BLACK);
     bool investigatorWon = winner(gameState) == Investigator;
-    drawCenteredText(8, investigatorWon ? "INVESTIGATOR WINS"
-                                        : "MR JACK WINS");
+    drawCenteredText(8, investigatorWon ? "INVESTIGATOR WINS" : "MR JACK WINS");
     const char *reason;
     char reasonBuf[5]; // "<count> <hourglass glyph>"
     if (investigatorWon) {
@@ -1471,16 +1518,14 @@ void loop() {
                 drawAppealResult();
                 bool ack = false;
 #ifndef MJP_AUTO_AI
-                ack = gb.buttons.pressed(BTN_A)
-                    || gb.buttons.pressed(BTN_B)
-                    || gb.buttons.pressed(BTN_UP)
-                    || gb.buttons.pressed(BTN_DOWN)
-                    || gb.buttons.pressed(BTN_LEFT)
-                    || gb.buttons.pressed(BTN_RIGHT);
+                ack = gb.buttons.pressed(BTN_A) || gb.buttons.pressed(BTN_B) ||
+                      gb.buttons.pressed(BTN_UP) ||
+                      gb.buttons.pressed(BTN_DOWN) ||
+                      gb.buttons.pressed(BTN_LEFT) ||
+                      gb.buttons.pressed(BTN_RIGHT);
 #endif
-                ack = ack || (aiVsAi
-                                  && (uint16_t)(g_nowMs - appealAtMs)
-                                         >= AI_AUTO_MS); // bot demo: no waiting
+                ack = ack || (aiVsAi && (uint16_t)(g_nowMs - appealAtMs) >=
+                                            AI_AUTO_MS); // bot demo: no waiting
                 if (ack) {
                     appealStage = AppealStage::Off;
                     resetPickCursor();
@@ -1496,12 +1541,11 @@ void loop() {
                         // there (aiVsAi never sets it), so it must not
                         // feed the pattern choice.
                         bool p0Inv = (winner(gameState) == Investigator);
-                        bool p0Won = aiVsAi
-                            ? p0Inv
-                            : (p0Inv
-                                   ? (getHumanSide()
-                                      == HumanSide::Investigator)
-                                   : (getHumanSide() == HumanSide::MrJack));
+                        bool p0Won = aiVsAi ? p0Inv
+                                            : (p0Inv ? (getHumanSide() ==
+                                                        HumanSide::Investigator)
+                                                     : (getHumanSide() ==
+                                                        HumanSide::MrJack));
                         gb.sound.playPattern(
                             p0Won ? patternVictory : patternDefeat, 0);
                     }
@@ -1516,7 +1560,8 @@ void loop() {
                 // playback.
                 if (aiStepActive || aiTurns()) {
                     int8_t step = aiStepDue();
-                    if (step >= 0) applyAiStep((uint8_t)step);
+                    if (step >= 0)
+                        applyAiStep((uint8_t)step);
                 } else {
                     int8_t key = nextKey();
                     if (key >= 0) {
@@ -1536,9 +1581,8 @@ void loop() {
                 drawBoard(false);
             } else { // AppealStage::Pausing
                 // Wait out the beat; no input is read while it elapses.
-                if ((uint16_t)(g_nowMs - appealPauseAtMs)
-                    >= APPEAL_PAUSE_MS) {
-                    startAppeal();  // manhunt over -> Appeal for Witnesses
+                if ((uint16_t)(g_nowMs - appealPauseAtMs) >= APPEAL_PAUSE_MS) {
+                    startAppeal();      // manhunt over -> Appeal for Witnesses
                     drawAppealResult(); // show the outcome this frame
                 } else {
                     drawBoard(false); // wait: board holds, claim not yet up

@@ -90,4 +90,4 @@ void nnInfer(const uint8_t *input, int8_t *out) {
         out[m] = nnComputeLogit(m);
     }
 }
-#endif  // MJP_NN
+#endif // MJP_NN

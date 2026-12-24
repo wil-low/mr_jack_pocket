@@ -1,6 +1,6 @@
 #include "core.h"
 
-#include "progmem.h"  // TOKEN_PAIRING, RING_SETUP (PROGMEM; host-safe)
+#include "progmem.h" // TOKEN_PAIRING, RING_SETUP (PROGMEM; host-safe)
 
 // Pure game logic implementation (rules, move engine) — see doc/rules.md
 // and doc/plan.md. The AI lives in ai.cpp. No Arduino dependencies;
@@ -28,7 +28,8 @@ void initGame(GameState *state, uint32_t seed) {
     // Fisher–Yates: place the 9 suspects on the 9 slots at random, all
     // suspect side up, with a random wall orientation each (rules §2.1).
     uint8_t order[TILE_COUNT];
-    for (uint8_t i = 0; i < TILE_COUNT; i++) order[i] = i;
+    for (uint8_t i = 0; i < TILE_COUNT; i++)
+        order[i] = i;
     for (uint8_t i = TILE_COUNT; i > 1; i--) {
         uint8_t j = nextRandom(state) % i;
         uint8_t t = order[i - 1];
@@ -37,7 +38,7 @@ void initGame(GameState *state, uint32_t seed) {
     }
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         state->board[s].suspect = order[s];
-        state->board[s].wallDir = nextRandom(state) & 3;  // random rotation
+        state->board[s].wallDir = nextRandom(state) & 3; // random rotation
         state->board[s].suspectUp = 1;
     }
 
@@ -60,7 +61,8 @@ void initGame(GameState *state, uint32_t seed) {
     // draw Mr Jack's card.
     // Its hourglasses do not count (rules §3); the rest stays as the draw
     // pile, deckPos one past the drawn card (rules §2.3).
-    for (uint8_t i = 0; i < DECK_SIZE; i++) state->deck[i] = i;
+    for (uint8_t i = 0; i < DECK_SIZE; i++)
+        state->deck[i] = i;
     for (uint8_t i = DECK_SIZE; i > 1; i--) {
         uint8_t j = nextRandom(state) % i;
         uint8_t t = state->deck[i - 1];
@@ -70,14 +72,15 @@ void initGame(GameState *state, uint32_t seed) {
     state->jackIdentity = state->deck[0];
     state->deckPos = 1;
 
-    state->hourglasses = 0;      // initial card's hourglasses excluded (rules §3)
-    state->hourglassesSeen = 0;  // public turn-token part starts at zero
-    state->turn = 1;         // Investigator starts odd turns (rules §5.1)
+    state->hourglasses = 0; // initial card's hourglasses excluded (rules §3)
+    state->hourglassesSeen = 0; // public turn-token part starts at zero
+    state->turn = 1;            // Investigator starts odd turns (rules §5.1)
 
     // Throw turn 1's tokens (rules §5.1): each lands randomly on either side.
     uint8_t up = 0;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if (nextRandom(state) & 1) up |= (uint8_t)(1u << t);
+        if (nextRandom(state) & 1)
+            up |= (uint8_t)(1u << t);
     }
     state->tokenUp = up;
 
@@ -96,7 +99,7 @@ void initGame(GameState *state, uint32_t seed) {
 // open on all four sides (rules §1 note). Bit0..bit3 = N,E,S,W; 1 = open.
 uint8_t tileStreetMask(const Tile &tile) {
     if (tile.suspect == CROSSING_SUSPECT && tile.suspectUp == 0) {
-        return 0xF;  // crossing: suspect #2, Empty side up
+        return 0xF; // crossing: suspect #2, Empty side up
     }
     return (uint8_t)(0xFu ^ (1u << tile.wallDir));
 }
@@ -106,7 +109,8 @@ uint8_t tileStreetMask(const Tile &tile) {
 // one-bit left rotation with wraparound.
 uint8_t rotateMask(uint8_t mask, uint8_t turns) {
     uint8_t t = turns & 3;
-    if (t == 0) return mask & 0xF;
+    if (t == 0)
+        return mask & 0xF;
     return (uint8_t)(((mask << t) | (mask >> (4 - t))) & 0xF);
 }
 
@@ -115,15 +119,23 @@ uint8_t rotateMask(uint8_t mask, uint8_t turns) {
 static uint8_t neighbourSlot(uint8_t slot, uint8_t dir) {
     uint8_t row = slot / BOARD_SIZE;
     uint8_t col = slot % BOARD_SIZE;
-    if (dir == 0 && row == 0) return 0xFF;
-    if (dir == 2 && row + 1 >= BOARD_SIZE) return 0xFF;
-    if (dir == 1 && col + 1 >= BOARD_SIZE) return 0xFF;
-    if (dir == 3 && col == 0) return 0xFF;
+    if (dir == 0 && row == 0)
+        return 0xFF;
+    if (dir == 2 && row + 1 >= BOARD_SIZE)
+        return 0xFF;
+    if (dir == 1 && col + 1 >= BOARD_SIZE)
+        return 0xFF;
+    if (dir == 3 && col == 0)
+        return 0xFF;
     switch (dir) {
-        case 0: return (uint8_t)(slot - BOARD_SIZE);
-        case 2: return (uint8_t)(slot + BOARD_SIZE);
-        case 1: return (uint8_t)(slot + 1);
-        default: return (uint8_t)(slot - 1);
+    case 0:
+        return (uint8_t)(slot - BOARD_SIZE);
+    case 2:
+        return (uint8_t)(slot + BOARD_SIZE);
+    case 1:
+        return (uint8_t)(slot + 1);
+    default:
+        return (uint8_t)(slot - 1);
     }
 }
 
@@ -139,7 +151,7 @@ static inline bool edgeOpenDir(const GameState &state, uint8_t slotA,
     uint8_t maskA = tileStreetMask(state.board[slotA]);
     uint8_t maskB = tileStreetMask(state.board[slotB]);
     uint8_t bitAB = (uint8_t)(1u << dir);
-    uint8_t bitBA = (uint8_t)(1u << (dir ^ 2));  // opposite side
+    uint8_t bitBA = (uint8_t)(1u << (dir ^ 2)); // opposite side
     return (maskA & bitAB) != 0 && (maskB & bitBA) != 0;
 }
 
@@ -147,7 +159,8 @@ static inline bool edgeOpenDir(const GameState &state, uint8_t slotA,
 // an opening on the facing sides — a street continues only while both sides
 // agree (rules §6). Out-of-range slots or non-adjacent slots -> closed.
 bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB) {
-    if (slotA >= TILE_COUNT || slotB >= TILE_COUNT) return false;
+    if (slotA >= TILE_COUNT || slotB >= TILE_COUNT)
+        return false;
     // Direction A->B by 3x3 grid arithmetic instead of probing the four
     // sides with neighbourSlot (the board geometry is fixed; see the
     // neighbourSlot mapping: dir 0=N up a row, 2=S down, 1=E +1 col,
@@ -156,13 +169,18 @@ bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB) {
     uint8_t rowB = slotB / BOARD_SIZE, colB = slotB % BOARD_SIZE;
     uint8_t dir;
     if (colA != colB) {
-        if (rowA != rowB) return false;  // diagonal: not adjacent
+        if (rowA != rowB)
+            return false; // diagonal: not adjacent
         dir = (colA + 1 == colB) ? 1 : ((colB + 1 == colA) ? 3 : 0xFF);
-        if (dir == 0xFF) return false;   // same row, >1 column apart
+        if (dir == 0xFF)
+            return false; // same row, >1 column apart
     } else {
-        if (rowA + 1 == rowB) dir = 2;
-        else if (rowB + 1 == rowA) dir = 0;
-        else return false;  // same slot or >1 row apart
+        if (rowA + 1 == rowB)
+            dir = 2;
+        else if (rowB + 1 == rowA)
+            dir = 0;
+        else
+            return false; // same slot or >1 row apart
     }
     return edgeOpenDir(state, slotA, slotB, dir);
 }
@@ -173,7 +191,8 @@ uint8_t neighbours(uint8_t slot, uint8_t *out) {
     uint8_t count = 0;
     for (uint8_t d = 0; d < 4; d++) {
         uint8_t n = neighbourSlot(slot, d);
-        if (n != 0xFF) out[count++] = n;
+        if (n != 0xFF)
+            out[count++] = n;
     }
     return count;
 }
@@ -181,7 +200,8 @@ uint8_t neighbours(uint8_t slot, uint8_t *out) {
 // A wall (building) faces direction `dir` of this slot's tile iff the
 // tile's open-side mask has no opening there.
 bool isWall(const GameState &state, uint8_t slot, uint8_t dir) {
-    if (slot >= TILE_COUNT || dir >= 4) return false;
+    if (slot >= TILE_COUNT || dir >= 4)
+        return false;
     return (tileStreetMask(state.board[slot]) & (uint8_t)(1u << dir)) == 0;
 }
 
@@ -199,7 +219,8 @@ uint8_t tokenFace(uint8_t tokenUp, uint8_t slot) {
 static uint8_t tokensUsedCount(uint16_t used) {
     uint8_t n = 0;
     for (uint8_t i = 0; i < TOKEN_COUNT; i++) {
-        if ((used >> i) & 1u) n++;
+        if ((used >> i) & 1u)
+            n++;
     }
     return n;
 }
@@ -213,7 +234,8 @@ static uint8_t tokensUsedCount(uint16_t used) {
 Player currentPicker(const GameState &state) {
     Player starter = (state.turn & 1) ? Investigator : MrJack;
     uint8_t pick = tokensUsedCount(state.tokensUsed);
-    if (pick == 1 || pick == 2) return (Player)(starter ^ 1);
+    if (pick == 1 || pick == 2)
+        return (Player)(starter ^ 1);
     return starter;
 }
 
@@ -221,40 +243,46 @@ Player currentPicker(const GameState &state) {
 
 uint8_t mjpMoveEncode(uint8_t action, uint8_t a, uint8_t b) {
     switch (action) {
-        case ActionMoveHolmes:
-        case ActionMoveWatson:
-        case ActionMoveToby:
-            // a must be this action's detective; b = steps 1..2.
-            if (a != (uint8_t)(action - ActionMoveHolmes))
-                return MJP_MOVE_INVALID;
-            if (b < 1 || b > 2) return MJP_MOVE_INVALID;
-            return (uint8_t)((action - ActionMoveHolmes) * 2 + (b - 1));
-        case ActionJoker:
-            if (a >= DETECTIVE_COUNT) return MJP_MOVE_INVALID;
-            if (b == 0) return 9;                // pass — one canonical ID
-            if (b == 1) return (uint8_t)(6 + a); // one clockwise space
+    case ActionMoveHolmes:
+    case ActionMoveWatson:
+    case ActionMoveToby:
+        // a must be this action's detective; b = steps 1..2.
+        if (a != (uint8_t)(action - ActionMoveHolmes))
             return MJP_MOVE_INVALID;
-        case ActionRotation:
-            if (a >= TILE_COUNT || b < 1 || b > 3) return MJP_MOVE_INVALID;
-            return (uint8_t)(10 + a * 3 + (b - 1));
-        case ActionExchange: {
-            if (a >= TILE_COUNT || b >= TILE_COUNT || a == b)
-                return MJP_MOVE_INVALID;
-            if (a > b) {  // unordered pair — canonicalize a < b
-                uint8_t t = a;
-                a = b;
-                b = t;
-            }
-            // Index of (a, b) among a < b pairs: first element x has
-            // (8 - x) partners; earlier firsts' blocks come first.
-            uint8_t p = (uint8_t)(8 * a - (a * (a - 1)) / 2 + (b - a - 1));
-            return (uint8_t)(37 + p);
+        if (b < 1 || b > 2)
+            return MJP_MOVE_INVALID;
+        return (uint8_t)((action - ActionMoveHolmes) * 2 + (b - 1));
+    case ActionJoker:
+        if (a >= DETECTIVE_COUNT)
+            return MJP_MOVE_INVALID;
+        if (b == 0)
+            return 9; // pass — one canonical ID
+        if (b == 1)
+            return (uint8_t)(6 + a); // one clockwise space
+        return MJP_MOVE_INVALID;
+    case ActionRotation:
+        if (a >= TILE_COUNT || b < 1 || b > 3)
+            return MJP_MOVE_INVALID;
+        return (uint8_t)(10 + a * 3 + (b - 1));
+    case ActionExchange: {
+        if (a >= TILE_COUNT || b >= TILE_COUNT || a == b)
+            return MJP_MOVE_INVALID;
+        if (a > b) { // unordered pair — canonicalize a < b
+            uint8_t t = a;
+            a = b;
+            b = t;
         }
-        case ActionAlibi:
-            if (a != 0 || b != 0) return MJP_MOVE_INVALID;
-            return 73;
-        default:
+        // Index of (a, b) among a < b pairs: first element x has
+        // (8 - x) partners; earlier firsts' blocks come first.
+        uint8_t p = (uint8_t)(8 * a - (a * (a - 1)) / 2 + (b - a - 1));
+        return (uint8_t)(37 + p);
+    }
+    case ActionAlibi:
+        if (a != 0 || b != 0)
             return MJP_MOVE_INVALID;
+        return 73;
+    default:
+        return MJP_MOVE_INVALID;
     }
 }
 
@@ -266,35 +294,36 @@ static void moveDecodeArith(uint8_t move, uint8_t *action, uint8_t *a,
                             uint8_t *b) {
     *a = 0;
     *b = 0;
-    if (move >= MJP_MOVE_COUNT) {  // invalid marker or corruption
+    if (move >= MJP_MOVE_COUNT) { // invalid marker or corruption
         *action = ActionNone;
         return;
     }
-    if (move < 6) {  // MoveX
+    if (move < 6) { // MoveX
         *action = (uint8_t)(ActionMoveHolmes + move / 2);
         *a = (uint8_t)(move / 2);
         *b = (uint8_t)(move % 2 + 1);
         return;
     }
-    if (move < 10) {  // Joker
+    if (move < 10) { // Joker
         *action = ActionJoker;
-        if (move == 9) return;  // pass
+        if (move == 9)
+            return; // pass
         *a = (uint8_t)(move - 6);
         *b = 1;
         return;
     }
-    if (move < 37) {  // Rotation
+    if (move < 37) { // Rotation
         uint8_t r = (uint8_t)(move - 10);
         *action = ActionRotation;
         *a = (uint8_t)(r / 3);
         *b = (uint8_t)(r % 3 + 1);
         return;
     }
-    if (move <= 72) {  // Exchange
+    if (move <= 72) { // Exchange
         *action = ActionExchange;
         uint8_t p = (uint8_t)(move - 37);
         uint8_t x = 0;
-        while (p >= (uint8_t)(8 - x)) {  // skip earlier firsts' blocks
+        while (p >= (uint8_t)(8 - x)) { // skip earlier firsts' blocks
             p = (uint8_t)(p - (8 - x));
             x++;
         }
@@ -302,7 +331,7 @@ static void moveDecodeArith(uint8_t move, uint8_t *action, uint8_t *a,
         *b = (uint8_t)(x + 1 + p);
         return;
     }
-    *action = ActionAlibi;  // move == 73
+    *action = ActionAlibi; // move == 73
 }
 #else
 // Table decoder (default build; ARITH=1 selects the arithmetic fallback):
@@ -314,84 +343,84 @@ static void moveDecodeArith(uint8_t move, uint8_t *action, uint8_t *a,
 // bijective over 0..73.
 static const uint8_t MOVE_TABLE[MJP_MOVE_COUNT][3] PROGMEM = {
     // 0..5 — MoveX: detective, steps 1..2
-    { ActionMoveHolmes, 0, 1 },  // 0
-    { ActionMoveHolmes, 0, 2 },  // 1
-    { ActionMoveWatson, 1, 1 },  // 2
-    { ActionMoveWatson, 1, 2 },  // 3
-    { ActionMoveToby, 2, 1 },    // 4
-    { ActionMoveToby, 2, 2 },    // 5
+    {ActionMoveHolmes, 0, 1}, // 0
+    {ActionMoveHolmes, 0, 2}, // 1
+    {ActionMoveWatson, 1, 1}, // 2
+    {ActionMoveWatson, 1, 2}, // 3
+    {ActionMoveToby, 2, 1},   // 4
+    {ActionMoveToby, 2, 2},   // 5
     // 6..9 — Joker: three one-space moves, then the pass
-    { ActionJoker, 0, 1 },       // 6
-    { ActionJoker, 1, 1 },       // 7
-    { ActionJoker, 2, 1 },       // 8
-    { ActionJoker, 0, 0 },       // 9 — pass, canonical targetA = 0
+    {ActionJoker, 0, 1}, // 6
+    {ActionJoker, 1, 1}, // 7
+    {ActionJoker, 2, 1}, // 8
+    {ActionJoker, 0, 0}, // 9 — pass, canonical targetA = 0
     // 10..36 — Rotation: tile * 3 + (turns - 1)
-    { ActionRotation, 0, 1 },    // 10
-    { ActionRotation, 0, 2 },    // 11
-    { ActionRotation, 0, 3 },    // 12
-    { ActionRotation, 1, 1 },    // 13
-    { ActionRotation, 1, 2 },    // 14
-    { ActionRotation, 1, 3 },    // 15
-    { ActionRotation, 2, 1 },    // 16
-    { ActionRotation, 2, 2 },    // 17
-    { ActionRotation, 2, 3 },    // 18
-    { ActionRotation, 3, 1 },    // 19
-    { ActionRotation, 3, 2 },    // 20
-    { ActionRotation, 3, 3 },    // 21
-    { ActionRotation, 4, 1 },    // 22
-    { ActionRotation, 4, 2 },    // 23
-    { ActionRotation, 4, 3 },    // 24
-    { ActionRotation, 5, 1 },    // 25
-    { ActionRotation, 5, 2 },    // 26
-    { ActionRotation, 5, 3 },    // 27
-    { ActionRotation, 6, 1 },    // 28
-    { ActionRotation, 6, 2 },    // 29
-    { ActionRotation, 6, 3 },    // 30
-    { ActionRotation, 7, 1 },    // 31
-    { ActionRotation, 7, 2 },    // 32
-    { ActionRotation, 7, 3 },    // 33
-    { ActionRotation, 8, 1 },    // 34
-    { ActionRotation, 8, 2 },    // 35
-    { ActionRotation, 8, 3 },    // 36
+    {ActionRotation, 0, 1}, // 10
+    {ActionRotation, 0, 2}, // 11
+    {ActionRotation, 0, 3}, // 12
+    {ActionRotation, 1, 1}, // 13
+    {ActionRotation, 1, 2}, // 14
+    {ActionRotation, 1, 3}, // 15
+    {ActionRotation, 2, 1}, // 16
+    {ActionRotation, 2, 2}, // 17
+    {ActionRotation, 2, 3}, // 18
+    {ActionRotation, 3, 1}, // 19
+    {ActionRotation, 3, 2}, // 20
+    {ActionRotation, 3, 3}, // 21
+    {ActionRotation, 4, 1}, // 22
+    {ActionRotation, 4, 2}, // 23
+    {ActionRotation, 4, 3}, // 24
+    {ActionRotation, 5, 1}, // 25
+    {ActionRotation, 5, 2}, // 26
+    {ActionRotation, 5, 3}, // 27
+    {ActionRotation, 6, 1}, // 28
+    {ActionRotation, 6, 2}, // 29
+    {ActionRotation, 6, 3}, // 30
+    {ActionRotation, 7, 1}, // 31
+    {ActionRotation, 7, 2}, // 32
+    {ActionRotation, 7, 3}, // 33
+    {ActionRotation, 8, 1}, // 34
+    {ActionRotation, 8, 2}, // 35
+    {ActionRotation, 8, 3}, // 36
     // 37..72 — Exchange: unordered tile pair (a < b)
-    { ActionExchange, 0, 1 },    // 37
-    { ActionExchange, 0, 2 },    // 38
-    { ActionExchange, 0, 3 },    // 39
-    { ActionExchange, 0, 4 },    // 40
-    { ActionExchange, 0, 5 },    // 41
-    { ActionExchange, 0, 6 },    // 42
-    { ActionExchange, 0, 7 },    // 43
-    { ActionExchange, 0, 8 },    // 44
-    { ActionExchange, 1, 2 },    // 45
-    { ActionExchange, 1, 3 },    // 46
-    { ActionExchange, 1, 4 },    // 47
-    { ActionExchange, 1, 5 },    // 48
-    { ActionExchange, 1, 6 },    // 49
-    { ActionExchange, 1, 7 },    // 50
-    { ActionExchange, 1, 8 },    // 51
-    { ActionExchange, 2, 3 },    // 52
-    { ActionExchange, 2, 4 },    // 53
-    { ActionExchange, 2, 5 },    // 54
-    { ActionExchange, 2, 6 },    // 55
-    { ActionExchange, 2, 7 },    // 56
-    { ActionExchange, 2, 8 },    // 57
-    { ActionExchange, 3, 4 },    // 58
-    { ActionExchange, 3, 5 },    // 59
-    { ActionExchange, 3, 6 },    // 60
-    { ActionExchange, 3, 7 },    // 61
-    { ActionExchange, 3, 8 },    // 62
-    { ActionExchange, 4, 5 },    // 63
-    { ActionExchange, 4, 6 },    // 64
-    { ActionExchange, 4, 7 },    // 65
-    { ActionExchange, 4, 8 },    // 66
-    { ActionExchange, 5, 6 },    // 67
-    { ActionExchange, 5, 7 },    // 68
-    { ActionExchange, 5, 8 },    // 69
-    { ActionExchange, 6, 7 },    // 70
-    { ActionExchange, 6, 8 },    // 71
-    { ActionExchange, 7, 8 },    // 72
+    {ActionExchange, 0, 1}, // 37
+    {ActionExchange, 0, 2}, // 38
+    {ActionExchange, 0, 3}, // 39
+    {ActionExchange, 0, 4}, // 40
+    {ActionExchange, 0, 5}, // 41
+    {ActionExchange, 0, 6}, // 42
+    {ActionExchange, 0, 7}, // 43
+    {ActionExchange, 0, 8}, // 44
+    {ActionExchange, 1, 2}, // 45
+    {ActionExchange, 1, 3}, // 46
+    {ActionExchange, 1, 4}, // 47
+    {ActionExchange, 1, 5}, // 48
+    {ActionExchange, 1, 6}, // 49
+    {ActionExchange, 1, 7}, // 50
+    {ActionExchange, 1, 8}, // 51
+    {ActionExchange, 2, 3}, // 52
+    {ActionExchange, 2, 4}, // 53
+    {ActionExchange, 2, 5}, // 54
+    {ActionExchange, 2, 6}, // 55
+    {ActionExchange, 2, 7}, // 56
+    {ActionExchange, 2, 8}, // 57
+    {ActionExchange, 3, 4}, // 58
+    {ActionExchange, 3, 5}, // 59
+    {ActionExchange, 3, 6}, // 60
+    {ActionExchange, 3, 7}, // 61
+    {ActionExchange, 3, 8}, // 62
+    {ActionExchange, 4, 5}, // 63
+    {ActionExchange, 4, 6}, // 64
+    {ActionExchange, 4, 7}, // 65
+    {ActionExchange, 4, 8}, // 66
+    {ActionExchange, 5, 6}, // 67
+    {ActionExchange, 5, 7}, // 68
+    {ActionExchange, 5, 8}, // 69
+    {ActionExchange, 6, 7}, // 70
+    {ActionExchange, 6, 8}, // 71
+    {ActionExchange, 7, 8}, // 72
     // 73 — Alibi
-    { ActionAlibi, 0, 0 },       // 73
+    {ActionAlibi, 0, 0}, // 73
 };
 #endif
 
@@ -399,7 +428,7 @@ void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b) {
 #ifdef MJP_MOVE_ARITH
     moveDecodeArith(move, action, a, b);
 #else
-    if (move >= MJP_MOVE_COUNT) {  // invalid marker or corruption
+    if (move >= MJP_MOVE_COUNT) { // invalid marker or corruption
         *action = ActionNone;
         *a = 0;
         *b = 0;
@@ -433,34 +462,42 @@ static bool isLegalMoveDecoded(const GameState &state, uint8_t action,
     // prohibition is enforced per-move via rotatedTiles below.
     uint8_t slot = 0xFF;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-        if ((state.tokensUsed >> t) & 1u) continue;
-        if (tokenFace(state.tokenUp, t) == action) { slot = t; break; }
+        if ((state.tokensUsed >> t) & 1u)
+            continue;
+        if (tokenFace(state.tokenUp, t) == action) {
+            slot = t;
+            break;
+        }
     }
-    if (slot == 0xFF) return false;
+    if (slot == 0xFF)
+        return false;
 
     switch (action) {
-        case ActionJoker:
-            // Pass: only Mr Jack may leave the tokens in place. The
-            // move/pass shape itself is canonical (exactly one space).
-            if (targetB == 0 && currentPicker(state) != MrJack) return false;
-            break;
-        case ActionRotation:
-            // Not already rotated this turn (the two Rotation tokens may
-            // not share a tile — rules §5.3).
-            if ((state.rotatedTiles & (uint16_t)(1u << targetA)) != 0)
-                return false;
-            break;
-        default:
-            // MoveX / Exchange / Alibi: shape canonical, nothing
-            // state-dependent left to check.
-            break;
+    case ActionJoker:
+        // Pass: only Mr Jack may leave the tokens in place. The
+        // move/pass shape itself is canonical (exactly one space).
+        if (targetB == 0 && currentPicker(state) != MrJack)
+            return false;
+        break;
+    case ActionRotation:
+        // Not already rotated this turn (the two Rotation tokens may
+        // not share a tile — rules §5.3).
+        if ((state.rotatedTiles & (uint16_t)(1u << targetA)) != 0)
+            return false;
+        break;
+    default:
+        // MoveX / Exchange / Alibi: shape canonical, nothing
+        // state-dependent left to check.
+        break;
     }
-    if (slotOut) *slotOut = slot;
+    if (slotOut)
+        *slotOut = slot;
     return true;
 }
 
 bool isLegalMove(const GameState &state, const Move &move) {
-    if (move >= MJP_MOVE_COUNT) return false;  // not a canonical shape
+    if (move >= MJP_MOVE_COUNT)
+        return false; // not a canonical shape
     uint8_t action, targetA, targetB;
     mjpMoveDecode(move, &action, &targetA, &targetB);
     return isLegalMoveDecoded(state, action, targetA, targetB, nullptr);
@@ -474,7 +511,8 @@ bool isLegalMove(const GameState &state, const Move &move) {
 // `turn` is never advanced here — the appeal for witnesses (step 9) ends the
 // turn, even once all 4 tokens are consumed.
 bool applyMove(GameState *state, const Move &move) {
-    if (move >= MJP_MOVE_COUNT) return false;  // not a canonical shape
+    if (move >= MJP_MOVE_COUNT)
+        return false; // not a canonical shape
     uint8_t action, targetA, targetB;
     mjpMoveDecode(move, &action, &targetA, &targetB);
 
@@ -486,70 +524,69 @@ bool applyMove(GameState *state, const Move &move) {
         return false;
 
     switch (action) {
-        case ActionMoveHolmes:
-        case ActionMoveWatson:
-        case ActionMoveToby:
-            // Move detective targetA by targetB clockwise ring steps.
+    case ActionMoveHolmes:
+    case ActionMoveWatson:
+    case ActionMoveToby:
+        // Move detective targetA by targetB clockwise ring steps.
+        state->detectives[targetA] =
+            (uint8_t)((state->detectives[targetA] + targetB) % RING_POSITIONS);
+        break;
+    case ActionJoker: {
+        // Mr Jack may pass (targetB = 0) — leaving the tokens in place
+        // consumes the token without moving anyone (rules §5.3).
+        if (targetB != 0) {
             state->detectives[targetA] =
                 (uint8_t)((state->detectives[targetA] + targetB) %
                           RING_POSITIONS);
-            break;
-        case ActionJoker: {
-            // Mr Jack may pass (targetB = 0) — leaving the tokens in place
-            // consumes the token without moving anyone (rules §5.3).
-            if (targetB != 0) {
-                state->detectives[targetA] =
-                    (uint8_t)((state->detectives[targetA] + targetB) %
-                              RING_POSITIONS);
-            }
-            break;
         }
-        case ActionRotation:
-            // Rotate the tile clockwise; wallDir is the absolute wall
-            // orientation, so rotation is plain addition mod 4. Mark the
-            // slot rotated so the second Rotation token can't reuse it
-            // (rules §5.3).
-            state->board[targetA].wallDir =
-                (uint8_t)((state->board[targetA].wallDir + targetB) & 3);
-            state->rotatedTiles |= (uint16_t)(1u << targetA);
+        break;
+    }
+    case ActionRotation:
+        // Rotate the tile clockwise; wallDir is the absolute wall
+        // orientation, so rotation is plain addition mod 4. Mark the
+        // slot rotated so the second Rotation token can't reuse it
+        // (rules §5.3).
+        state->board[targetA].wallDir =
+            (uint8_t)((state->board[targetA].wallDir + targetB) & 3);
+        state->rotatedTiles |= (uint16_t)(1u << targetA);
+        break;
+    case ActionExchange:
+        // Swap the two tiles whole — wallDir is absolute, so each
+        // tile keeps its own orientation (rules §5.3, step-1 revision).
+        {
+            Tile tmp = state->board[targetA];
+            state->board[targetA] = state->board[targetB];
+            state->board[targetB] = tmp;
+        }
+        break;
+    case ActionAlibi: {
+        // Draw the next card of the pile. The pile holds exactly the 8
+        // cards the 8 turns can draw (Alibi appears on at most one token
+        // per turn), so it can never run out mid-game; the guard is
+        // defensive only.
+        if (state->deckPos >= DECK_SIZE)
             break;
-        case ActionExchange:
-            // Swap the two tiles whole — wallDir is absolute, so each
-            // tile keeps its own orientation (rules §5.3, step-1 revision).
-            {
-                Tile tmp = state->board[targetA];
-                state->board[targetA] = state->board[targetB];
-                state->board[targetB] = tmp;
-            }
-            break;
-        case ActionAlibi: {
-            // Draw the next card of the pile. The pile holds exactly the 8
-            // cards the 8 turns can draw (Alibi appears on at most one token
-            // per turn), so it can never run out mid-game; the guard is
-            // defensive only.
-            if (state->deckPos >= DECK_SIZE) break;
-            uint8_t card = state->deck[state->deckPos];
-            state->deckPos++;
-            if (currentPicker(*state) == Investigator) {
-                // Flip the drawn suspect's tile to its Empty side if it is
-                // still face-up (rules §5.3). Flip = identity: wallDir stays.
-                for (uint8_t s = 0; s < TILE_COUNT; s++) {
-                    if (state->board[s].suspect == card &&
-                        state->board[s].suspectUp != 0) {
-                        state->board[s].suspectUp = 0;
-                        break;
-                    }
+        uint8_t card = state->deck[state->deckPos];
+        state->deckPos++;
+        if (currentPicker(*state) == Investigator) {
+            // Flip the drawn suspect's tile to its Empty side if it is
+            // still face-up (rules §5.3). Flip = identity: wallDir stays.
+            for (uint8_t s = 0; s < TILE_COUNT; s++) {
+                if (state->board[s].suspect == card &&
+                    state->board[s].suspectUp != 0) {
+                    state->board[s].suspectUp = 0;
+                    break;
                 }
-            } else {
-                // Mr Jack: mentally add the card's hourglasses (§5.3).
-                state->hourglasses +=
-                    pgm_read_byte(&ALIBI_HOURLASSES[card]);
             }
-            break;
+        } else {
+            // Mr Jack: mentally add the card's hourglasses (§5.3).
+            state->hourglasses += pgm_read_byte(&ALIBI_HOURLASSES[card]);
         }
-        default:
-            // Unreachable — isLegalMove already rejected it.
-            return false;
+        break;
+    }
+    default:
+        // Unreachable — isLegalMove already rejected it.
+        return false;
     }
 
     state->tokensUsed |= (uint16_t)(1u << slot);
@@ -567,13 +604,17 @@ bool applyMove(GameState *state, const Move &move) {
 //   pos 9..11: left of the rows, look E at slot 6, 3, 0
 static void ringLook(uint8_t pos, uint8_t *slot, uint8_t *dir) {
     if (pos < 3) {
-        *slot = pos;        *dir = 2;  // S — top row
+        *slot = pos;
+        *dir = 2; // S — top row
     } else if (pos < 6) {
-        *slot = (uint8_t)(2 + 3 * (pos - 3));  *dir = 3;  // W — right col
+        *slot = (uint8_t)(2 + 3 * (pos - 3));
+        *dir = 3; // W — right col
     } else if (pos < 9) {
-        *slot = (uint8_t)(8 - (pos - 6));  *dir = 0;  // N — bottom row
+        *slot = (uint8_t)(8 - (pos - 6));
+        *dir = 0; // N — bottom row
     } else {
-        *slot = (uint8_t)(6 - 3 * (pos - 9));  *dir = 1;  // E — left col
+        *slot = (uint8_t)(6 - 3 * (pos - 9));
+        *dir = 1; // E — left col
     }
 }
 
@@ -592,14 +633,17 @@ static uint16_t detectiveLos(const GameState &state, uint8_t d) {
     // instead of `1u << x`: AVR has no barrel shifter — a variable shift
     // compiles to a loop of adds (see progmem.h).
     uint8_t bit = (uint8_t)pgm_read_word(&SLOT_BIT[dir ^ 2]);
-    if ((tileStreetMask(state.board[slot]) & bit) == 0) return 0;
+    if ((tileStreetMask(state.board[slot]) & bit) == 0)
+        return 0;
     uint16_t mask = pgm_read_word(&SLOT_BIT[slot]);
     // Up to two more areas: the street continues only while the facing
     // edge between consecutive tiles is open on both sides.
     for (uint8_t step = 0; step < 2; step++) {
         uint8_t next = neighbourSlot(slot, dir);
-        if (next == 0xFF) break;  // board edge
-        if (!edgeOpenDir(state, slot, next, dir)) break;  // wall ahead
+        if (next == 0xFF)
+            break; // board edge
+        if (!edgeOpenDir(state, slot, next, dir))
+            break; // wall ahead
         slot = next;
         mask |= pgm_read_word(&SLOT_BIT[slot]);
     }
@@ -626,7 +670,7 @@ bool isJackVisible(const GameState &state) {
             return (mask & (uint16_t)(1u << s)) != 0;
         }
     }
-    return false;  // unreachable: jackIdentity is always on the board
+    return false; // unreachable: jackIdentity is always on the board
 }
 
 // --- Plan step 9: Appeal for Witnesses (rules §6) ---------------------------
@@ -641,7 +685,8 @@ bool isJackVisible(const GameState &state) {
 uint8_t countUpSuspects(const GameState &state) {
     uint8_t n = 0;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
-        if (state.board[s].suspectUp != 0) n++;
+        if (state.board[s].suspectUp != 0)
+            n++;
     }
     return n;
 }
@@ -685,7 +730,8 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     if (state->turn & 1) {
         uint8_t up = 0;
         for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-            if (nextRandom(state) & 1) up |= (uint8_t)(1u << t);
+            if (nextRandom(state) & 1)
+                up |= (uint8_t)(1u << t);
         }
         state->tokenUp = up;
     } else {
@@ -703,7 +749,8 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
                      countUpSuspects(*state) <= 1;
     if (state->turn <= MAX_TURNS && bothGoals) {
         if (state->continuing) {
-            if (jackVisible) state->continuing = 0;  // resolved: he won
+            if (jackVisible)
+                state->continuing = 0; // resolved: he won
             // else: the continuation holds until a later visible appeal
         } else {
             state->continuing = 1;
@@ -720,10 +767,12 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
 // turn before turn 8 keeps the game going (the `continuing` bit, set by
 // appealForWitnesses) until a later appeal sees Mr Jack or turn 8 ends.
 bool gameFinished(const GameState &state) {
-    if (state.turn > MAX_TURNS) return true;  // turn 8 is over
+    if (state.turn > MAX_TURNS)
+        return true; // turn 8 is over
     bool h6 = state.hourglasses >= JACK_GOAL_HOURLASSES;
     bool s1 = countUpSuspects(state) <= 1;
-    if (s1 && h6) return !state.continuing;  // §8: pending? then not over
+    if (s1 && h6)
+        return !state.continuing; // §8: pending? then not over
     return s1 || h6;
 }
 
@@ -744,12 +793,13 @@ Player winner(const GameState &state) {
             bool h6 = state.hourglasses >= JACK_GOAL_HOURLASSES;
             return (h6 && !state.jackSeen) ? MrJack : Investigator;
         }
-        return MrJack;  // six hourglasses, or unseen until the end (§8)
+        return MrJack; // six hourglasses, or unseen until the end (§8)
     }
     // Ended before turn 8: either the one-suspect goal (plain win, or the
     // §8 continuation resolved by a later visible appeal) or the six
     // hourglasses.
-    if (s1) return Investigator;
+    if (s1)
+        return Investigator;
     return MrJack;
 }
 
