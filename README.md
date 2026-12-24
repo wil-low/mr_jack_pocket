@@ -11,7 +11,7 @@ to stay unseen.
 |  |  |  |
 |-|-|-|
 | ![screenshot](screenshots/MJP.2026-12-20-20-46-06.png) | ![screenshot](screenshots/MJP.2026-12-20-20-46-20.png) | ![screenshot](screenshots/MJP.2026-12-20-20-47-02.png) |
-| ![screenshot](screenshots/MJP.2026-12-20-20-47-50.png) | ![screenshot](screenshots/MJP.2026-12-20-20-48-16.png) | ![screenshot](screenshots/MJP.2026-12-20-20-48-24.png) |
+| ![screenshot](screenshots/MJP.2026-12-24-23-07-57.png) | ![screenshot](screenshots/MJP.2026-12-20-20-48-16.png) | ![screenshot](screenshots/MJP.2026-12-20-20-48-24.png) |
 
 - Original game: <https://boardgamegeek.com/boardgame/72287/mr-jack-pocket>
 - Rules: [doc/rules.md](doc/rules.md)
