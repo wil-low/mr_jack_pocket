@@ -171,6 +171,10 @@ no-logs device AIBATTLE at LEVEL=7 covers the functional pass only).
 day): the flip happens at bc4061a — before it the Investigator's mirror
   strength was inflated by the omniscient-appeal leak (~40% Jack →
   ~55–60% Inv); after it the honest numbers hold at ~72.6% Jack.
+  Coefficient equalization was tried 2026-12-25 and REJECTED: a flat
+  shield table evens the mirror (~53% Jack) but costs ~25 points of
+  direct-play strength (37.6% vs shipped in cross-play); no weight set is
+  both strong and even (doc/ai-matrix-results.md, flat-shield entry).
 - Mr. Jack's seat improved with the rework: vs random 24/32 (L1), 30/32
   (L2), 26/32 (L3), 28/32 (L4); vs an equal/weaker Investigator seat he
   wins the ladders too (e.g. L2-Jack 18/32 vs L1).

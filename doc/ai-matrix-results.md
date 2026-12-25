@@ -1012,3 +1012,52 @@ reference AI/human sample behind that number.
 **Verification:** all seven trees built clean (no warnings); 3,500 mirror
 games, 0 timeouts. Not measured: a second seed batch (the 12σ jump needs
 none); L2/L3 mirror per commit.
+
+## 2026-12-25 — Mirror-equalization experiment: flat shield evens the mirror but costs strength — NOT adopted
+
+**Question:** can eval coefficients return the AI battle to roughly even
+(designer's ~52% Inspector), keeping the mandatory no-peek fixes? Method:
+CEM over the five scalars with the mirror objective (both seats on the
+candidate weights, jack ≈ 50%), via a mirror-mode build of
+`tests/ai_tune.cpp` (`-DMJP_EVAL_TUNABLE`, /tmp only — nothing committed),
+1024 games per evaluation, tuning seeds 1000+, held-out validation on
+5000+/20000+/40000+/60000+.
+
+**Results:**
+
+- Convex shield (shipped shape), two CEM passes (narrow + wide ranges,
+  pop 12–16, 15 iters): best 68.6–70.1% Jack on tuning seeds, 70.4–73.1%
+  on holdout. **No scalar tuning equalizes the convex mirror.**
+- Shield-shape probe (elite scalars 145/7/27/1/6, 1024 g): shipped convex
+  68.6%, gentle convex 69.2%, step 62.1%, tiny slope (25→33) 58.4%,
+  **flat 52.9%**. Flat is invariant to level (constant offset — flat-25
+  and flat-85 identical; a constant added to every leaf cannot change
+  minimax ordering). Any positive slope restores most of Jack's edge; the
+  cliff is exactly at flatness. (A decreasing shield reached 46.4% but is
+  semantically backwards — Jack's tree would value states favoring the
+  Investigator — rejected.)
+- Flat-shield CEM (shield pinned at 25): best scalars 141/6/34/0/2 —
+  tuning 50.9%, holdout 52.4/53.1/54.5/53.2% (pooled 53.3% over 4,096
+  games). Mirrors the designer's ~52% benchmark.
+- **The cost:** the flat-shield candidate loses to the shipped AI in
+  direct cross-play 37.6% (2,048 g, seeds 60000+: 23.1% as Investigator,
+  52.1% as Mr Jack). Isolating the shape (shipped scalars + flat shield):
+  same 37.6% — the shield shape, not the scalars, carries both effects.
+  A strength-targeted CEM under the flat shield caps at 38.6% cross-play
+  (mirror still ~53%): **no weight set is both strong and even.**
+- Sanity: flat candidate still beats random at L4 (31/32 Inv, 29/32 Jack;
+  Jack 95/100 at 100 g).
+
+**Reading:** the convex shield's suspect-count pricing is the dominant
+eval coefficient of Jack's mirror edge — flattening it cancels the
+structural claim-knowledge advantage (+44 pts, mechanism entry above) by
+weakening both seats' endgame pricing, not by balancing them. Equal AI
+battle is achievable only by giving up ~25 points of direct-play strength.
+
+**Decision (user): keep the shipped convex shield and scalars.** The AI
+battle stays Jack-favored (~72.6%); the honest post-no-peek numbers stand.
+Nothing in the tree changed — all builds above were /tmp diagnostics.
+
+**Verification:** 0 timeouts in every run (~30k games total). Not
+measured: human-play quality of the flat variant beyond the cross-match
+(not adopted regardless); L2/L3 mirror under the flat shield.
