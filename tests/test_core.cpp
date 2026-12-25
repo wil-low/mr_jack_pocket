@@ -1,7 +1,7 @@
 // Host-side tests for core.cpp — one section per implemented plan step,
 // cross-referenced to doc/rules.md. Built and run by tests/run.sh.
-#include "core.h"
 #include "ai.h"
+#include "core.h"
 #include "progmem.h"
 
 #include <cstdio>
@@ -9,14 +9,13 @@
 static int failures = 0;
 static int checks = 0;
 
-#define CHECK(cond)                                        \
-    do {                                                   \
-        checks++;                                          \
-        if (!(cond)) {                                     \
-            failures++;                                    \
-            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, \
-                   #cond);                                 \
-        }                                                  \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        checks++;                                                              \
+        if (!(cond)) {                                                         \
+            failures++;                                                        \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);             \
+        }                                                                      \
     } while (0)
 
 static Move mv(uint8_t action, uint8_t a = 0, uint8_t b = 0) {
@@ -29,7 +28,7 @@ static Move mv(uint8_t action, uint8_t a = 0, uint8_t b = 0) {
 // MoveToby, Exchange, Joker.
 static void test_isLegalMove() {
     GameState s;
-    initGame(&s, 42);  // turn 1, tokensUsed 0, odd turn -> starter Investigator
+    initGame(&s, 42); // turn 1, tokensUsed 0, odd turn -> starter Investigator
 
     // Token faces up and consumption.
     s.tokenUp = 0;
@@ -46,42 +45,42 @@ static void test_isLegalMove() {
     CHECK(isLegalMove(s, mv(ActionRotation, 4, 3)));
     CHECK(!isLegalMove(s, mv(ActionRotation, 4, 0)));
     CHECK(!isLegalMove(s, mv(ActionRotation, 4, 4)));
-    CHECK(!isLegalMove(s, mv(ActionRotation, 9, 1)));  // off board
+    CHECK(!isLegalMove(s, mv(ActionRotation, 9, 1))); // off board
     s.rotatedTiles = (uint16_t)(1u << 4);
-    CHECK(!isLegalMove(s, mv(ActionRotation, 4, 1)));  // same tile twice
+    CHECK(!isLegalMove(s, mv(ActionRotation, 4, 1))); // same tile twice
     s.rotatedTiles = 0;
 
     // Joker pass belongs to Mr. Jack only (§5.3). Pick order: starter,
     // other, other, starter (§5.1 odd / §5.2 even).
-    s.tokenUp = 0xF;  // slot3 = Joker, slots 0-2 free
-    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 0)));  // pick #0 = Investigator
-    s.tokensUsed = 0b0100;  // pick #1 = MrJack
+    s.tokenUp = 0xF; // slot3 = Joker, slots 0-2 free
+    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 0))); // pick #0 = Investigator
+    s.tokensUsed = 0b0100;                         // pick #1 = MrJack
     CHECK(isLegalMove(s, mv(ActionJoker, 1, 0)));
-    s.tokensUsed = 0b0101;  // pick #2 = MrJack
+    s.tokensUsed = 0b0101; // pick #2 = MrJack
     CHECK(isLegalMove(s, mv(ActionJoker, 1, 0)));
-    s.tokensUsed = 0b0111;  // pick #3 = Investigator
-    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 0)));  // pass: Investigator's pick
-    CHECK(isLegalMove(s, mv(ActionJoker, 1, 1)));   // 1 step: anyone
-    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 2)));  // exactly 1 space (§5.3)
-    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 3)));  // 3 steps
-    CHECK(!isLegalMove(s, mv(ActionJoker, 3, 1)));  // bad detective id
-    s.turn = 2;  // even turn: starter MrJack
-    s.tokensUsed = 0b0111;  // pick #3 = MrJack
+    s.tokensUsed = 0b0111;                         // pick #3 = Investigator
+    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 0))); // pass: Investigator's pick
+    CHECK(isLegalMove(s, mv(ActionJoker, 1, 1)));  // 1 step: anyone
+    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 2))); // exactly 1 space (§5.3)
+    CHECK(!isLegalMove(s, mv(ActionJoker, 1, 3))); // 3 steps
+    CHECK(!isLegalMove(s, mv(ActionJoker, 3, 1))); // bad detective id
+    s.turn = 2;                                    // even turn: starter MrJack
+    s.tokensUsed = 0b0111;                         // pick #3 = MrJack
     CHECK(isLegalMove(s, mv(ActionJoker, 1, 0)));
     s.turn = 1;
 
     // Exchange: two distinct on-board slots (§5.3).
     s.tokensUsed = 0;
     s.tokenUp = 0;
-    CHECK(!isLegalMove(s, mv(ActionExchange, 1, 2)));  // face not up
-    s.tokenUp = 0b0100;  // slot2 = Exchange
+    CHECK(!isLegalMove(s, mv(ActionExchange, 1, 2))); // face not up
+    s.tokenUp = 0b0100;                               // slot2 = Exchange
     CHECK(isLegalMove(s, mv(ActionExchange, 3, 4)));
-    CHECK(!isLegalMove(s, mv(ActionExchange, 3, 3)));  // same slot
-    CHECK(!isLegalMove(s, mv(ActionExchange, 3, 9)));  // off board
+    CHECK(!isLegalMove(s, mv(ActionExchange, 3, 3))); // same slot
+    CHECK(!isLegalMove(s, mv(ActionExchange, 3, 9))); // off board
 
     // Alibi: no targets (§5.3).
     s.tokensUsed = 0;
-    s.tokenUp = 0b0001;  // slot0 = Alibi
+    s.tokenUp = 0b0001; // slot0 = Alibi
     CHECK(isLegalMove(s, mv(ActionAlibi)));
     CHECK(!isLegalMove(s, mv(ActionAlibi, 1, 0)));
 
@@ -103,10 +102,12 @@ static bool sameState(const GameState &a, const GameState &b) {
         return false;
     }
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-        if (a.detectives[d] != b.detectives[d]) return false;
+        if (a.detectives[d] != b.detectives[d])
+            return false;
     }
     for (uint8_t i = 0; i < DECK_SIZE; i++) {
-        if (a.deck[i] != b.deck[i]) return false;
+        if (a.deck[i] != b.deck[i])
+            return false;
     }
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         if (a.board[i].suspect != b.board[i].suspect ||
@@ -121,24 +122,24 @@ static bool sameState(const GameState &a, const GameState &b) {
 // --- Step 7: applyMove ------------------------------------------------------
 static void test_applyMove() {
     GameState s;
-    initGame(&s, 42);  // turn 1, odd -> pick #0 Investigator
+    initGame(&s, 42); // turn 1, odd -> pick #0 Investigator
 
     // Invalid move: state untouched, false returned.
     s.tokenUp = 0;
     GameState before = s;
-    CHECK(!applyMove(&s, mv(ActionMoveToby, 2, 1)));  // face not up
+    CHECK(!applyMove(&s, mv(ActionMoveToby, 2, 1)));   // face not up
     CHECK(!applyMove(&s, mv(ActionMoveHolmes, 0, 3))); // 3 steps
-    CHECK(!applyMove(&s, mv(ActionJoker, 1, 0)));      // face not up (tokenUp=0)
+    CHECK(!applyMove(&s, mv(ActionJoker, 1, 0))); // face not up (tokenUp=0)
     CHECK(sameState(s, before));
 
     // Detective move: Watson 2 clockwise steps (ring wraps at 12).
-    s.tokenUp = 0;  // slot 1 = MoveWatson
-    s.tokensUsed = 0b0001;  // pick #1 = MrJack
-    CHECK(s.detectives[Watson] == RING_SETUP[Watson]);  // 3
+    s.tokenUp = 0;                                     // slot 1 = MoveWatson
+    s.tokensUsed = 0b0001;                             // pick #1 = MrJack
+    CHECK(s.detectives[Watson] == RING_SETUP[Watson]); // 3
     CHECK(applyMove(&s, mv(ActionMoveWatson, Watson, 2)));
     CHECK(s.detectives[Watson] == 5);
     CHECK(s.tokensUsed == 0b0011);
-    CHECK(s.turn == 1);  // applyMove never advances the turn
+    CHECK(s.turn == 1); // applyMove never advances the turn
 
     // Ring wraparound: Holmes at 11 + 2 -> 1.
     s.tokensUsed = 0;
@@ -148,20 +149,20 @@ static void test_applyMove() {
 
     // Joker move + pass (Mr. Jack's pick, tokenUp=0xF -> slot 3 = Joker).
     s.tokenUp = 0xF;
-    s.tokensUsed = 0b0001;  // pick #1 = MrJack
-    CHECK(s.detectives[Toby] == RING_SETUP[Toby]);  // 7
+    s.tokensUsed = 0b0001;                         // pick #1 = MrJack
+    CHECK(s.detectives[Toby] == RING_SETUP[Toby]); // 7
     CHECK(applyMove(&s, mv(ActionJoker, Toby, 1)));
     CHECK(s.detectives[Toby] == 8);
     CHECK(s.tokensUsed == 0b1001);
 
     s.tokenUp = 0xF;
     s.tokensUsed = 0b0001;
-    CHECK(applyMove(&s, mv(ActionJoker, Toby, 0)));  // pass: no move
-    CHECK(s.detectives[Toby] == 8);  // unchanged
+    CHECK(applyMove(&s, mv(ActionJoker, Toby, 0))); // pass: no move
+    CHECK(s.detectives[Toby] == 8);                 // unchanged
     CHECK(s.tokensUsed == 0b1001);
 
     // Rotation: wallDir += turns mod 4, slot marked rotated (§5.3).
-    s.tokenUp = 0;  // slot 2 = Rotation
+    s.tokenUp = 0; // slot 2 = Rotation
     s.tokensUsed = 0;
     uint8_t oldWall = s.board[5].wallDir;
     CHECK(applyMove(&s, mv(ActionRotation, 5, 2)));
@@ -174,48 +175,50 @@ static void test_applyMove() {
     s.rotatedTiles = 0;
 
     // Exchange: tiles swap whole, each keeps its own orientation.
-    s.tokenUp = 0b0100;  // slot 2 = Exchange
+    s.tokenUp = 0b0100; // slot 2 = Exchange
     s.tokensUsed = 0;
     Tile t1 = s.board[1], t3 = s.board[3];
     CHECK(applyMove(&s, mv(ActionExchange, 1, 3)));
-    CHECK(s.board[1].suspect == t3.suspect && s.board[1].wallDir == t3.wallDir &&
+    CHECK(s.board[1].suspect == t3.suspect &&
+          s.board[1].wallDir == t3.wallDir &&
           s.board[1].suspectUp == t3.suspectUp);
-    CHECK(s.board[3].suspect == t1.suspect && s.board[3].wallDir == t1.wallDir &&
+    CHECK(s.board[3].suspect == t1.suspect &&
+          s.board[3].wallDir == t1.wallDir &&
           s.board[3].suspectUp == t1.suspectUp);
     CHECK(s.tokensUsed == 0b0100);
 
     // Alibi, Investigator pick: draw a card, flip that suspect's tile,
     // hourglasses untouched (rules §5.3).
     s.tokenUp = 0xF;  // slot 0 = Alibi
-    s.tokensUsed = 0;  // pick #0 = Investigator
+    s.tokensUsed = 0; // pick #0 = Investigator
     uint8_t card = s.deck[s.deckPos];
     CHECK(card < DECK_SIZE);
     CHECK(applyMove(&s, mv(ActionAlibi)));
-    CHECK(s.deckPos == 2);  // card drawn, pile shrank
+    CHECK(s.deckPos == 2); // card drawn, pile shrank
     CHECK(s.hourglasses == 0);
     bool flipped = false;
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         if (s.board[i].suspect == card) {
-            CHECK(s.board[i].suspectUp == 0);  // flipped to Empty
+            CHECK(s.board[i].suspectUp == 0); // flipped to Empty
             flipped = true;
         } else {
             CHECK(s.board[i].suspectUp == 1);
         }
     }
-    CHECK(flipped);  // all 9 suspects start face-up
+    CHECK(flipped); // all 9 suspects start face-up
 
     // Alibi, Mr. Jack pick: hourglasses += card value, no tile flips.
     // (Consume slot 1, NOT slot 0 — with tokenUp=0xF slot 0 is the Alibi.)
     GameState s2;
     initGame(&s2, 42);
     s2.tokenUp = 0xF;
-    s2.tokensUsed = 0b0010;  // pick #1 = MrJack, slot 0 still free
+    s2.tokensUsed = 0b0010; // pick #1 = MrJack, slot 0 still free
     card = s2.deck[s2.deckPos];
     CHECK(applyMove(&s2, mv(ActionAlibi)));
     CHECK(s2.deckPos == 2);
     CHECK(s2.hourglasses == pgm_read_byte(&ALIBI_HOURLASSES[card]));
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
-        CHECK(s2.board[i].suspectUp == 1);  // nobody flips
+        CHECK(s2.board[i].suspectUp == 1); // nobody flips
     }
 
     // Fourth token consumed: Manhunt over, nothing legal, turn still 1
@@ -276,25 +279,28 @@ static void test_ringLookTable() {
         CHECK(pgm_read_byte(&RING_LOOK_DIR[pos]) == dir);
         if (pgm_read_byte(&RING_LOOK_SLOT[pos]) != slot ||
             pgm_read_byte(&RING_LOOK_DIR[pos]) != dir) {
-            printf("  ringLookTable pos %u: table (%u,%u) vs ringLook (%u,%u)\n",
-                   pos, pgm_read_byte(&RING_LOOK_SLOT[pos]),
-                   pgm_read_byte(&RING_LOOK_DIR[pos]), slot, dir);
+            printf(
+                "  ringLookTable pos %u: table (%u,%u) vs ringLook (%u,%u)\n",
+                pos, pgm_read_byte(&RING_LOOK_SLOT[pos]),
+                pgm_read_byte(&RING_LOOK_DIR[pos]), slot, dir);
         }
     }
     for (uint8_t ringPos = 0; ringPos < RING_POSITIONS; ringPos++) {
         for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
             uint8_t best = 0xFF;
             for (uint8_t p = 0; p < RING_POSITIONS; p++) {
-                if (pgm_read_byte(&RING_LOOK_SLOT[p]) != slot) continue;
+                if (pgm_read_byte(&RING_LOOK_SLOT[p]) != slot)
+                    continue;
                 uint8_t steps =
                     (uint8_t)((p + RING_POSITIONS - ringPos) % RING_POSITIONS);
-                if (steps < best) best = steps;
+                if (steps < best)
+                    best = steps;
             }
             CHECK(pgm_read_byte(&MIN_RING_STEPS[ringPos][slot]) == best);
             if (pgm_read_byte(&MIN_RING_STEPS[ringPos][slot]) != best) {
-                printf("  minRingSteps [%u][%u]: table %u vs scan %u\n", ringPos,
-                       slot, pgm_read_byte(&MIN_RING_STEPS[ringPos][slot]),
-                       best);
+                printf("  minRingSteps [%u][%u]: table %u vs scan %u\n",
+                       ringPos, slot,
+                       pgm_read_byte(&MIN_RING_STEPS[ringPos][slot]), best);
             }
         }
     }
@@ -311,18 +317,18 @@ static void test_visibleSuspects() {
     //   pos 9/10/11: E at slots 6/3/0 -> rows {t, t+1, t+2}
     fixtureOpen(s);
     const uint16_t want[12] = {
-        BIT(0) | BIT(3) | BIT(6),  //  0: col 0
-        BIT(1) | BIT(4) | BIT(7),  //  1: col 1
-        BIT(2) | BIT(5) | BIT(8),  //  2: col 2
-        BIT(0) | BIT(1) | BIT(2),  //  3: row 0 (from slot 2 westwards)
-        BIT(3) | BIT(4) | BIT(5),  //  4: row 1
-        BIT(6) | BIT(7) | BIT(8),  //  5: row 2
-        BIT(2) | BIT(5) | BIT(8),  //  6: col 2 (from slot 8 northwards)
-        BIT(1) | BIT(4) | BIT(7),  //  7: col 1
-        BIT(0) | BIT(3) | BIT(6),  //  8: col 0
-        BIT(6) | BIT(7) | BIT(8),  //  9: row 2 (from slot 6 eastwards)
-        BIT(3) | BIT(4) | BIT(5),  // 10: row 1
-        BIT(0) | BIT(1) | BIT(2),  // 11: row 0
+        BIT(0) | BIT(3) | BIT(6), //  0: col 0
+        BIT(1) | BIT(4) | BIT(7), //  1: col 1
+        BIT(2) | BIT(5) | BIT(8), //  2: col 2
+        BIT(0) | BIT(1) | BIT(2), //  3: row 0 (from slot 2 westwards)
+        BIT(3) | BIT(4) | BIT(5), //  4: row 1
+        BIT(6) | BIT(7) | BIT(8), //  5: row 2
+        BIT(2) | BIT(5) | BIT(8), //  6: col 2 (from slot 8 northwards)
+        BIT(1) | BIT(4) | BIT(7), //  7: col 1
+        BIT(0) | BIT(3) | BIT(6), //  8: col 0
+        BIT(6) | BIT(7) | BIT(8), //  9: row 2 (from slot 6 eastwards)
+        BIT(3) | BIT(4) | BIT(5), // 10: row 1
+        BIT(0) | BIT(1) | BIT(2), // 11: row 0
     };
     for (uint8_t pos = 0; pos < RING_POSITIONS; pos++) {
         s.detectives[Holmes] = pos;
@@ -331,8 +337,8 @@ static void test_visibleSuspects() {
         uint16_t got = visibleSuspects(s);
         CHECK(got == want[pos]);
         if (got != want[pos]) {
-            printf("  ringLook pos %u: got %03x want %03x\n",
-                   pos, got, want[pos]);
+            printf("  ringLook pos %u: got %03x want %03x\n", pos, got,
+                   want[pos]);
         }
     }
 
@@ -345,8 +351,7 @@ static void test_visibleSuspects() {
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 3;
     s.detectives[Toby] = 6;
-    CHECK(visibleSuspects(s) == (uint16_t)(BIT(0) | BIT(1) | BIT(2) |
-                                           BIT(8)));
+    CHECK(visibleSuspects(s) == (uint16_t)(BIT(0) | BIT(1) | BIT(2) | BIT(8)));
 
     // Crossing exception (rules §1 note): N-walled board except slot 0
     // (S wall: near side N open). Holmes at 0 sees slot 0, but 0->3 is
@@ -355,12 +360,12 @@ static void test_visibleSuspects() {
     // to suspect #2's Empty side makes it a crossing (all sides open), so
     // Holmes' run extends to {0,3} (3->6 still closed by slot 6's N wall).
     fixture(s, 0);
-    s.board[0].wallDir = 1;  // E wall: N/S/W open
+    s.board[0].wallDir = 1; // E wall: N/S/W open
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 1;
     s.detectives[Toby] = 2;
     CHECK(visibleSuspects(s) == BIT(0));
-    s.board[3].suspect = CROSSING_SUSPECT;  // slot 3 is the crossing tile
+    s.board[3].suspect = CROSSING_SUSPECT; // slot 3 is the crossing tile
     s.board[3].suspectUp = 0;
     CHECK(visibleSuspects(s) == (uint16_t)(BIT(0) | BIT(3)));
 }
@@ -373,11 +378,11 @@ static void test_isJackVisible() {
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 3;
     s.detectives[Toby] = 6;
-    s.jackIdentity = 1;  // slot 1 in LOS
+    s.jackIdentity = 1; // slot 1 in LOS
     CHECK(isJackVisible(s));
-    s.jackIdentity = 8;  // slot 8 in LOS (Toby)
+    s.jackIdentity = 8; // slot 8 in LOS (Toby)
     CHECK(isJackVisible(s));
-    s.jackIdentity = 4;  // slot 4 out of LOS
+    s.jackIdentity = 4; // slot 4 out of LOS
     CHECK(!isJackVisible(s));
     // A flipped tile is still seen — LOS is geometry, not face state.
     s.jackIdentity = 0;
@@ -409,7 +414,7 @@ static void test_appealForWitnesses() {
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         bool wantUp = (los & BIT(i)) == 0;
         CHECK(s.board[i].suspectUp == (uint8_t)wantUp);
-        CHECK(s.board[i].wallDir == 0);  // flip = identity
+        CHECK(s.board[i].wallDir == 0); // flip = identity
         CHECK(s.board[i].suspect == i);
     }
     CHECK(s.hourglasses == 3 + TURN_TOKEN_HOURLASSES);
@@ -434,14 +439,14 @@ static void test_appealForWitnesses() {
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         CHECK(v.board[i].suspectUp == (uint8_t)((los & BIT(i)) != 0));
     }
-    CHECK(v.hourglasses == 5);  // Investigator deprived Jack of the token
-    CHECK(v.hourglassesSeen == 2);  // ... and the public part stays put
+    CHECK(v.hourglasses == 5);     // Investigator deprived Jack of the token
+    CHECK(v.hourglassesSeen == 2); // ... and the public part stays put
 
     // Turn 2 -> 3 (odd): tokens re-thrown, not flipped (§5.1).
     uint32_t rngBefore = s.rng;
     appealForWitnesses(&s, false);
     CHECK(s.turn == 3);
-    CHECK(s.rng != rngBefore);  // the throw consumed randomness
+    CHECK(s.rng != rngBefore); // the throw consumed randomness
     // (tokenUp itself may coincidentally equal the old value — the
     // re-throw is random, so only the RNG advance is checkable here)
     // After the re-throw nothing is legal-locked: bookkeeping reset.
@@ -454,11 +459,11 @@ static void test_appealForWitnesses() {
     f.detectives[Holmes] = 0;
     f.detectives[Watson] = 3;
     f.detectives[Toby] = 6;
-    f.board[1].suspectUp = 0;  // pre-flipped, and in LOS
-    appealForWitnesses(&f, true);   // visible: flips out-of-LOS, 1 untouched
+    f.board[1].suspectUp = 0;     // pre-flipped, and in LOS
+    appealForWitnesses(&f, true); // visible: flips out-of-LOS, 1 untouched
     CHECK(f.board[1].suspectUp == 0);
     CHECK(f.board[1].wallDir == 0);
-    appealForWitnesses(&f, false);  // not visible: in LOS, but already down
+    appealForWitnesses(&f, false); // not visible: in LOS, but already down
     CHECK(f.board[1].suspectUp == 0);
 
     // Turn 8 appeal advances past MAX_TURNS; game-over detection itself
@@ -490,9 +495,9 @@ static void fixtureLos(GameState &s) {
 static void test_winDetection() {
     GameState s;
     initGame(&s, 42);
-    CHECK(!gameFinished(s));                 // fresh game: nobody won
+    CHECK(!gameFinished(s)); // fresh game: nobody won
     CHECK(s.jackSeen == 0 && s.continuing == 0);
-    CHECK(sizeof(GameState) == 36);          // compact POD for AI snapshots
+    CHECK(sizeof(GameState) == 36); // compact POD for AI snapshots
 
     // Six hourglasses while suspects remain -> Mr. Jack (§7).
     GameState j;
@@ -504,7 +509,8 @@ static void test_winDetection() {
     // One suspect, no hourglasses -> Investigator (§7), before turn 8.
     GameState g;
     initGame(&g, 42);
-    for (uint8_t i = 1; i < TILE_COUNT; i++) g.board[i].suspectUp = 0;
+    for (uint8_t i = 1; i < TILE_COUNT; i++)
+        g.board[i].suspectUp = 0;
     CHECK(gameFinished(g));
     CHECK(winner(g) == Investigator);
 
@@ -516,7 +522,7 @@ static void test_winDetection() {
         m.board[i].suspectUp = (i == 0 || i == 1 || i == 2 || i == 8);
     }
     m.hourglasses = 0;
-    appealForWitnesses(&m, false);   // flips 0,1,2 -> slot 8 remains
+    appealForWitnesses(&m, false); // flips 0,1,2 -> slot 8 remains
     CHECK(m.turn == 2);
     CHECK(gameFinished(m));
     CHECK(winner(m) == Investigator);
@@ -532,16 +538,16 @@ static void test_winDetection() {
         c.board[i].suspectUp = (i <= 2 || i == 5);
     }
     c.hourglasses = 5;
-    appealForWitnesses(&c, false);   // +1 hourglass, flips 0,1,2
+    appealForWitnesses(&c, false); // +1 hourglass, flips 0,1,2
     CHECK(c.hourglasses == 6);
     CHECK(c.turn == 2);
     CHECK(c.continuing == 1);
-    CHECK(!gameFinished(c));         // §8: the game continues
-    appealForWitnesses(&c, false);   // still unseen -> continuation holds
+    CHECK(!gameFinished(c));       // §8: the game continues
+    appealForWitnesses(&c, false); // still unseen -> continuation holds
     CHECK(c.continuing == 1);
     CHECK(c.hourglasses == 7);
     CHECK(!gameFinished(c));
-    appealForWitnesses(&c, true);    // seen later -> Investigator wins
+    appealForWitnesses(&c, true); // seen later -> Investigator wins
     CHECK(c.continuing == 0);
     CHECK(gameFinished(c));
     CHECK(winner(c) == Investigator);
@@ -555,18 +561,18 @@ static void test_winDetection() {
     fixtureLos(a);
     uint8_t val = pgm_read_byte(&ALIBI_HOURLASSES[a.deck[a.deckPos]]);
     a.hourglasses = (uint8_t)(JACK_GOAL_HOURLASSES - val);
-    a.tokenUp = 0xF;                 // slot0 Alibi, slot1 MoveToby, ...
+    a.tokenUp = 0xF; // slot0 Alibi, slot1 MoveToby, ...
     a.tokensUsed = 0;
-    CHECK(applyMove(&a, mv(ActionMoveToby, Toby, 1)));  // pick #0 Invest.
-    CHECK(applyMove(&a, mv(ActionAlibi)));              // pick #1 MrJack
+    CHECK(applyMove(&a, mv(ActionMoveToby, Toby, 1))); // pick #0 Invest.
+    CHECK(applyMove(&a, mv(ActionAlibi)));             // pick #1 MrJack
     CHECK(a.hourglasses == JACK_GOAL_HOURLASSES);
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         a.board[i].suspectUp = (i == 0 || i == 5);
     }
-    appealForWitnesses(&a, true);    // visible: flips 5, leaves slot 0
-    CHECK(a.continuing == 1);        // same-turn visibility ignored
+    appealForWitnesses(&a, true); // visible: flips 5, leaves slot 0
+    CHECK(a.continuing == 1);     // same-turn visibility ignored
     CHECK(!gameFinished(a));
-    appealForWitnesses(&a, true);    // later visible appeal resolves it
+    appealForWitnesses(&a, true); // later visible appeal resolves it
     CHECK(a.continuing == 0);
     CHECK(gameFinished(a));
     CHECK(winner(a) == Investigator);
@@ -580,7 +586,7 @@ static void test_winDetection() {
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         e.board[i].suspectUp = (i <= 2 || i == 5);
     }
-    appealForWitnesses(&e, false);   // +1 hourglass, flips 0,1,2, turn 9
+    appealForWitnesses(&e, false); // +1 hourglass, flips 0,1,2, turn 9
     CHECK(e.turn == MAX_TURNS + 1);
     CHECK(gameFinished(e));
     CHECK(winner(e) == MrJack);
@@ -595,7 +601,7 @@ static void test_winDetection() {
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         v.board[i].suspectUp = (i == 0 || i == 5);
     }
-    appealForWitnesses(&v, true);    // flips 5, leaves slot 0, turn 9
+    appealForWitnesses(&v, true); // flips 5, leaves slot 0, turn 9
     CHECK(v.turn == MAX_TURNS + 1);
     CHECK(v.jackSeen == 1);
     CHECK(gameFinished(v));
@@ -606,10 +612,11 @@ static void test_winDetection() {
     GameState o;
     initGame(&o, 42);
     o.turn = MAX_TURNS;
-    for (uint8_t i = 1; i < TILE_COUNT; i++) o.board[i].suspectUp = 0;
+    for (uint8_t i = 1; i < TILE_COUNT; i++)
+        o.board[i].suspectUp = 0;
     o.tokenUp = 0;
     o.tokensUsed = 0xF;
-    appealForWitnesses(&o, false);   // +1 hourglass (< 6), turn 9
+    appealForWitnesses(&o, false); // +1 hourglass (< 6), turn 9
     CHECK(gameFinished(o));
     CHECK(winner(o) == Investigator);
 
@@ -617,7 +624,7 @@ static void test_winDetection() {
     GameState n;
     fixtureLos(n);
     n.turn = MAX_TURNS;
-    appealForWitnesses(&n, false);   // hourglasses 1, 6 suspects remain
+    appealForWitnesses(&n, false); // hourglasses 1, 6 suspects remain
     CHECK(gameFinished(n));
     CHECK(winner(n) == MrJack);
 }
@@ -641,12 +648,12 @@ static void test_pickOrder() {
     const uint16_t masks[4] = {0b0000, 0b0010, 0b0110, 0b1110};
 
     for (int parity = 0; parity < 2; parity++) {
-        uint8_t turn = (uint8_t)(1 + parity);  // 1 = odd, 2 = even
+        uint8_t turn = (uint8_t)(1 + parity); // 1 = odd, 2 = even
         for (uint8_t pick = 0; pick < 4; pick++) {
             GameState s;
             initGame(&s, 42);
             s.turn = turn;
-            s.tokenUp = 0b0001;  // slot 0 face B = Alibi (§5.3)
+            s.tokenUp = 0b0001; // slot 0 face B = Alibi (§5.3)
             s.tokensUsed = masks[pick];
             uint8_t card = s.deck[s.deckPos];
             // Starter per turn parity; picks #1/#2 go to the other player.
@@ -693,9 +700,9 @@ static void test_evenTurnFaces() {
     CHECK(isLegalMove(s, mv(ActionMoveToby, Toby, 1)));
     CHECK(isLegalMove(s, mv(ActionExchange, 0, 8)));
     CHECK(isLegalMove(s, mv(ActionJoker, Holmes, 1)));
-    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Holmes, 1)));  // A-side down
-    CHECK(!isLegalMove(s, mv(ActionMoveWatson, Watson, 1)));  // A-side down
-    CHECK(!isLegalMove(s, mv(ActionRotation, 0, 1)));         // A-side down
+    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Holmes, 1))); // A-side down
+    CHECK(!isLegalMove(s, mv(ActionMoveWatson, Watson, 1))); // A-side down
+    CHECK(!isLegalMove(s, mv(ActionRotation, 0, 1)));        // A-side down
 }
 
 // §5.3 Rotation: two Rotation tokens, interchangeable slots, may not hit
@@ -703,10 +710,10 @@ static void test_evenTurnFaces() {
 static void test_rotationPair() {
     GameState s;
     initGame(&s, 42);
-    s.tokenUp = 0;  // slots 2 and 3 both show Rotation (A side)
+    s.tokenUp = 0; // slots 2 and 3 both show Rotation (A side)
     s.tokensUsed = 0;
-    CHECK(applyMove(&s, mv(ActionRotation, 1, 1)));  // first token, slot 1
-    CHECK(s.tokensUsed == 0b0100);  // slot 2 consumed
+    CHECK(applyMove(&s, mv(ActionRotation, 1, 1))); // first token, slot 1
+    CHECK(s.tokensUsed == 0b0100);                  // slot 2 consumed
     CHECK(s.rotatedTiles == (uint16_t)(1u << 1));
     // Second Rotation token still available for a DIFFERENT tile.
     CHECK(isLegalMove(s, mv(ActionRotation, 3, 2)));
@@ -720,11 +727,11 @@ static void test_rotationPair() {
     // one Rotation action available.
     GameState o;
     initGame(&o, 42);
-    o.tokenUp = 0b0100;  // slot 2 face B = Exchange, slot 3 face A = Rotation
+    o.tokenUp = 0b0100; // slot 2 face B = Exchange, slot 3 face A = Rotation
     o.tokensUsed = 0;
     CHECK(isLegalMove(o, mv(ActionRotation, 0, 1)));
     CHECK(applyMove(&o, mv(ActionRotation, 0, 1)));
-    CHECK(o.tokensUsed == 0b1000);  // slot 3 consumed
+    CHECK(o.tokensUsed == 0b1000); // slot 3 consumed
     CHECK(!isLegalMove(o, mv(ActionRotation, 1, 1)));
 }
 
@@ -734,13 +741,13 @@ static void test_rotationPair() {
 static void test_jokerExact() {
     GameState s;
     initGame(&s, 42);
-    s.tokenUp = 0xF;  // slot 3 = Joker
+    s.tokenUp = 0xF; // slot 3 = Joker
     // Odd turn, pick #0 = Investigator: no pass, one space only.
     s.turn = 1;
     s.tokensUsed = 0;
     CHECK(isLegalMove(s, mv(ActionJoker, Toby, 1)));
     CHECK(!isLegalMove(s, mv(ActionJoker, Toby, 2)));
-    CHECK(!isLegalMove(s, mv(ActionJoker, Toby, 0)));  // pass: not his pick
+    CHECK(!isLegalMove(s, mv(ActionJoker, Toby, 0))); // pass: not his pick
     // Even turn, pick #0 = Mr. Jack: pass allowed, still one space only.
     s.turn = 2;
     s.tokensUsed = 0;
@@ -758,16 +765,16 @@ static void test_jokerExact() {
 static void test_moveFaces() {
     GameState s;
     initGame(&s, 42);
-    s.tokenUp = 0;  // slot 0 = MoveHolmes, slot 1 = MoveWatson
+    s.tokenUp = 0; // slot 0 = MoveHolmes, slot 1 = MoveWatson
     s.tokensUsed = 0;
     CHECK(isLegalMove(s, mv(ActionMoveHolmes, Holmes, 1)));
     CHECK(isLegalMove(s, mv(ActionMoveHolmes, Holmes, 2)));
-    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Watson, 1)));  // wrong id
-    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Toby, 2)));    // wrong id
+    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Watson, 1))); // wrong id
+    CHECK(!isLegalMove(s, mv(ActionMoveHolmes, Toby, 2)));   // wrong id
     // Flip slot 1: MoveToby replaces MoveWatson on that token.
     s.tokenUp = 0b0010;
     CHECK(isLegalMove(s, mv(ActionMoveToby, Toby, 1)));
-    CHECK(!isLegalMove(s, mv(ActionMoveWatson, Watson, 1)));  // face gone
+    CHECK(!isLegalMove(s, mv(ActionMoveWatson, Watson, 1))); // face gone
 }
 
 // §5.3 Exchange: two DISTINCT on-board slots, in any order; orientation is
@@ -775,20 +782,18 @@ static void test_moveFaces() {
 static void test_exchangeConstraints() {
     GameState s;
     initGame(&s, 42);
-    s.tokenUp = 0b0100;  // slot 2 face B = Exchange
+    s.tokenUp = 0b0100; // slot 2 face B = Exchange
     s.tokensUsed = 0;
     CHECK(isLegalMove(s, mv(ActionExchange, 0, 8)));
-    CHECK(isLegalMove(s, mv(ActionExchange, 8, 0)));  // order irrelevant
-    CHECK(!isLegalMove(s, mv(ActionExchange, 4, 4)));    // same slot
-    CHECK(!isLegalMove(s, mv(ActionExchange, 0, 9)));    // off board
-    CHECK(!isLegalMove(s, mv(ActionExchange, 12, 0)));   // off board
+    CHECK(isLegalMove(s, mv(ActionExchange, 8, 0)));   // order irrelevant
+    CHECK(!isLegalMove(s, mv(ActionExchange, 4, 4)));  // same slot
+    CHECK(!isLegalMove(s, mv(ActionExchange, 0, 9)));  // off board
+    CHECK(!isLegalMove(s, mv(ActionExchange, 12, 0))); // off board
     Tile t0 = s.board[0], t8 = s.board[8];
     CHECK(applyMove(&s, mv(ActionExchange, 8, 0)));
-    CHECK(s.board[0].suspect == t8.suspect &&
-          s.board[0].wallDir == t8.wallDir);
-    CHECK(s.board[8].suspect == t0.suspect &&
-          s.board[8].wallDir == t0.wallDir);
-    CHECK(s.tokensUsed == 0b0100);  // the Exchange slot was consumed
+    CHECK(s.board[0].suspect == t8.suspect && s.board[0].wallDir == t8.wallDir);
+    CHECK(s.board[8].suspect == t0.suspect && s.board[8].wallDir == t0.wallDir);
+    CHECK(s.tokensUsed == 0b0100); // the Exchange slot was consumed
 }
 
 // §5.3 Alibi: no targets, and legality does not depend on the picker (both
@@ -796,12 +801,12 @@ static void test_exchangeConstraints() {
 static void test_alibiTargets() {
     GameState s;
     initGame(&s, 42);
-    s.tokenUp = 0b0001;  // slot 0 face B = Alibi
+    s.tokenUp = 0b0001; // slot 0 face B = Alibi
     s.tokensUsed = 0;
     CHECK(isLegalMove(s, mv(ActionAlibi)));
     CHECK(!isLegalMove(s, mv(ActionAlibi, 1, 0)));
     CHECK(!isLegalMove(s, mv(ActionAlibi, 0, 1)));
-    s.turn = 2;  // even turn: still legal for either picker
+    s.turn = 2; // even turn: still legal for either picker
     CHECK(isLegalMove(s, mv(ActionAlibi)));
 }
 
@@ -826,7 +831,7 @@ static void test_losUnion() {
     initGame(&s, 42);
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         s.board[i].suspect = i;
-        s.board[i].wallDir = (uint8_t)(nextRandom(&s) & 3);  // mixed walls
+        s.board[i].wallDir = (uint8_t)(nextRandom(&s) & 3); // mixed walls
         s.board[i].suspectUp = 1;
     }
     GameState a = s, b = s, z = s;
@@ -836,7 +841,7 @@ static void test_losUnion() {
     b.detectives[Holmes] = 8;
     b.detectives[Watson] = 8;
     b.detectives[Toby] = 8;
-    z.detectives[Holmes] = 1;  // Holmes alone at 1, Watson+Toby at 8
+    z.detectives[Holmes] = 1; // Holmes alone at 1, Watson+Toby at 8
     z.detectives[Watson] = 8;
     z.detectives[Toby] = 8;
     uint16_t maskA = visibleSuspects(a);
@@ -861,12 +866,12 @@ static void test_losUnion() {
     // appeal's concern, LOS is pure geometry).
     GameState v;
     fixture(v, 0);
-    v.board[0].wallDir = 2;  // S wall: N (the side facing Holmes@0) open
+    v.board[0].wallDir = 2; // S wall: N (the side facing Holmes@0) open
     v.detectives[Holmes] = 0;
-    v.detectives[Watson] = 1;  // look S at N-walled slots 1/2: blocked
+    v.detectives[Watson] = 1; // look S at N-walled slots 1/2: blocked
     v.detectives[Toby] = 2;
-    v.jackIdentity = 0;  // Holmes@0 sees slot 0
-    v.board[0].suspectUp = 0;  // flipped — still seen (geometry only)
+    v.jackIdentity = 0;       // Holmes@0 sees slot 0
+    v.board[0].suspectUp = 0; // flipped — still seen (geometry only)
     CHECK(isJackVisible(v));
 }
 
@@ -882,11 +887,11 @@ static void test_losUnion() {
 // other six. Not visible -> the opposite three flip.
 static void test_workedExampleS6() {
     GameState s;
-    fixture(s, 0);  // all N walls
-    s.board[0].wallDir = 2;  // S wall: N (side facing Holmes@0) open;
-                             // S walled closes 0->3
-    s.board[7].wallDir = 3;  // W wall: closes the 7->6 edge; E open
-    s.board[8].wallDir = 2;  // S wall: blocks Toby@6's inward look; E/W open
+    fixture(s, 0);          // all N walls
+    s.board[0].wallDir = 2; // S wall: N (side facing Holmes@0) open;
+                            // S walled closes 0->3
+    s.board[7].wallDir = 3; // W wall: closes the 7->6 edge; E open
+    s.board[8].wallDir = 2; // S wall: blocks Toby@6's inward look; E/W open
     s.detectives[Holmes] = 0;
     s.detectives[Watson] = 5;
     s.detectives[Toby] = 6;
@@ -903,7 +908,7 @@ static void test_workedExampleS6() {
     CHECK(s.turn == 2);
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         CHECK(s.board[i].suspectUp == (uint8_t)((los & BIT(i)) != 0));
-        CHECK(s.board[i].wallDir == walls[i]);  // flip = identity, §6 note
+        CHECK(s.board[i].wallDir == walls[i]); // flip = identity, §6 note
         CHECK(s.board[i].suspect == i);
     }
     CHECK(s.hourglasses == 2);
@@ -933,7 +938,8 @@ static void test_workedExampleS6() {
 static void test_appealFullyFlipped() {
     GameState s;
     fixture(s, 0);
-    for (uint8_t i = 0; i < TILE_COUNT; i++) s.board[i].suspectUp = 0;
+    for (uint8_t i = 0; i < TILE_COUNT; i++)
+        s.board[i].suspectUp = 0;
     s.hourglasses = 0;
     s.tokenUp = 0;
     s.tokensUsed = 0xF;
@@ -969,12 +975,13 @@ struct Step {
 // legality exactly — the play drivers below pick among these.
 static uint8_t collectLegalMoves(const GameState &s, Move *out, uint8_t max) {
     uint8_t n = 0;
-#define TRY(action, a, b)                                 \
-    do {                                                  \
-        if (n < max) {                                    \
-            Move m = mv((action), (a), (b));              \
-            if (isLegalMove(s, m)) out[n++] = m;          \
-        }                                                 \
+#define TRY(action, a, b)                                                      \
+    do {                                                                       \
+        if (n < max) {                                                         \
+            Move m = mv((action), (a), (b));                                   \
+            if (isLegalMove(s, m))                                             \
+                out[n++] = m;                                                  \
+        }                                                                      \
     } while (0)
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
         for (uint8_t b = 1; b <= 2; b++) {
@@ -982,8 +989,8 @@ static uint8_t collectLegalMoves(const GameState &s, Move *out, uint8_t max) {
         }
     }
     for (uint8_t d = 0; d < DETECTIVE_COUNT; d++) {
-        TRY(ActionJoker, d, 0);  // pass (legality decides who may)
-        TRY(ActionJoker, d, 1);  // one space clockwise
+        TRY(ActionJoker, d, 0); // pass (legality decides who may)
+        TRY(ActionJoker, d, 1); // one space clockwise
     }
     for (uint8_t slot = 0; slot < TILE_COUNT; slot++) {
         for (uint8_t turns = 1; turns <= 3; turns++) {
@@ -992,7 +999,8 @@ static uint8_t collectLegalMoves(const GameState &s, Move *out, uint8_t max) {
     }
     for (uint8_t a = 0; a < TILE_COUNT; a++) {
         for (uint8_t b = 0; b < TILE_COUNT; b++) {
-            if (a != b) TRY(ActionExchange, a, b);
+            if (a != b)
+                TRY(ActionExchange, a, b);
         }
     }
     TRY(ActionAlibi, 0, 0);
@@ -1005,9 +1013,10 @@ static uint8_t collectLegalMoves(const GameState &s, Move *out, uint8_t max) {
 static void playManhuntFirst(GameState *s) {
     for (;;) {
         Move legal[128];
-        uint8_t count =
-            collectLegalMoves(*s, legal, (uint8_t)(sizeof legal / sizeof legal[0]));
-        if (count == 0) break;
+        uint8_t count = collectLegalMoves(
+            *s, legal, (uint8_t)(sizeof legal / sizeof legal[0]));
+        if (count == 0)
+            break;
         CHECK(applyMove(s, legal[0]));
     }
 }
@@ -1021,28 +1030,32 @@ static void playManhuntFirst(GameState *s) {
 // guard. When snapAt != 0, *snapOut receives the state right after step
 // snapAt. Returns the number of steps played.
 static uint8_t playRandomGame(GameState *s, Step *log, uint8_t maxLog,
-                              bool randomPick, uint8_t snapAt, GameState *snapOut) {
+                              bool randomPick, uint8_t snapAt,
+                              GameState *snapOut) {
     uint8_t n = 0;
     while (!gameFinished(*s) && n < maxLog) {
         for (;;) {
             Move legal[128];
-            uint8_t count =
-                collectLegalMoves(*s, legal, (uint8_t)(sizeof legal / sizeof legal[0]));
-            if (count == 0) break;
+            uint8_t count = collectLegalMoves(
+                *s, legal, (uint8_t)(sizeof legal / sizeof legal[0]));
+            if (count == 0)
+                break;
             Move m = randomPick ? legal[nextRandom(s) % count] : legal[0];
-            CHECK(applyMove(s, m));  // enumerated legal -> always applies
+            CHECK(applyMove(s, m)); // enumerated legal -> always applies
             log[n].isAppeal = false;
             log[n].move = m;
             n++;
-            if (snapAt == n && snapOut) *snapOut = *s;
+            if (snapAt == n && snapOut)
+                *snapOut = *s;
         }
         bool claim = isJackVisible(*s);
         log[n].isAppeal = true;
         log[n].claim = claim;
         n++;
         appealForWitnesses(s, claim);
-        CHECK(s->turn <= MAX_TURNS + 1);  // games end within 8 turns (§7)
-        if (snapAt == n && snapOut) *snapOut = *s;
+        CHECK(s->turn <= MAX_TURNS + 1); // games end within 8 turns (§7)
+        if (snapAt == n && snapOut)
+            *snapOut = *s;
     }
     return n;
 }
@@ -1071,13 +1084,13 @@ static void test_randomPlaythroughs() {
         GameState s;
         initGame(&s, seed);
         uint8_t n = playRandomGame(&s, log, cap, true, 0, nullptr);
-        CHECK(n < cap);                     // terminated, not capped
+        CHECK(n < cap); // terminated, not capped
         CHECK(s.turn <= MAX_TURNS + 1);
         CHECK(gameFinished(s));
         Player w = winner(s);
         CHECK(w == Investigator || w == MrJack);
 
-        GameState s2;                       // same seed -> same game
+        GameState s2; // same seed -> same game
         initGame(&s2, seed);
         uint8_t n2 = playRandomGame(&s2, log, cap, true, 0, nullptr);
         CHECK(n2 == n);
@@ -1100,7 +1113,7 @@ static void test_scriptedPlaythrough() {
     GameState r;
     initGame(&r, 12345);
     replaySteps(&r, log, n);
-    CHECK(sameState(s, r));  // the scripted log reproduces the game
+    CHECK(sameState(s, r)); // the scripted log reproduces the game
 }
 
 // AI-snapshot guarantee: a plain struct-copy snapshot taken at a turn
@@ -1117,7 +1130,8 @@ static void test_snapshotReplay() {
         initGame(&probe, seed);
         uint8_t n = playRandomGame(&probe, log, cap, true, 0, nullptr);
         CHECK(n < cap);
-        if (n < 10) continue;  // single-turn game: no mid-game boundary
+        if (n < 10)
+            continue; // single-turn game: no mid-game boundary
         // Largest appeal boundary with a full turn left (appeals land on
         // step counts 5, 10, 15, ...; snapAt <= n-5 keeps one turn to go).
         uint8_t snapAt = (uint8_t)(5 * ((n - 5) / 5));
@@ -1149,7 +1163,7 @@ static void test_snapshotReplay() {
 // keeping the one-suspect goal exact whatever the geometry does.
 static void test_section8Playthrough() {
     GameState s;
-    fixtureLos(s);  // pinned geometry; turn 1, tokensUsed 0xF, tokenUp 0
+    fixtureLos(s); // pinned geometry; turn 1, tokensUsed 0xF, tokenUp 0
     s.tokensUsed = 0;
     s.hourglasses = 5;
 
@@ -1164,11 +1178,12 @@ static void test_section8Playthrough() {
     uint8_t outside = 0xFF;
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         s.board[i].suspectUp = 0;
-        if (outside == 0xFF && (los & (uint16_t)(1u << i)) == 0) outside = i;
+        if (outside == 0xFF && (los & (uint16_t)(1u << i)) == 0)
+            outside = i;
     }
-    CHECK(outside != 0xFF);  // LOS never covers the whole board here
+    CHECK(outside != 0xFF); // LOS never covers the whole board here
     s.board[outside].suspectUp = 1;
-    s.jackIdentity = s.board[outside].suspect;  // "not visible" is truthful
+    s.jackIdentity = s.board[outside].suspect; // "not visible" is truthful
     CHECK(!isJackVisible(s));
     appealForWitnesses(&s, false);
     CHECK(s.turn == 2);
@@ -1204,7 +1219,9 @@ static void test_section8Playthrough() {
 // Move identity for comparisons — the canonical ID is bijective with the
 // valid (action, targetA, targetB) shapes (invalid fields encode to
 // MJP_MOVE_INVALID and never reach here).
-static uint16_t moveKey(const Move &m) { return m; }
+static uint16_t moveKey(const Move &m) {
+    return m;
+}
 
 static void test_aiChooseMove() {
     AIConfig cfg;
@@ -1221,8 +1238,8 @@ static void test_aiChooseMove() {
     aiChooseMove(&b, cfg, &mb);
     CHECK(isLegalMove(a, ma));
     CHECK(isLegalMove(b, mb));
-    CHECK(moveKey(ma) == moveKey(mb));  // same seed -> same pick
-    CHECK(applyMove(&a, ma));            // the pick is applicable
+    CHECK(moveKey(ma) == moveKey(mb)); // same seed -> same pick
+    CHECK(applyMove(&a, ma));          // the pick is applicable
     // Diversity across seeds: the random baseline is not degenerate.
     uint16_t keys[16];
     for (uint32_t seed = 1; seed <= 16; seed++) {
@@ -1321,7 +1338,7 @@ static void test_noPeekAppeal() {
     rnd.depth = 0;
     for (uint32_t seed = 1; seed <= 6; seed++) {
         GameState s;
-        initGame(&s, seed);  // odd turn: Investigator starts (§5.1)
+        initGame(&s, seed); // odd turn: Investigator starts (§5.1)
         // Three level-0 picks (Inv, Jack, Jack) — the fourth pick is the
         // Investigator's, and every line completes the turn (appeal
         // included) within depth 2.
@@ -1335,17 +1352,18 @@ static void test_noPeekAppeal() {
         Move first = MJP_MOVE_INVALID;
         bool differ = false;
         for (uint8_t t = 0; t < TILE_COUNT; t++) {
-            if (s.board[t].suspectUp == 0) continue;
+            if (s.board[t].suspectUp == 0)
+                continue;
             GameState v = s;
-            v.jackIdentity = s.board[t].suspect;  // hidden info varies
-            v.rng = 4242;                          // fixed tie-break source
+            v.jackIdentity = s.board[t].suspect; // hidden info varies
+            v.rng = 4242;                        // fixed tie-break source
             Move m;
             aiChooseMove(&v, cfg, &m);
             CHECK(isLegalMove(v, m));
             if (first == MJP_MOVE_INVALID) {
                 first = m;
             } else if (moveKey(m) != moveKey(first)) {
-                differ = true;  // choice tracked the secret identity
+                differ = true; // choice tracked the secret identity
             }
         }
         CHECK(!differ);
@@ -1391,11 +1409,12 @@ static void test_noPeekDeck() {
     uint8_t a = base.deckPos;
     uint8_t b;
     if (base.deck[a] == 8) {
-        b = (uint8_t)(a + 1);  // 8 already on top: bring another up
+        b = (uint8_t)(a + 1); // 8 already on top: bring another up
     } else {
         b = 0;
         for (uint8_t i = a; i < DECK_SIZE; i++) {
-            if (base.deck[i] == 8) b = i;
+            if (base.deck[i] == 8)
+                b = i;
         }
     }
 
@@ -1405,11 +1424,11 @@ static void test_noPeekDeck() {
     // card on top, hg 4 + 2 would reach the six-hourglass goal, while the
     // expected +1 does not. ----------------------------------------------
     GameState j = base, j2 = base;
-    j.turn = 2;  // even -> Mr Jack starts (rules §5.2)
+    j.turn = 2; // even -> Mr Jack starts (rules §5.2)
     j2.turn = 2;
     j.tokensUsed = 0;
     j2.tokensUsed = 0;
-    j.tokenUp = 0b0001;  // token 0 face = Alibi (see the w fixture)
+    j.tokenUp = 0b0001; // token 0 face = Alibi (see the w fixture)
     j2.tokenUp = 0b0001;
     j.hourglasses = 4;
     j2.hourglasses = 4;
@@ -1429,7 +1448,7 @@ static void test_noPeekDeck() {
     CHECK(jc == jc2);
     for (uint8_t i = 0; i < jc; i++) {
         CHECK(jo[i] == jo2[i]);
-        CHECK(js[i] == js2[i]);  // Jack's draw corrected; no peek
+        CHECK(js[i] == js2[i]); // Jack's draw corrected; no peek
     }
     GameState jc1 = j, jc2b = j2;
     Move jp1, jp2;
@@ -1442,7 +1461,7 @@ static void test_noPeekDeck() {
     // pile-order independent. The Investigator's OWN root Alibi (his
     // public draw — the flip may differ per variant) is the only
     // deck-sensitive score, by design. ------------------------------------
-    GameState iv = base, iv2 = base;  // turn 1: odd -> Investigator starts
+    GameState iv = base, iv2 = base; // turn 1: odd -> Investigator starts
     iv.tokensUsed = 0;
     iv2.tokensUsed = 0;
     iv.tokenUp = 0b0001;
@@ -1468,15 +1487,16 @@ static void test_noPeekDeck() {
             haveAlibi = true;
         }
     }
-    CHECK(haveAlibi);  // the Alibi face is up in this fixture
+    CHECK(haveAlibi); // the Alibi face is up in this fixture
     for (uint8_t i = 0; i < ic; i++) {
-        CHECK(io[i] == io2[i]);  // the move list is pile-order free
+        CHECK(io[i] == io2[i]); // the move list is pile-order free
         // Jack's corrected draw: only the Investigator's own (public)
         // draw may depend on the pile.
-        if (i != alibiIdx) CHECK(is1[i] == is2[i]);
+        if (i != alibiIdx)
+            CHECK(is1[i] == is2[i]);
     }
 }
-#endif  // MJP_NN_DATA
+#endif // MJP_NN_DATA
 
 // --- AI evaluation terms (MJP_EVAL_TESTS build; tests/run.sh) ------------
 
@@ -1503,7 +1523,8 @@ static void test_evalTerms() {
     struct MjpEvalTerms t = mjpTestEvalTerms(&s, true);
     CHECK(t.shield == 250);
     uint8_t slot = 0;
-    while (s.board[slot].suspectUp == 0) slot++;
+    while (s.board[slot].suspectUp == 0)
+        slot++;
     s.board[slot].suspectUp = 0;
     CHECK(mjpTestEvalTerms(&s, true).shield == 243);
 
@@ -1515,15 +1536,16 @@ static void test_evalTerms() {
     GameState e;
     initGame(&e, 77);
     CHECK(mjpTestEvalTerms(&e, true).exposure == 0);
-    e.board[0].wallDir = 1;  // W side open -> Holmes sees into slot 0
+    e.board[0].wallDir = 1; // W side open -> Holmes sees into slot 0
     uint16_t los = visibleSuspects(e);
     uint8_t k = 0;
     for (uint8_t x = 0; x < TILE_COUNT; x++) {
-        if ((los & (uint16_t)(1u << x)) && e.board[x].suspectUp != 0) k++;
+        if ((los & (uint16_t)(1u << x)) && e.board[x].suspectUp != 0)
+            k++;
     }
     CHECK(k >= 1);
-    uint8_t spread = (k < (uint8_t)(TILE_COUNT - k)) ? k
-                                                     : (uint8_t)(TILE_COUNT - k);
+    uint8_t spread =
+        (k < (uint8_t)(TILE_COUNT - k)) ? k : (uint8_t)(TILE_COUNT - k);
     CHECK(mjpTestEvalTerms(&e, true).exposure == -(int)19 * (int)spread);
 
     // Grouping: RING_SETUP {11, 3, 7} sits at circular ring distance 4
@@ -1531,11 +1553,11 @@ static void test_evalTerms() {
     // is -EVAL_GROUP_W per ring step of spread (EVAL_GROUP_W = 3 — sync).
     GameState g;
     initGame(&g, 77);
-    CHECK(mjpTestEvalTerms(&g, true).grouping == -36);  // -3 * 12
+    CHECK(mjpTestEvalTerms(&g, true).grouping == -36); // -3 * 12
     g.detectives[Holmes] = 2;
     g.detectives[Watson] = 3;
     g.detectives[Toby] = 4;
-    CHECK(mjpTestEvalTerms(&g, true).grouping == -12);  // -3 * 4
+    CHECK(mjpTestEvalTerms(&g, true).grouping == -12); // -3 * 4
 
     // No-peek hourglass fix: the Investigator's expected-case evaluation
     // must not see Mr Jack's secret total — only hourglassesSeen.
@@ -1545,7 +1567,7 @@ static void test_evalTerms() {
     h.hourglasses = 2;
     int inv2 = mjpTestEval(&h, false);
     int jack2 = mjpTestEval(&h, true);
-    h.hourglasses = 5;  // secret Alibi progress — invisible to the seat
+    h.hourglasses = 5; // secret Alibi progress — invisible to the seat
     CHECK(mjpTestEval(&h, false) == inv2);
     // His own seat does see it: base 3*89 + pacing 1*5*8 (turn 1).
     CHECK(mjpTestEval(&h, true) == jack2 + 307);
@@ -1566,7 +1588,40 @@ static void test_evalTerms() {
     int early = mjpTestEval(&p, true);
     p.turn = 5;
     int late = mjpTestEval(&p, true);
-    CHECK(early == late + 16);  // 32 - 16
+    CHECK(early == late + 16); // 32 - 16
+
+    // §8 continuation endgame: n == 1, hourglasses >= 6, continuing.
+    // The sole suspect IS Jack publicly; a visible sole suspect must
+    // score worse for Jack than a wall-blocked one (the next appeal is
+    // the only remaining win), although exposure is dead at n == 1
+    // and distance is wall-blind. Holmes at 11 looks E at slot 0;
+    // Watson/Toby are placed so they cannot see slot 0.
+    GameState c;
+    fixture(c, 0);
+    for (uint8_t i = 1; i < TILE_COUNT; i++)
+        c.board[i].suspectUp = 0;
+    c.jackIdentity = 0;
+    c.hourglasses = 6;
+    c.hourglassesSeen = 6;
+    c.turn = 5;
+    c.continuing = 1;
+    c.detectives[Holmes] = 11;
+    c.detectives[Watson] = 5;
+    c.detectives[Toby] = 6;
+    c.board[0].wallDir = 3; // wall faces Holmes: blocked
+    CHECK(!isJackVisible(c));
+    CHECK(mjpTestEvalTerms(&c, true).visibility == 0);
+    int blocked = mjpTestEval(&c, true);
+    int blockedInv = mjpTestEval(&c, false);
+    c.board[0].wallDir = 1; // W side open: Holmes sees slot 0
+    CHECK(isJackVisible(c));
+    CHECK(mjpTestEvalTerms(&c, true).visibility == -128);
+    CHECK(mjpTestEval(&c, true) == blocked - 128);
+    CHECK(mjpTestEval(&c, false) == blockedInv - 128);
+    // Without continuing, the same geometry carries no penalty.
+    c.continuing = 0;
+    CHECK(mjpTestEvalTerms(&c, true).visibility == 0);
+    CHECK(mjpTestEval(&c, true) == blocked);
 #endif // MJP_EVAL_TESTS
 }
 
@@ -1576,7 +1631,7 @@ static void test_evalTerms() {
 static void test_rootScores() {
     AIConfig cfg;
     cfg.level = 2;
-    cfg.depth = 0;  // -> depth 2
+    cfg.depth = 0; // -> depth 2
 
     // Coverage: the hook's move list is exactly the legal-move set of
     // the state. fixture() puts every tile face-up with a distinct
@@ -1598,25 +1653,29 @@ static void test_rootScores() {
     for (uint8_t i = 0; i < n; i++) {
         bool dup = false;
         for (uint8_t j = 0; j < nu; j++) {
-            if (uniq[j] == legal[i]) dup = true;
+            if (uniq[j] == legal[i])
+                dup = true;
         }
-        if (!dup) uniq[nu++] = legal[i];
+        if (!dup)
+            uniq[nu++] = legal[i];
     }
     CHECK(count == nu);
     for (uint8_t i = 0; i < count; i++) {
         CHECK(isLegalMove(s, out[i]));
         bool found = false;
         for (uint8_t j = 0; j < nu; j++) {
-            if (uniq[j] == out[i]) found = true;
+            if (uniq[j] == out[i])
+                found = true;
         }
-        CHECK(found);  // every recorded move is legal
+        CHECK(found); // every recorded move is legal
     }
     for (uint8_t j = 0; j < nu; j++) {
         bool found = false;
         for (uint8_t i = 0; i < count; i++) {
-            if (out[i] == uniq[j]) found = true;
+            if (out[i] == uniq[j])
+                found = true;
         }
-        CHECK(found);  // every legal move is recorded
+        CHECK(found); // every legal move is recorded
     }
 
     // Determinism + no side effects: the hook never mutates the state
@@ -1635,9 +1694,9 @@ static void test_rootScores() {
     // aiChooseMove picks.
     GameState w;
     initGame(&w, 42);
-    w.turn = 2;              // even -> Mr Jack starts
+    w.turn = 2; // even -> Mr Jack starts
     w.tokensUsed = 0;
-    w.tokenUp = 0b0001;      // token 0 face = Alibi
+    w.tokenUp = 0b0001; // token 0 face = Alibi
     w.hourglasses = 5;
     uint8_t wc = 0;
     Move wout[MJP_MOVE_COUNT];
@@ -1646,10 +1705,12 @@ static void test_rootScores() {
     CHECK(wc > 0);
     uint8_t bi = 0;
     for (uint8_t i = 1; i < wc; i++) {
-        if (wscores[i] > wscores[bi]) bi = i;
+        if (wscores[i] > wscores[bi])
+            bi = i;
     }
     for (uint8_t i = 0; i < wc; i++) {
-        if (i != bi) CHECK(wscores[bi] > wscores[i]);  // unique best
+        if (i != bi)
+            CHECK(wscores[bi] > wscores[i]); // unique best
     }
     GameState w2 = w;
     Move pick;
@@ -1668,7 +1729,7 @@ static void test_rootScores() {
             break;
         }
     }
-    CHECK(zero != 255);  // cards 0,1 are worth 0; at most two are taken
+    CHECK(zero != 255); // cards 0,1 are worth 0; at most two are taken
     w3.deck[w3.deckPos] = zero;
     Move w3out[MJP_MOVE_COUNT];
     int16_t w3scores[MJP_MOVE_COUNT];
@@ -1704,6 +1765,35 @@ static void test_rootScores() {
         CHECK(ao[i] == bo[i]);
         CHECK(as[i] == bs[i]);
     }
+
+    // §8 mid-turn dual goal: n == 1 AND hourglasses >= 6 before the
+    // appeal must NOT be terminal — the appeal's visibility (and the
+    // remaining picks) decide. Before the aiTerminalState fix every
+    // root score was -(AI_WIN_SCORE - 1); now at least one line is
+    // non-terminal (heuristic or a later appeal).
+    GameState m;
+    fixture(m, 0);
+    for (uint8_t i = 1; i < TILE_COUNT; i++)
+        m.board[i].suspectUp = 0;
+    m.jackIdentity = 0;
+    m.hourglasses = 6;
+    m.hourglassesSeen = 6;
+    m.turn = 5;
+    m.continuing = 0;
+    m.tokensUsed = 1; // mid-turn: three picks remain before the appeal
+    AIConfig mcfg;
+    mcfg.level = 4;
+    mcfg.depth = 0;
+    Move mout[MJP_MOVE_COUNT];
+    int16_t mscores[MJP_MOVE_COUNT];
+    uint8_t mc = 0;
+    mjpAiRootScores(&m, mcfg, mout, mscores, &mc);
+    CHECK(mc > 0);
+    bool anyNonTerminal = false;
+    for (uint8_t i = 0; i < mc; i++)
+        if (mscores[i] > -9000)
+            anyNonTerminal = true;
+    CHECK(anyNonTerminal);
 }
 #endif // MJP_NN_DATA
 

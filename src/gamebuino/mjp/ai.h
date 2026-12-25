@@ -107,6 +107,7 @@ struct MjpEvalTerms {
     int distance;    // detective ring steps toward Jack's tile LOS
     int exposure;    // LOS clustering penalty (<= 0)
     int grouping;    // detective spread penalty (<= 0)
+    int visibility;  // §8 continuation: sole suspect in LOS (<= 0)
 };
 struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat);
 int mjpTestEval(const GameState *state, bool jackSeat);

@@ -73,6 +73,14 @@ void mjpProbeSp() {
 #define EVAL_DEF_CLUSTER_W 19  // per unit of LOS exposure min(k, n-k)
 #define EVAL_DEF_GROUP_W 3     // per ring step of detective spread
 #define EVAL_DEF_PACE_W 1      // hourglass pacing-bonus scale
+// §8 continuation endgame (n == 1, hourglasses >= 6): the only win
+// left for the Investigator is a visible appeal before turn 8, so a
+// post-appeal position with the sole suspect in the line of sight is
+// worth this much to the Investigator (negative for Mr Jack). Sized
+// above the combined distance+grouping range (66 + 54), so visibility
+// dominates those terms in this state; appeal-terminal scores still
+// dominate it. Fixed (not part of the tuned five scalars).
+#define EVAL_CONT_VIS_W 128
 
 #ifdef MJP_EVAL_TUNABLE
 // Tunable build (tests/ai_tune.cpp): the EVAL_* names resolve through the
@@ -231,6 +239,28 @@ static int aiGroupTerm(const GameState &state) {
     return -(int)EVAL_GROUP_W * (int)gap;
 }
 
+// §8 continuation visibility: when both goals are met (continuing),
+// only one suspect remains, so that tile IS Mr Jack publicly — its
+// line-of-sight status is public information, no peek needed. The
+// exposure term is dead at n == 1 (min(k, n-k) == 0) and the distance
+// term is wall-blind, so without this term a visible sole suspect and
+// a wall-blocked one scored identically, although the next appeal is
+// the only remaining win. Penalise visibility (bad for Mr Jack).
+static int aiContinuingTerm(const GameState &state, uint16_t los, uint8_t n) {
+    if (!state.continuing || n != 1)
+        return 0;
+    uint16_t bit = 1;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state.board[s].suspectUp != 0) {
+            if (los & bit)
+                return -EVAL_CONT_VIS_W;
+            return 0;
+        }
+        bit += bit;
+    }
+    return 0;
+}
+
 // Evaluation core (Mr Jack's perspective, positive = good for him): the
 // four board terms above, over the PUBLIC state plus jackIdentity (the
 // caller decides who may peek — see aiSearch). The hourglass/pacing terms
@@ -246,7 +276,7 @@ static __attribute__((noinline)) int aiEvaluateCore(const GameState &state) {
     uint16_t los = visibleSuspects(state);
     uint8_t n = countUpSuspects(state);
     return aiShieldTerm(n) + aiDistTerm(state) + aiExposureTerm(state, los, n) +
-           aiGroupTerm(state);
+           aiGroupTerm(state) + aiContinuingTerm(state, los, n);
 }
 
 // Mr Jack's own evaluation: his tree may use his true hourglass total.
@@ -278,8 +308,8 @@ aiEvaluateExpected(const GameState &state) {
     // suspectUp != 0 tiles the loop iterates).
     uint16_t los = visibleSuspects(state);
     uint8_t n = countUpSuspects(state);
-    int shared =
-        aiShieldTerm(n) + aiExposureTerm(state, los, n) + aiGroupTerm(state);
+    int shared = aiShieldTerm(n) + aiExposureTerm(state, los, n) +
+                 aiGroupTerm(state) + aiContinuingTerm(state, los, n);
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (probe.board[s].suspectUp == 0)
             continue;
@@ -313,6 +343,7 @@ struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat) {
     t.distance = aiDistTerm(*state);
     t.exposure = aiExposureTerm(*state, los, n);
     t.grouping = aiGroupTerm(*state);
+    t.visibility = aiContinuingTerm(*state, los, n);
     return t;
 }
 
@@ -471,12 +502,32 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
 #undef TRY_MOVE
 }
 
+// Terminal, but only once the appeal has run. Mid-turn, a dual goal
+// (<= 1 suspect AND >= 6 hourglasses) is NOT decided: rules §7/§8 judge
+// the goals after the appeal, and the appeal's visibility sets the
+// continuing flag (first dual-goal appeal always continues, even when
+// visible). Treating it as terminal mid-turn scored every remaining
+// move -AI_WIN_SCORE+ply (probe: all 21 root scores identical) and
+// discarded the picks that decide visibility. Post-appeal states have
+// tokensUsed == 0 (appealForWitnesses resets it); search states never
+// do (they are incomplete-turn children), so tokensUsed distinguishes
+// them. Single-goal mid-turn states stay terminal: the appeal cannot
+// unflip a suspect or un-take hourglasses.
+static bool aiTerminalState(const GameState &state) {
+    if (!gameFinished(state))
+        return false;
+    if (state.tokensUsed != 0 && countUpSuspects(state) <= 1 &&
+        state.hourglasses >= JACK_GOAL_HOURLASSES)
+        return false;
+    return true;
+}
+
 // One post-appeal branch of a completed-turn leaf: terminal check first
 // (rules §7 judges the goals after the appeal), then the evaluation.
 // The Investigator's branches score through the expected-case evaluation
 // (no-peek); Mr Jack's own tree scores through the leaf's shared tail.
 static int aiLeafBranchScore(GameState &branch, uint8_t ply, bool peek) {
-    if (gameFinished(branch)) {
+    if (aiTerminalState(branch)) {
         if (winner(branch) == MrJack)
             return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);
@@ -700,7 +751,7 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth, int alpha,
 #ifdef MJP_SP_PROBE
     mjpProbeSp();
 #endif
-    if (gameFinished(*state)) {
+    if (aiTerminalState(*state)) {
         if (winner(*state) == MrJack)
             return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);
