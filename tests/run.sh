@@ -71,7 +71,9 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
 # usage: ai_matrix <aiLevel> <oppLevel> <games> [swap] [seedBase] [minWins]
 # Default seat: AI = Investigator; swap=1: AI = Mr. Jack.
 # Level vs the random baseline (level 0), both seats:
-# (observed refreshed 2026-12-23 after the eval-weight re-tune —
+# (observed refreshed 2026-12-25 on 0043ccb + uncommitted §8
+# continuation visibility/terminal changes; all thresholds passed.
+# Previous refresh: 2026-12-23 after the eval-weight re-tune —
 # 89 / 2 / 19 / 3 / 1, adopted on held-out +538 W-L over 101,376 L4
 # games, z ≈ 3.4; see doc/ai-matrix-results.md. Shallow Inv cells
 # drifted within noise — thresholds lowered 2v1-Inv 23 -> 20 and
@@ -87,10 +89,10 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
 # seat flat, mirrors rebalanced toward Jack; 3v2-Inv threshold lowered
 # 20 -> 10 for the new level). Earlier refresh: 2026-12-19 after the
 # no-op Exchange / crossing-rotation pruning — 70bf11e + 20d5033.)
-/tmp/mjp_ai_matrix 1 0 32 0 1000 23   # observed 28/32
+/tmp/mjp_ai_matrix 1 0 32 0 1000 23   # observed 29/32
 /tmp/mjp_ai_matrix 1 0 32 1 1000 18   # observed 28/32
 /tmp/mjp_ai_matrix 2 0 32 0 1000 27   # observed 31/32
-/tmp/mjp_ai_matrix 2 0 32 1 1000 24   # observed 30/32
+/tmp/mjp_ai_matrix 2 0 32 1 1000 24   # observed 31/32
 /tmp/mjp_ai_matrix 3 0 32 0 1000 27   # observed 32/32
 /tmp/mjp_ai_matrix 3 0 32 1 1000 20   # observed 30/32
 /tmp/mjp_ai_matrix 4 0 32 0 1000 27   # observed 32/32
@@ -102,18 +104,18 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
 # remaining edge belongs to Mr. Jack's peeking tree.
 /tmp/mjp_ai_matrix 1 1 32 0 1000      # observed 16/32
 /tmp/mjp_ai_matrix 1 1 32 1 1000      # observed 16/32 (same games, other seat)
-/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 18/32
-/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed 14/32
+/tmp/mjp_ai_matrix 2 2 32 0 1000      # observed 16/32
+/tmp/mjp_ai_matrix 2 2 32 1 1000      # observed 16/32
 # Level ladder, both seats:
 /tmp/mjp_ai_matrix 2 1 32 0 1000 20   # observed 25/32
-/tmp/mjp_ai_matrix 2 1 32 1 1000 12   # observed 24/32
+/tmp/mjp_ai_matrix 2 1 32 1 1000 12   # observed 23/32
 /tmp/mjp_ai_matrix 3 1 32 0 1000 23   # observed 27/32
-/tmp/mjp_ai_matrix 3 1 32 1 1000 13   # observed 28/32
+/tmp/mjp_ai_matrix 3 1 32 1 1000 13   # observed 27/32
 # 3v2-Inv threshold 20 -> 10 (2026-12-22, bc4061a): the leak-free seat
 # measures 16/32 here (329/500 + 331/500 over two seed batches vs the
 # leaked 470/469) — threshold lowered to restore the margin, not noise.
-/tmp/mjp_ai_matrix 3 2 32 0 1000 10   # observed 21/32
-/tmp/mjp_ai_matrix 3 2 32 1 1000 8    # observed 21/32
+/tmp/mjp_ai_matrix 3 2 32 0 1000 10   # observed 20/32
+/tmp/mjp_ai_matrix 3 2 32 1 1000 8    # observed 22/32
 /tmp/mjp_ai_matrix 4 1 16 0 1000 10   # observed 13/16
 /tmp/mjp_ai_matrix 4 1 16 1 1000 7    # observed 13/16
 # Depth-5 smoke (termination + no crashes only, 8 games):

@@ -59,6 +59,7 @@ Investigator's tree no-peek, see below).
 | per detective: clockwise ring-steps to the nearest ring position that looks at Jack's tile | × 2 | pressure proxy — the CEM tuning scaled it 8 → 1 (2026-12-19), the re-tune raised it to 2; a 0-vs-1 A/B (5,120 held-out L4 games) shows removing it loses z ≈ −3.7: the term carries signal at any weight and stays |
 | LOS exposure | −19 × min(k, n−k) | k = face-up suspects in the union line of sight. The appeal flips the in-LOS set (not-visible claim) or its complement (visible claim), so the shield loss peaks near k = n/2 — Mr. Jack's tree steers away from it (scatter the suspects), the Investigator's minimisation steers towards it ("half light, half dark") |
 | detective grouping | −3 × pairwise ring gap | Mr. Jack prefers the detectives grouped, the Investigator's minimisation prefers them spread |
+| §8 continuation visibility | −128 if sole suspect in LOS | only when `continuing` and `n == 1`: both goals are met, so a visible appeal is the Investigator's only remaining win and the sole suspect is Jack publicly. Exposure is dead at `n == 1` (`min(k, n−k) == 0`) and distance is wall-blind, so without this a visible and a wall-blocked sole suspect scored identically (verified: identical evals, 574 vs 574); the penalty is sized above the combined distance+grouping range so visibility dominates them, while appeal-terminal scores still dominate it (`aiContinuingTerm`, `EVAL_CONT_VIS_W`) |
 
 The last two terms are seat-symmetric board quantities: minimax flips the
 incentive, so one term produces the two opposite player strategies (the
@@ -66,6 +67,8 @@ forum notes that started this rework — Jack scatters and groups, Sherlock
 splits suspects and spreads detectives). The genuinely seat-specific part
 is the hidden-information handling below. `ringLook` / `ringSteps` /
 `detectiveLos` reuse the same LOS geometry as the rules engine.
+
+Mid-turn dual-goal terminal bug (fixed): `gameFinished`/`winner` judge the goals after the appeal (§7/§8), but `aiSearch`/`aiLeafBranchScore` treated a mid-turn `n ≤ 1 && hg ≥ 6` state as terminal, scoring every remaining move `−(AI_WIN_SCORE−ply)` (probe: all 21 root scores identical) and discarding the picks that decide visibility. `aiTerminalState` now excludes dual-goal states with `tokensUsed != 0` (post-appeal states have `tokensUsed == 0`); single-goal mid-turn states stay terminal since the appeal cannot undo them. The first dual-goal appeal always sets `continuing` (even when visible), so the line must reach the appeal before any terminal is scored.
 
 ## Hidden information
 

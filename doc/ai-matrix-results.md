@@ -801,3 +801,112 @@ structural alternative; not built.
 **Verification:** reverted tree `make all`: 22162 B flash, 858 B RAM;
 host test_core 3871 checks, 0 failures. Not measured: device/sim
 timing (host A/B only).
+
+## 2026-12-25 — Threshold matrix rerun after the §8 continuation changes
+
+**Code:** `0043ccb` plus the uncommitted working-tree §8 continuation
+visibility/terminal changes (no commit hash for the working tree). The
+change adds a −128 visibility term for a continuing, one-suspect state
+whose sole suspect is in line of sight, and prevents a mid-turn dual-goal
+state from being treated as terminal before the appeal. This entry compares
+against the previous `run.sh` observed snapshot; it is not a commit-vs-commit
+A/B run.
+
+**Run:** `cd tests && ./run.sh` — 27 matrix cells, seeds 1000+ (32 games per
+cell except L4v1 at 16 and L5v1 at 8), both seats where applicable. All
+thresholds passed; timeouts: 0 in every cell. The complete output is in
+`/tmp/mjp_ai_matrix_2026-12-25.log`.
+
+| Cell (AI seat) | Previous observed | New observed | Δ |
+|---|---:|---:|---:|
+| L1 vs L0, Investigator | 28/32 | 29/32 | +1 |
+| L1 vs L0, MrJack | 28/32 | 28/32 | 0 |
+| L2 vs L0, Investigator | 31/32 | 31/32 | 0 |
+| L2 vs L0, MrJack | 30/32 | 31/32 | +1 |
+| L3 vs L0, Investigator | 32/32 | 32/32 | 0 |
+| L3 vs L0, MrJack | 30/32 | 30/32 | 0 |
+| L4 vs L0, Investigator | 32/32 | 32/32 | 0 |
+| L4 vs L0, MrJack | 32/32 | 32/32 | 0 |
+| L1v1 mirror, Investigator seat | 16/32 | 16/32 | 0 |
+| L1v1 mirror, MrJack seat | 16/32 | 16/32 | 0 |
+| L2v2 mirror, Investigator seat | 18/32 | 16/32 | −2 |
+| L2v2 mirror, MrJack seat | 14/32 | 16/32 | +2 |
+| L2v1, Investigator | 25/32 | 25/32 | 0 |
+| L2v1, MrJack | 24/32 | 23/32 | −1 |
+| L3v1, Investigator | 27/32 | 27/32 | 0 |
+| L3v1, MrJack | 28/32 | 27/32 | −1 |
+| L3v2, Investigator | 21/32 | 20/32 | −1 |
+| L3v2, MrJack | 21/32 | 22/32 | +1 |
+| L4v1, Investigator (16 games) | 13/16 | 13/16 | 0 |
+| L4v1, MrJack (16 games) | 13/16 | 13/16 | 0 |
+| L5v1, Investigator (8 games) | 7/8 | 7/8 | 0 |
+| L5v1, MrJack (8 games) | 7/8 | 7/8 | 0 |
+| L7v0, Investigator | 26/32 | 26/32 | 0 |
+| L7v0, MrJack | 13/32 | 13/32 | 0 |
+| L7v4, Investigator | 0/32 | 0/32 | 0 |
+| L7v4, MrJack | 1/32 | 1/32 | 0 |
+| L7v7 mirror, Investigator seat | 19/13 | 19/13 | 0 |
+
+**Reading:** every threshold retains its margin; no threshold was changed.
+The largest movement is two wins in the L2 mirror (the two mirror rows are
+the same games read from opposite seats), and every other cell moves by at
+most one win. At 32 games this is a regression guard, not evidence of a
+strength change; in particular, it does not establish the reported AI-battle
+Jack bias. No L4 mirror was included in this run.sh cell list. `run.sh`
+observed comments were refreshed.
+
+**Verification:** `make -B all` clean — 22,346 B flash (69%), 858 B RAM.
+`tests/run.sh`: 3,881 core checks, 307 nnfeat checks, 6,660 NN-inference
+checks, both nn_data smoke modes, and the full matrix all passed with 0
+failures/timeouts. Not measured: device/sim timing or a larger L4 AI-battle
+sample.
+
+## 2026-12-25 — L4 mirror seat-bias measurement + §8 A/B (user-reported Jack bias)
+
+**Question:** the user reports Jack wins much more often in AI battle; the
+32-game guard could not confirm or deny it. This run measures the L4 mirror
+bias at 500 games per cell on two seed batches, and uses the same binaries
+as the A/B for the §8 continuation changes (`0043ccb` → `b95980f`).
+
+**Code:** `0043ccb` (baseline) vs `b95980f` (§8 continuation visibility
+term + non-terminal mid-turn dual-goal fix, committed). `core.cpp`,
+`core.h` and `progmem.h` verified byte-identical between the trees — the
+comparison isolates the AI change. One host binary per tree
+(`-O2 -std=c++17`, no `MJP_NN` needed — L4 cells never touch the NN
+path; the binaries differ, sha256 recorded below). The L4 mirror driver
+plays both seats with level 4; `ai_matrix` reports the AI seat's wins, so
+the mirror rows are read twice (seat share).
+
+**Run:** 4 cells × 2 batches (seeds 1000–1499 and 5000–5499), 500 games
+each, both seats, both binaries. Timeouts: 0 everywhere.
+
+| Cell (500 g) | 0043ccb Inv seat | b95980f Inv seat | Jack's share |
+|---|---:|---:|---:|
+| L4v4, seeds 1000+ | 138 | 138 | 362/500 (72.4%) |
+| L4v4, seeds 5000+ | 137 | 136 | 363/500 (72.6%), 364/500 new |
+| **pooled, 1000 g** | **275** | **274** | **726/1000 (72.6%)** |
+
+Binaries: old `f97e4ebc…`, new `f57f3d4a…` (sha256).
+
+**Reading:**
+- **§8 A/B: strength-neutral.** Investigator-seat Δ: 0 (batch 1) and +1
+  (batch 2); pooled 275 → 274 of 1,000 (z ≈ 0.03). The change only fires
+  in the n == 1, hg ≥ 6 endgame, which these trajectories rarely reach.
+- **Jack bias: confirmed and decisive.** Jack wins 72.6% of L4 mirror
+games pooled over 1,000 games (σ ≈ 14.1 per batch cell; 726/1000 vs 50%
+is z ≈ +15.9). The bias is identical in both trees, so it predates the §8
+change and is not caused by it. It matches the earlier L4 mirror
+observations (V2 entry: ~75/25 Inv-seat; CEM entry's 20000+ split)
+— the bias grew AFTER the no-peek fixes rebalanced the shallow mirrors:
+L1/L2 mirrors are even (16/16, 16/32 at 32 games), so the edge belongs to
+deep search + Mr Jack's peeking tree, consistent with doc/strategy.md.
+This is mirror seat bias, not an opponent-ladder effect: L4 vs weaker
+opponents still wins for Jack's seat too, but those cells mix opponent
+strength. The user-reported AI-battle asymmetry is this seat bias.
+
+**Verification:** no new test/build run needed for the measurement itself;
+the code under test (`b95980f`) was verified green earlier the same day
+(3,881 core + 307 nnfeat + 6,660 NN checks; `make -B all` 22,346 B flash,
+858 B RAM). Not measured: device/sim timing; the bias mechanism itself
+(which eval term or search feature gives Jack's peeking tree the 72.6%
+edge at L4) is a separate investigation.
