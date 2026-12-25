@@ -876,6 +876,21 @@ static void aiChooseMoveNN(GameState *state, Move *out) {
 }
 #endif // MJP_NN
 
+#ifdef MJP_CANDIDATE_ROLLOUT
+// Experimental per-candidate Investigator rollout. Each
+// possible Jack identity gets its own simulated world through the rest of
+// the current turn. Nested policies use ordinary search levels, so they
+// cannot recursively enter this path.
+#ifndef AI_CANDIDATE_JACK_DEPTH
+#define AI_CANDIDATE_JACK_DEPTH 3
+#endif
+#ifndef AI_CANDIDATE_INV_DEPTH
+#define AI_CANDIDATE_INV_DEPTH 1
+#endif
+static void aiChooseMoveCandidate(GameState *state, const AIConfig &config,
+                                  Move *out, const AIHooks *hooks);
+#endif
+
 // AI move choice (plan step 15). See ai.h for the contract: one action
 // for the current pick; level 0 = uniform random (via nextRandom);
 // level AI_LEVEL_NN = the int8 policy net (ml-plan step 7, no search);
@@ -891,6 +906,13 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
         // NN policy level (ml-plan step 7). No yield hook: inference is
         // one non-recursive pass (~ms), no search tree to interleave.
         aiChooseMoveNN(state, out);
+        return;
+    }
+#endif
+#ifdef MJP_CANDIDATE_ROLLOUT
+    if (config.level == AI_LEVEL_CANDIDATE &&
+        currentPicker(*state) == Investigator) {
+        aiChooseMoveCandidate(state, config, out, hooks);
         return;
     }
 #endif
@@ -990,6 +1012,96 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
     // Tie-break through nextRandom — reproducible (design decision).
     *out = moves[bestIdx[nextRandom(state) % bestCount]];
 }
+
+#ifdef MJP_CANDIDATE_ROLLOUT
+// Roll out the rest of the current turn for one candidate world. Jack knows
+// the candidate identity in this simulation; the nested Investigator policy
+// remains no-peek because aiChooseMove selects evaluation by currentPicker.
+static int aiCandidateRolloutScore(GameState *state, const AIHooks *hooks) {
+    GameState s = *state;
+    for (uint8_t step = 0; step < 8; step++) {
+        if (s.tokensUsed == 0xF) {
+            appealForWitnesses(&s, isJackVisible(s));
+            break;
+        }
+        // A dual-goal mid-turn state must still reach the appeal. Single-goal
+        // terminal states can stop here, as in aiTerminalState.
+        if (aiTerminalState(s))
+            break;
+        AIConfig cfg;
+        cfg.level = currentPicker(s) == MrJack ? AI_CANDIDATE_JACK_DEPTH
+                                               : AI_CANDIDATE_INV_DEPTH;
+        cfg.depth = 0;
+        Move m;
+        aiChooseMove(&s, cfg, &m, hooks);
+        if (m == MJP_MOVE_INVALID || !applySearchMove(&s, m))
+            break;
+    }
+    if (aiTerminalState(s)) {
+        if (winner(s) == MrJack)
+            return AI_WIN_SCORE;
+        return -AI_WIN_SCORE;
+    }
+    return aiEvaluate(s);
+}
+
+static void aiChooseMoveCandidate(GameState *state, const AIConfig &config,
+                                  Move *out, const AIHooks *hooks) {
+    (void)config;
+    Move moves[AI_MAX_MOVES];
+    AiCollectCtx ctx;
+    ctx.moves = moves;
+    ctx.maxMoves = AI_MAX_MOVES;
+    ctx.count = 0;
+    forEachLegalAction(*state, aiCollectMove, &ctx);
+    uint8_t count = ctx.count;
+    if (count == 0) {
+        *out = MJP_MOVE_INVALID;
+        return;
+    }
+    uint8_t candidates[TILE_COUNT];
+    uint8_t candidateCount = 0;
+    for (uint8_t s = 0; s < TILE_COUNT; s++) {
+        if (state->board[s].suspectUp != 0)
+            candidates[candidateCount++] = s;
+    }
+    if (candidateCount == 0) {
+        *out = moves[nextRandom(state) % count];
+        return;
+    }
+
+    int32_t best = (int32_t)AI_INF;
+    uint8_t bestIdx[AI_MAX_MOVES];
+    uint8_t bestCount = 0;
+    for (uint8_t i = 0; i < count; i++) {
+        if (hooks && hooks->yieldFn && i != 0)
+            hooks->yieldFn(hooks->ctx);
+        int32_t total = 0;
+        for (uint8_t c = 0; c < candidateCount; c++) {
+            GameState probe = *state;
+            probe.jackIdentity = probe.board[candidates[c]].suspect;
+            // Never read the actual secret total. The search's Alibi
+            // correction supplies expected future Jack draws.
+            probe.hourglasses = probe.hourglassesSeen;
+            if (!applySearchMove(&probe, moves[i]))
+                continue;
+            total += aiCandidateRolloutScore(&probe, hooks);
+        }
+        int32_t score = total / (int32_t)candidateCount;
+        if (score < best) {
+            best = score;
+            bestCount = 0;
+        }
+        if (score == best && bestCount < AI_MAX_MOVES)
+            bestIdx[bestCount++] = i;
+    }
+    if (bestCount == 0) {
+        *out = moves[0];
+        return;
+    }
+    *out = moves[bestIdx[nextRandom(state) % bestCount]];
+}
+#endif // MJP_CANDIDATE_ROLLOUT
 
 #ifdef MJP_NN_DATA
 // NN data-capture hook (ml-plan step 2). Mirrors aiChooseMove's root

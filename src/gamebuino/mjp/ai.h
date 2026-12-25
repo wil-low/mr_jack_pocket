@@ -37,6 +37,11 @@ struct AIConfig {
 // falls through to the search path (depth-capped).
 #define AI_LEVEL_NN 7
 
+// Experimental Investigator opponent model. It is dispatched
+// only when MJP_CANDIDATE_ROLLOUT is defined; otherwise level 8 falls
+// through to the ordinary depth-capped search. It is not a shipped level.
+#define AI_LEVEL_CANDIDATE 8
+
 // Plan step 15 — AI move choice (rules §5.1/§5.2). Chooses ONE action for
 // the current pick of the current turn (pick order: starter, other, other,
 // starter — the same structure isLegalMove encodes): the caller applies the

@@ -303,6 +303,35 @@ the reference AI/human sample behind the quote. If balance ever becomes a
 goal, the two forces the 52% sits between are the blind-mirror structural
 Inspector bias (~79%) and Jack's claim-knowledge advantage (~+44 pts).
 
+## Experimental per-candidate Investigator rollout (2026-12-25)
+
+`AI_LEVEL_CANDIDATE = 8` is an opt-in prototype, compiled only with
+`MJP_CANDIDATE_ROLLOUT`. Build it for device testing with:
+
+```sh
+cd src/gamebuino && make all CAND=1 SP=1 SERIAL=1 AIBATTLE=1 FAST=1
+```
+
+Use AI battle for an automated test, or choose Mr Jack as the human side so
+the AI Investigator uses level 8. For each face-up suspect used as a possible Jack
+identity, the Investigator root move is applied to a separate probe and the
+rest of the current turn is rolled out with Jack depth 3 and Investigator
+depth 1. Jack's truthful appeal is applied in each candidate world, and the
+Investigator minimizes the uniformly averaged Jack score. The actual hidden
+identity and secret hourglass total are never read on the Investigator root
+path. Public-belief updates and future-turn rollouts are not implemented.
+
+The integrated A/B gives 907 experimental Investigator wins versus 538
+baseline wins over 2,000 games (four 500-game seed batches), with zero
+timeouts. It is not a full multi-turn POMDP search and is roughly 9× slower
+on the host. The default level-4 AI remains unchanged; device-safe bounding
+and device timing are still required before any shipment. The UI yield hook
+is passed through the experimental rollout for device testing.
+
+**Decision (user, 2026-12-25):** the rollout is very slow on device and will
+**not ship**. Keep the opt-in `CAND=1` implementation in the codebase for
+future experiments; the default level-4 AI remains the shipped behavior.
+
 ## ML feasibility: 8-bit NN strategy (assessment; track 1 done)
 
 Can a small neural network (8-bit weights and biases) replace or assist

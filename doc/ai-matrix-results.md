@@ -1061,3 +1061,127 @@ Nothing in the tree changed — all builds above were /tmp diagnostics.
 **Verification:** 0 timeouts in every run (~30k games total). Not
 measured: human-play quality of the flat variant beyond the cross-match
 (not adopted regardless); L2/L3 mirror under the flat shield.
+
+## 2026-12-25 — Investigator-strengthening prototypes: none adopted
+
+**Code:** baseline AI `b95980f` (current source; HEAD `e2cc353` is
+documentation-only). Several uncommitted `/tmp` prototypes were tested;
+none changed the repository's AI source.
+
+**Depth screen:** `tests/ai_matrix.cpp`, 500 games per cell, seeds
+1000–1499, level 4 mirror and level-5 Investigator vs level-4 Jack. The
+level-5 cells produced exactly the same results as the level-4 mirror:
+
+| Cell | Investigator wins | Jack wins | Timeouts |
+|------|------------------:|----------:|---------:|
+| L4v4, Investigator seat | 138 | 362 | 0 |
+| L4v4, MrJack seat | 362 | 138 | 0 |
+| L5 Investigator vs L4 Jack | 138 | 362 | 0 |
+| L4 Jack vs L5 Investigator | 362 | 138 | 0 |
+
+Under V2 the appeal ends each line, so increasing depth alone cannot add
+next-turn search.
+
+**LOS-coverage prototype:** an Investigator-only term proportional to the
+number of tiles in the union LOS, with candidate-vs-baseline cross-play
+through a scratch `ai_tune` build. 500 games per cell, seeds 1000–1499 and
+5000–5499:
+
+| Coverage weight | seeds 1000+ Inv wins | seeds 5000+ Inv wins |
+|----------------:|--------------------:|--------------------:|
+| baseline (0) | 138 | 136 |
+| 2 | 125 | 121 |
+| 4 | 129 | 128 |
+| 8 | 124 | 118 |
+
+**Immediate Jack-response prototype:** a scratch Investigator leaf model
+averaged over every face-up suspect, with each candidate using its own
+Jack identity and best immediate response. It used only public hourglass
+information. Baseline vs prototype, 500 games per seed batch:
+
+| Tree | seeds 1000+ Inv wins | seeds 5000+ Inv wins | pooled |
+|------|--------------------:|--------------------:|-------:|
+| baseline | 138 | 136 | 274/1000 |
+| response model | 140 | 130 | 270/1000 |
+
+**Public expected-hourglass prototype:** a scratch public counter of Jack's
+Alibi actions supplied an expected +1 hourglass per draw to the
+Investigator's evaluation. Baseline vs multiplier 1, 500 games per batch:
+138 → 140 (seeds 1000+) and 136 → 143 (seeds 5000+); pooled +9/1000 is
+not significant. Multipliers 2, 3 and 4 also failed to show a consistent
+gain on fresh batches.
+
+**Investigator-only scalar tuning:** CEM tuned the five existing scalars
+against the baseline Investigator seat (128 games/seat on seeds 1000+).
+The selected vector was approximately `86.7 / 2.1 / 20.7 / 1.5 / 0.1`.
+Held-out validation, 500 games per cell:
+
+| Seeds | candidate Inv wins | baseline Inv wins |
+|-------|-------------------:|------------------:|
+| 5000+ | 132 | 136 |
+| 9000+ | 132 | 127 |
+| 20000+ | 148 | 137 |
+| pooled | 412/1500 | 400/1500 |
+
+The pooled +12/1500 is within noise (z ≈ 0.3), so no weight set was
+adopted. All prototype runs had zero timeouts. The remaining structural
+options are a full per-candidate opponent model or a two-turn search; both
+remain unimplemented. No sketch build or device timing was needed because
+no repository AI change was made.
+
+## 2026-12-25 — Opt-in per-candidate Investigator rollout (experimental)
+
+**Code:** baseline AI `b95980f`; the working tree adds `AI_LEVEL_CANDIDATE`
+(level 8) and a `MJP_CANDIDATE_ROLLOUT`-gated implementation in `ai.cpp`.
+`CAND=1` in the Makefile enables it for device testing.
+`core.cpp`, `core.h` and `progmem.h` are unchanged. The default sketch does
+not compile the experimental path.
+
+**Design:** for each face-up suspect used as a possible Jack identity, the
+Investigator root move is applied to a separate probe state. The rest of the
+current turn is rolled out with Jack depth 3 and Investigator depth 1;
+Jack's truthful appeal is applied in each candidate world. Terminal scores
+are uniformly averaged over candidates, and the Investigator minimizes the
+expected Jack score. The actual `jackIdentity` and secret hourglass total are never
+read on the Investigator root path. This is a current-turn rollout, not a
+full multi-turn POMDP search.
+
+**Run:** `tests/ai_matrix.cpp`, baseline level 4 vs level 4 and experimental
+level 8 Investigator vs level 4 Jack, 500 games per cell on seeds 1000+,
+5000+, 9000+ and 20000+. Zero timeouts everywhere. The candidate binary was
+built with `-O2 -DMJP_CANDIDATE_ROLLOUT`; the baseline used the same host
+flags without that define.
+
+| Seed batch | baseline Inv wins / 500 | experimental Inv wins / 500 | Δ |
+|------------|-----------------------:|----------------------------:|---:|
+| 1000+ | 138 | 224 | +86 |
+| 5000+ | 136 | 235 | +99 |
+| 9000+ | 127 | 216 | +89 |
+| 20000+ | 137 | 232 | +95 |
+| **pooled** | **538/2000** | **907/2000** | **+369** |
+
+**Reading:** every batch improves by at least 6σ (σ ≈ 14 per 500-game
+cell); the pooled independent-proportion approximation gives z ≈ 12. The
+experimental Investigator win rate is 45.35%, versus 26.9% baseline. This is
+a substantial strength gain, but it is a bounded current-turn rollout and
+is roughly 9× slower than baseline on the host (about 15–17 s versus 1.74 s
+per 500-game cell). It is **not shipped**; device timing and a device-safe
+bounded implementation remain open.
+
+**Verification:** default `make all`: 22,346 B flash (69%), 858 B RAM,
+unchanged. Default `tests/run.sh`: 3,881 core + 307 nnfeat + 6,660 NN
+checks and nn_data smoke tests, all green. Experimental host test build:
+3,957 checks, 0 failures, including the new early-pick no-peek regression.
+Device/sim timing was not measured in the host A/B; the `CAND=1` device
+build is provided separately for that test.
+
+## 2026-12-25 — Ship decision: retain rollout code, do not ship
+
+**Decision (user):** the per-candidate rollout is very slow on device and
+will **not ship**. Keep the opt-in `CAND=1` implementation in the codebase
+for future experiments. The default level-4 AI remains unchanged.
+
+**Build record:** the `CAND=1 SP=1 SERIAL=1 AIBATTLE=1 FAST=1` sketch
+compiled successfully at 25,756 B flash (79%) and 1,323 B RAM (64%). The
+default sketch build remains 22,346 B flash and 858 B RAM. Device timing
+was reported by the user as too slow; no further device benchmark was run.

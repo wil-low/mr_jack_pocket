@@ -569,7 +569,13 @@ static void drawHud() {
 #define AI_LEVEL 4
 #endif
 static const AIConfig AI_JACK = {AI_LEVEL, AI_LEVEL};
+#ifdef MJP_CANDIDATE_ROLLOUT
+// CAND=1 experimental build: only the AI Investigator uses the
+// per-candidate rollout. Jack retains the normal search level.
+static const AIConfig AI_INVESTIGATOR = {AI_LEVEL_CANDIDATE, 0};
+#else
 static const AIConfig AI_INVESTIGATOR = {AI_LEVEL, AI_LEVEL};
+#endif
 
 // The AI plays whichever side the human does not control (or BOTH sides
 // in aiVsAi mode — aiTurns() below covers that case).

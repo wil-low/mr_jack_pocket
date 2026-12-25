@@ -1370,6 +1370,40 @@ static void test_noPeekAppeal() {
     }
 }
 
+#ifdef MJP_CANDIDATE_ROLLOUT
+// The experimental Investigator rollout must also be independent of the
+// actual hidden identity and secret hourglass total. Every candidate world
+// is simulated separately, but the root choice may use only public data.
+static void test_candidateRolloutNoPeek() {
+    AIConfig cfg;
+    cfg.level = AI_LEVEL_CANDIDATE;
+    cfg.depth = 0;
+    for (uint32_t seed = 1; seed <= 4; seed++) {
+        GameState s;
+        initGame(&s, seed);
+        Move first = MJP_MOVE_INVALID;
+        bool differ = false;
+        for (uint8_t t = 0; t < TILE_COUNT; t++) {
+            if (s.board[t].suspectUp == 0)
+                continue;
+            GameState v = s;
+            v.jackIdentity = v.board[t].suspect;
+            v.hourglasses = (uint8_t)(v.hourglassesSeen + (t % 3));
+            v.rng = 4242;
+            Move m;
+            aiChooseMove(&v, cfg, &m);
+            CHECK(m != MJP_MOVE_INVALID);
+            CHECK(isLegalMove(v, m));
+            if (first == MJP_MOVE_INVALID)
+                first = m;
+            else if (m != first)
+                differ = true;
+        }
+        CHECK(!differ);
+    }
+}
+#endif // MJP_CANDIDATE_ROLLOUT
+
 #ifdef MJP_NN_DATA
 // No-peek guarantee for the Alibi pile (2026-12-23): the remaining deck
 // ORDER is face-down (rules §2.3) — hidden from BOTH seats. The only deck
@@ -1821,6 +1855,9 @@ int main() {
     test_section8Playthrough();
     test_aiChooseMove();
     test_noPeekAppeal();
+#ifdef MJP_CANDIDATE_ROLLOUT
+    test_candidateRolloutNoPeek();
+#endif
     test_evalTerms();
 #ifdef MJP_NN_DATA
     test_rootScores();
