@@ -161,7 +161,16 @@ no-logs device AIBATTLE at LEVEL=7 covers the functional pass only).
 
 - **Investigator-seat bias** in mirrors remains but shrank after the eval
   rework: ~18/14 at L1, ~25/7 at L2 toward the Investigator (was 26/6 and
-  27/5). The first-pick advantage of the seat is structural.
+  27/5). The first-pick advantage of the seat is structural. Update
+  2026-12-25: at 500-game scale the bias is depth-dependent (L2 ~55% Inv,
+  L3 ~43%, L4 ~27%) — at L4 the mirror is Jack-favored (72.6%), and the
+  mechanism is measured: the true appeal claim in Jack's tree is worth
+  ~44 points, true hourglasses ~8, identity eval ~8, while every
+  symmetric-information mirror favors the Investigator 71–87% (see
+  doc/ai-matrix-results.md, 2026-12-25 mechanism entry). Bisect (same
+day): the flip happens at bc4061a — before it the Investigator's mirror
+  strength was inflated by the omniscient-appeal leak (~40% Jack →
+  ~55–60% Inv); after it the honest numbers hold at ~72.6% Jack.
 - Mr. Jack's seat improved with the rework: vs random 24/32 (L1), 30/32
   (L2), 26/32 (L3), 28/32 (L4); vs an equal/weaker Investigator seat he
   wins the ladders too (e.g. L2-Jack 18/32 vs L1).
@@ -216,6 +225,79 @@ no-logs device AIBATTLE at LEVEL=7 covers the functional pass only).
 
 These are tuning notes for a later pass (step-23 neighborhood), not
 blockers: every game terminates within the turn cap, no crashes.
+
+## Community strategies vs implementation (2026-12-25)
+
+Analysis of the human-player strategy guides (forum summary + designer
+quote) against what `ai.cpp` actually implements — which suggestions are
+already in the logic, which are implicit, and which are infeasible
+against the current AI. (Human-vs-human advice; several items only matter
+against belief-forming opponents, which this AI is not.)
+
+**Already in the logic:**
+
+- *Jack groups the detectives / Sherlock spreads them* — `aiGroupTerm`
+  (−3 × pairwise ring gap), seat-symmetric via minimax. The
+  "worst spot now, advantage next round" half is lookahead: depth-4
+  covers one turn of picks, cross-turn positioning is not planned (see
+  the two-turn gap below).
+- *Track the public hourglass count* (part of "figure out how risky a
+  character card is") — `hourglassTerm` (×89 + pacing) on
+  `hourglassesSeen`, and the terminal h6 check reads the true total
+  (2026-12-22 agreement). The card-value inference itself is NOT there:
+  the secret total is masked and the Alibi pile order is face-down by the
+  2026-12-23 no-peek decision — deck beliefs are excluded by design.
+
+**Implicit / partially covered:**
+
+- *Unblock early / test the blocked character* — LOS geometry enters via
+  the distance and exposure terms and searched rotations, but there is no
+  explicit open-terrain/LOS-coverage term, and nothing rewards information
+  gathering: the expected-case search never forms beliefs, so "testing" a
+  suspect has no value in the tree.
+- *Visibility trade-off (sacrifice the round hourglass / maximal
+  visibility)* — the appeal economics are modeled (the forced truthful
+  transition applies the token and flip pattern; Jack's tree knows the
+  outcome), but the claim is never a decision node, so there is no
+  strategic hide-vs-visible choice beyond what the search finds.
+- *Scatter suspects / one per street* — the exposure term (−19 ×
+  min(k, n−k)) steers the LOS count, not a per-street distribution.
+- *Make the Inspector lose time* — touched by the convex shield table
+  and the §8 continuation-visibility term; no dedicated stall term.
+
+**Not in the logic — infeasible against this AI:**
+
+- *Keep the same characters in LOS when spotted* and *bluff / overprotect
+  to misdirect* — both only work against an opponent who forms beliefs
+  about who Jack is. The Investigator uses a uniform prior and never
+  updates it; the belief/opponent-model experiment (2026-12-24) lost in
+  every A/B variant and was reverted. No-ops against the current AI;
+  valid human-vs-human advice. Claim bluffing is also out of scope (the
+  appeal is forced-truth, not a decision).
+
+**The real gap — think 8 actions / plan the next turn:** the documented
+known weakness: under V2 the appeal ends the line; the post-appeal
+position is scored, never searched, and the next turn's faces (even-turn
+flip, odd-turn re-throw) are never enumerated. The depth-8 two-turn
+teacher is designed and cost-analyzed above (§ "Depth-8 two-turn teacher
+idea") but not built. Biggest strategic lever the AI lacks.
+
+**Feasible levers, in order of expected value:** (1) two-turn search /
+next-turn faces (biggest, costly, design exists); (2) an explicit
+open-terrain or LOS-coverage eval term (cheap, A/B-able); (3) claim-decision
+bluffing (needs the appeal as a decision node — a V1-style revert, costly).
+Belief-dependent strategies stay infeasible until an opponent model exists,
+and the 2026-12-24 A/B says that is expensive.
+
+**Balance note (designer quote vs our numbers):** Bruno Cathala reports the
+Inspector at ~52% over 1000+ AI-vs-AI games and ~54% over ~300 human games
+— "a very slight advantage." Our L4 mirror is Jack-favored (72.6%), and our
+symmetric-information mirrors favor the Inspector 71–87% (2026-12-25
+mechanism entry). Neither matches 52/48: our AI is not a balance proxy for
+human play — our Jack tree monetizes the visibility information harder than
+the reference AI/human sample behind the quote. If balance ever becomes a
+goal, the two forces the 52% sits between are the blind-mirror structural
+Inspector bias (~79%) and Jack's claim-knowledge advantage (~+44 pts).
 
 ## ML feasibility: 8-bit NN strategy (assessment; track 1 done)
 

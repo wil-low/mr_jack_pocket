@@ -910,3 +910,105 @@ the code under test (`b95980f`) was verified green earlier the same day
 858 B RAM). Not measured: device/sim timing; the bias mechanism itself
 (which eval term or search feature gives Jack's peeking tree the 72.6%
 edge at L4) is a separate investigation.
+
+## 2026-12-25 — Mechanism: why Jack's tree holds 72.6% of the L4 mirror
+
+**Question:** follow-up to the entry above — the 72.6% Jack mirror share,
+its mechanism. Method: diagnostic builds in /tmp (shipping tree untouched;
+`core.*`/`progmem.h` identical to `b95980f` in every variant), each
+patching exactly one information channel of the seat asymmetry in
+`aiChooseMove`/`aiLeafScore`/`aiEvaluate`, then L4 mirrors (500 games ×
+seeds 1000–1499 + 5000–5499, Inv-seat read) — plus the L2/L3 depth
+gradient on base/blind/omni. Timeouts: 0 everywhere.
+
+Variants (Jack's tree information policy; the Investigator is always
+expected-case unless stated):
+
+| Variant | Patch | Jack's knowledge |
+|---|---|---|
+| base | none | identity eval + true claim + true hourglasses |
+| blind | `peek = false` for both seats | none (expected eval, expected appeal) |
+| omni | `peek = true` for both seats | everything, both seats |
+| diag_claim | appeal resolved expected-case in Jack's tree too (peek threaded through `aiLeafAppealExpected`) | identity eval + true hg, no claim |
+| diag_hg | `aiEvaluate` hourglass term on `hourglassesSeen` | identity eval + true claim, public hg |
+
+**Results (Investigator-seat share of 1,000 mirror games):**
+
+| Variant | L2 | L3 | L4 |
+|---|---:|---:|---:|
+| base | 54.8% | 42.6% | **27.4%** (Jack 72.6%) |
+| blind | 77.9% | 74.9% | 79.0% |
+| omni | 74.7% | 86.7% | 71.2% |
+| diag_claim | — | — | 71.3% (Jack 28.7%) |
+| diag_hg | — | — | 35.7% (Jack 64.3%) |
+
+**Reading:**
+- **The true appeal claim is the dominant channel.** Removing only it
+  (diag_claim) drops Jack from 72.6% to 28.7% — **−44 points**. The rest
+  of his information is worth far less: true hourglass knowledge (diag_hg)
+  −8 points, identity-based board evaluation (distance term etc.) ≈ +8
+  over blind. Jack's tree steering the appeal flip pattern with known
+  visibility — which tiles flip, whether the token goes to him — is what
+  the depth-4 search converts into wins.
+- **The structural seat bias favors the Investigator.** In every
+  symmetric-information mirror (blind and omni, all three depths) the
+  Investigator seat wins 71–87%. Jack's information advantage does not
+  overcome a deficit — it creates his win rate from a ~25-point
+  structural shortfall. The value of the information grows with depth
+  (blind-vs-base swing: ~23 pts at L2, ~32 at L3, ~52 at L4).
+- **Legitimacy:** Jack knowing whether he is visible is exactly what a
+  real Mr. Jack player knows (his own tile); the matrix driver applies
+  the truthful claim for both seats. So this is the game's inherent
+  hidden-information asymmetry amplified by search, not a no-peek leak
+  (the no-peek fixes of 2026-12-22/23 are intact — the Investigator's
+  tree never reads `jackIdentity`).
+- diag_claim (Jack 28.7%) ≈ omni (Jack 28.8%): once the claim model is
+  removed, extra information barely matters — consistent with the claim
+  being the whole story.
+
+**Not measured:** L2/L3 decomposition of the channels; the structural
+blind-mirror Investigator bias itself (why symmetric play favors him —
+separate question); device behavior.
+
+## 2026-12-25 — Bisect: the L4 mirror flip toward Jack happens at bc4061a
+
+**Question:** find the commit where Jack gained the mirror advantage.
+Method: every ai.cpp commit with a search/eval logic change (NN wiring,
+bit-identical speedups, and the ac8fbf2 clang-format pass excluded — the
+reformat verified line-wrap-only) built as its own tree (each commit's own
+`ai_matrix.cpp` driver, `-O2`, no defines) and played the L4 mirror,
+500 games, seeds 1000–1499, Inv-seat read (Jack's share = oppWins). 0
+timeouts everywhere.
+
+| Commit | Change | Inv wins/500 | Jack's share |
+|---|---|---:|---:|
+| 81c1097 | AI split out of core (V2-era behavior) | 287 | 42.6% |
+| da8a4f1 | CEM eval weights 77/1/14/5/7 | 302 | 39.6% |
+| 70bf11e | no-op Exchange pruning | 302 | 39.6% |
+| 20d5033 | crossing-rotation pruning | 306 | 38.8% |
+| **bc4061a** | **no-peek appeal fix (expected-case appeal)** | **137** | **72.6%** |
+| 9189471 | no-peek Alibi pile | 138 | 72.4% |
+| 85d9974 | eval re-tune 89/2/19/3/1 | 138 | 72.4% |
+| b95980f | §8 continuation fix (1000-game, earlier entry) | 274/1000 | 72.6% |
+
+**Reading:** the jump is 306 → 137 (−169 wins, ≈12σ) at bc4061a — the
+no-peek appeal fix. Before it, the Investigator's tree resolved the appeal
+with the omniscient `isJackVisible` claim, leaking `jackIdentity` into
+every completed-turn leaf (the leak documented and fixed in the 2026-12-22
+entry); that leak had been inflating the Investigator's mirror strength
+from ~40% Jack to ~55–60% Inv. After the fix the Investigator plays
+honestly blind, and Jack's legitimate claim knowledge (the +44-point
+channel of the mechanism entry) dominates: 72.6% Jack. Everything after
+bc4061a is flat — the Alibi-pile fix, the re-tune, and the §8 fix all sit
+at 72.4–72.6%.
+
+So the user-reported "Jack wins much more often" is not a new regression:
+the mirror has been Jack-favored since the no-peek fixes made the
+Investigator honest, and the pre-fix Investigator-favored numbers were
+cheating. Consistent with the designer's balance quote (Inspector ~52%):
+our honest Jack tree is stronger relative to the Investigator than the
+reference AI/human sample behind that number.
+
+**Verification:** all seven trees built clean (no warnings); 3,500 mirror
+games, 0 timeouts. Not measured: a second seed batch (the 12σ jump needs
+none); L2/L3 mirror per commit.
