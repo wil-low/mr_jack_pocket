@@ -1185,3 +1185,56 @@ for future experiments. The default level-4 AI remains unchanged.
 compiled successfully at 25,756 B flash (79%) and 1,323 B RAM (64%). The
 default sketch build remains 22,346 B flash and 858 B RAM. Device timing
 was reported by the user as too slow; no further device benchmark was run.
+
+## 2026-12-26 — Exposure term shape: linear visible-suspect count k — REJECTED
+
+**Code:** baseline `9af5b79` vs uncommitted variant patch (same
+`ai_matrix.cpp`, `-O2` host builds; `core.cpp`/`core.h`/`progmem.h`
+byte-identical between the trees, verified with `diff`). The variant
+replaces `aiExposureTerm`'s `−19 × min(k, n−k)` with `−19 × k`, k =
+face-up suspects in the union LOS: Mr Jack's tree minimises k (hide
+everyone), the Investigator's minimisation maximises it (gather everyone
+into LOS). Analytical concern before the run: the appeal is resolved
+exactly at turn-completion leaves (`aiLeafAppealExpected` weights the two
+flip patterns by the face-up counts on each side), and the expected shield
+loss `2k(n−k)/n` is **zero** at `k = n` — the exact state the proposed
+Investigator steering pushes toward, where the truthful visible claim
+flips nothing.
+
+**Run:** 10 ladder cells (5 Investigator-seat, 5 Mr. Jack-seat: 4v0, 4v1,
+4v2, 4v3, 3v2 per seat) × 2 fresh seed batches (1000–1999, 5000–5999) =
+1,000 games per cell per batch, 20,000 games total. Mirror cells 2v2 and
+4v4 (Inv-seat reading, both seats in the same binary): batch 1000+
+559 → 555 and 272 → 287; batch 5000+ 531 → 528 and 270 → 278. Zero
+timeouts everywhere.
+
+| Cell (AI seat) | old b1 | new b1 | old b2 | new b2 | Δ pooled | z |
+|--------------|-------:|-------:|-------:|-------:|---------:|---:|
+| 4v0-Inv | 975 | 984 | 976 | 973 | +6 | +0.6 |
+| 4v1-Inv | 803 | 764 | 804 | 788 | −55 | −2.1 |
+| 4v2-Inv | 633 | 616 | 648 | 613 | −52 | −1.7 |
+| 4v3-Inv | 454 | 455 | 459 | 453 | −5 | −0.2 |
+| 3v2-Inv | 641 | 621 | 647 | 637 | −30 | −1.0 |
+| 4v0-Jack | 982 | 985 | 986 | 987 | +4 | +0.5 |
+| 4v1-Jack | 939 | 924 | 944 | 927 | −32 | −2.0 |
+| 4v2-Jack | 810 | 805 | 799 | 787 | −17 | −0.7 |
+| 4v3-Jack | 766 | 748 | 786 | 756 | −48 | −1.8 |
+| 3v2-Jack | 672 | 678 | 683 | 664 | −13 | −0.4 |
+
+**Reading:** pooled Δ = −242 / 20,000 AI-seat wins, σ ≈ 78, **z ≈ −3.1**
+— a significant regression, and both batches are negative
+(batch 1 −86, batch 2 −156). The damage is seat-symmetric (Inv ladder
+−136/10,000, Jack ladder −106/10,000) and concentrated in the middle
+ladder cells where the appeal is contested; the 4v0 cells are flat.
+Consistent with the analysis: the term's mid-horizon steering fights the
+exact appeal resolution at the leaves — maximising k rewards boards where
+the truthful appeal flips nothing, and minimising k misprices the
+Jack-visible state whose truthful visible claim flips n−k suspects.
+**REJECTED** — `min(k, n−k)` stays. The untested alternatives from this
+discussion remain the k(n−k) expected-flip shape and the visibility-aware
+Jack-side loss (`isJackVisible ? n−k : k`, legal only in Jack's tree).
+
+**Verification:** host A/B only; the variant lived in a scratch tree and
+was not committed, so no sketch rebuild or matrix rerun was needed.
+`core.cpp`/`core.h`/`progmem.h` byte-identical between trees proves the
+comparison isolates the eval change. Not measured: device/sim timing.
