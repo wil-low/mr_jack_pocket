@@ -1635,3 +1635,65 @@ flash / 855 B global RAM; CAND: 23,898 B / 855 B; NN-enabled: 30,082 B /
 1,089 B. `avr-nm` reports `gameState` = 21 B and host `sizeof(GameState)` =
 24 B: the logical 9→4-bit reduction does not reduce the struct size.
 Physical-device timing was not measured; CAND hostview validation remains open.
+
+## 2026-12-26 — Search-only appeal RNG suppression
+
+**Code:** `c86ab4cf93c0276d88dd0ac90a859e6078837a72` versus
+`a1510363330bf43bae8751e1f01ab70381cda0e5`. `appealForWitnesses` gained an
+optional `searchOnly` argument. AI leaf and candidate-rollout snapshots pass
+`true`, skipping odd-turn token throws in discarded branches; live calls keep
+the default random throw and root tie-break order is unchanged.
+
+**Run:** `cd tests && ./run.sh`; the same 27 matrix invocations and fixed
+seed bases as the preceding entry, with zero timeouts. Full observed table
+(previous → search-only appeal RNG):
+
+| Cell (AI seat) | Games | Previous | Current |
+|----------------|------:|---------:|--------:|
+| L1 vs L0, Investigator | 32 | 29 | 29 |
+| L1 vs L0, MrJack | 32 | 28 | 28 |
+| L2 vs L0, Investigator | 32 | 31 | 31 |
+| L2 vs L0, MrJack | 32 | 31 | 31 |
+| L3 vs L0, Investigator | 32 | 32 | 32 |
+| L3 vs L0, MrJack | 32 | 30 | 30 |
+| L4 vs L0, Investigator | 32 | 32 | 32 |
+| L4 vs L0, MrJack | 32 | 32 | 32 |
+| L1 mirror, Investigator seat | 32 | 16 | 16 |
+| L1 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 mirror, Investigator seat | 32 | 16 | 16 |
+| L2 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 vs L1, Investigator | 32 | 25 | 25 |
+| L2 vs L1, MrJack | 32 | 23 | 23 |
+| L3 vs L1, Investigator | 32 | 27 | 27 |
+| L3 vs L1, MrJack | 32 | 27 | 27 |
+| L3 vs L2, Investigator | 32 | 20 | 20 |
+| L3 vs L2, MrJack | 32 | 22 | 22 |
+| L4 vs L1, Investigator | 16 | 13 | 13 |
+| L4 vs L1, MrJack | 16 | 13 | 13 |
+| L5 vs L1, Investigator | 8 | 7 | 7 |
+| L5 vs L1, MrJack | 8 | 7 | 7 |
+| NN vs L0, Investigator | 32 | 26 | 26 |
+| NN vs L0, MrJack | 32 | 15 | 15 |
+| NN vs L4, Investigator | 32 | 0 | 0 |
+| NN vs L4, MrJack | 32 | 1 | 1 |
+| NN mirror, Investigator/Jack wins | 32 | 21/11 | 21/11 |
+
+**Draw-count A/B:** scratch instrumentation, 32 games seeds 1000–1031,
+including setup and appeals:
+
+| Cell | Before average / max | After average / max |
+|------|---------------------|--------------------|
+| L4 vs L0, Investigator | 3,244.81 / 15,753 | 50.81 / 77 |
+| L4 vs L0, MrJack | 24,305.31 / 57,067 | 55.44 / 65 |
+| L4 mirror | 42,198 / 168,073 | 61.25 / 77 |
+
+**Reading:** every matrix cell is unchanged. The optimization removes
+speculative RNG work, not live game randomness; no strength change is claimed.
+
+**Verification:** `tests/run.sh` passed 3,708 default checks, 3,605
+candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
+nn_data smoke tests and all matrix thresholds. Shipping `make all`: 22,502 B
+flash / 855 B global RAM; CAND: 23,920 B / 855 B; NN-enabled: 30,102 B /
+1,089 B. `avr-nm` reports `gameState` = 21 B and host `sizeof(GameState)` =
+24 B. Physical-device timing was not measured; CAND hostview validation
+remains open.

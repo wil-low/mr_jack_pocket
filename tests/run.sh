@@ -75,6 +75,8 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -DMJP_NN -I ../src/gamebuino/mjp
 # observed wins and only fire on regressions. Any timeout/crash fails.
 # 2026-12-26 rotation-slot refactor: 9113bf9 -> c86ab4c;
 # non-NN cells unchanged; NN high-bit feature correction changed two cells.
+# 2026-12-26 search-only appeal RNG: c86ab4c -> a151036;
+# all matrix cells unchanged; speculative draws removed.
 $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
     ai_matrix.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
     ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
