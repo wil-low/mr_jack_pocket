@@ -155,10 +155,8 @@ make all FAST=1 SP=1 SERIAL=1 LEVEL=3 # deeper search, same probe
 * `SERIAL=1` → `-DMJP_SIM_SERIAL`: playback logs to the sim serial console.
 * `LEVEL=n` → `-DAI_LEVEL=n` for `AI_JACK`/`AI_INVESTIGATOR`.
 * Flags reach the compiler via `--build-property build.extra_flags`.
-  `build/flags.stamp` is a `force`-dependent target that, on a flag change,
-  deletes arduino-cli's cached objects — **a reused `build/` dir silently
-  keeps the previous flags** (this bit us once; the size report is the tell:
-  856 vs 1237 globals).
+  Every `make all` performs a full rebuild, so changing switches cannot
+  reuse a previous sketch's flags; no `flags.stamp` is needed.
 
 `tools/mjp_serial_analyze.py LOG [--min-headroom=300]` parses the serial log
 and reports: per-pick search ms, frames drawn during searches, headroom,

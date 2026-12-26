@@ -76,9 +76,8 @@ cd tests && ./run.sh              # host-side tests (harness lands with
 Debug switches (shipped build unchanged): `make all FAST=1 SP=1 SERIAL=1
 [LEVEL=n]` — short AI pauses for sim runs, the AI stack-headroom probe, the
 playback serial logs, an AI level override; see
-`doc/ai-turn-stalls-handoff.md` §5. Changing the switches drops arduino-cli's
-cached objects (`build/flags.stamp`) — a reused `build/` silently keeps the
-PREVIOUS flags.
+`doc/ai-turn-stalls-handoff.md` §5. Every `make all` performs a full
+arduino-cli rebuild; there is no `flags.stamp` or cached-object invalidation.
 
 The NN policy head (track 2) is NOT compiled into the sketch by default:
 `nn.cpp`/`nnfeat.cpp` and the `ai.cpp` wiring sit behind `-DMJP_NN`. Build

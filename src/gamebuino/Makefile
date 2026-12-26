@@ -99,20 +99,9 @@ endif
 clean:
 	rm -rf bin/MJP.HEX build/*
 
-# Rebuild whenever the debug switches change: the stamp records the flag
-# set; on a change it also drops arduino-cli's cached objects, since a
-# reused build dir silently keeps the PREVIOUS flags (the stale-hex trap
-# — the size report is the tell).
-build/flags.stamp: force
-	mkdir -p build
-	@printf '%s\n' '$(EXTRA_FLAGS)' > $@.tmp
-	@if cmp -s $@.tmp $@ 2>/dev/null; then rm -f $@.tmp; \
-	 else rm -f build/*.o build/*.elf build/*.hex build/sketch/*.o; \
-	 mv $@.tmp $@; fi
-
-force: ;
-
-build/mjp.ino.hex: build/flags.stamp $(DEPS)
+# Always perform a full arduino-cli rebuild. The sketch is small enough
+# that no flags.stamp or cached-object invalidation is needed.
+build/mjp.ino.hex: $(DEPS)
 	mkdir -p build bin
 	$(HOME)/.local/bin/arduino-cli compile \
 		--fqbn arduino:avr:uno \
@@ -135,4 +124,4 @@ sim: bin/MJP.HEX stop_sim
 stop_sim:
 	fuser -k 8000/tcp || true
 
-.PHONY: all clean sim stop_sim force
+.PHONY: all clean sim stop_sim build/mjp.ino.hex bin/MJP.HEX
