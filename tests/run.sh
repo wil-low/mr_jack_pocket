@@ -73,6 +73,8 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN_DATA -DMJP_NN -I ../src/gamebuino/mjp
 # the matrix slow unoptimized. Fixed seeds (seedBase + g, default 1000)
 # make every result reproducible; thresholds carry margin below the
 # observed wins and only fire on regressions. Any timeout/crash fails.
+# 2026-12-26 rotation-slot refactor: 9113bf9 -> c86ab4c;
+# non-NN cells unchanged; NN high-bit feature correction changed two cells.
 $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
     ai_matrix.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/ai.cpp \
     ../src/gamebuino/mjp/nn.cpp ../src/gamebuino/mjp/nnfeat.cpp \
@@ -140,7 +142,7 @@ $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
 # 500-game go/no-go: NNvL0 397/500 + 152/500, NNvL4 12/1000 (still NO-GO
 # vs L4 — expert iteration continues; see doc/ai-matrix-results.md).
 /tmp/mjp_ai_matrix 7 0 32 0 1000      # observed 26/32
-/tmp/mjp_ai_matrix 7 0 32 1 1000      # observed 13/32
+/tmp/mjp_ai_matrix 7 0 32 1 1000      # observed 15/32
 /tmp/mjp_ai_matrix 7 4 32 0 1000      # observed  0/32
 /tmp/mjp_ai_matrix 7 4 32 1 1000      # observed  1/32
-/tmp/mjp_ai_matrix 7 7 32 0 1000      # observed 19/13 (mirror, Inv seat)
+/tmp/mjp_ai_matrix 7 7 32 0 1000      # observed 21/11 (mirror, Inv seat)

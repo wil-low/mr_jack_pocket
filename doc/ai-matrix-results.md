@@ -1578,3 +1578,60 @@ nn_data smoke tests and all matrix thresholds. Final shipping `make all`:
 `alibiDeck` = 9 B. Host `sizeof(GameState)` = 24 B. Total global RAM is
 unchanged because the 9 B deck moved from each state to one global array.
 Physical-device timing was not measured.
+
+## 2026-12-26 — 4-bit rotatedSlot and NN high-bit feature fix
+
+**Code:** `9113bf93bcd6c0fbc27ddc3a292b3d800169f11f` (global-deck
+baseline; its code is identical to `cf8221f3349f512293785f935ecc658baa32304e`)
+versus `c86ab4cf93c0276d88dd0ac90a859e6078837a72`. `rotatedTiles:9` was
+replaced by `rotatedSlot:4` with `NO_ROTATED_SLOT`; Exchange updates the
+recorded slot. `rng` remains `uint32_t` xorshift32. The NN encoder retains
+the 9-bit one-hot rotation feature, but its bit writer now uses 16-bit values
+so slot 8 and the high LOS bit are not truncated; the test decoder was
+widened too.
+
+**Run:** `cd tests && ./run.sh`; the same 27 matrix invocations and fixed
+seed bases as the preceding entry, with zero timeouts. Full observed table
+(previous global-deck run → rotatedSlot):
+
+| Cell (AI seat) | Games | Previous | rotatedSlot |
+|----------------|------:|---------:|------------:|
+| L1 vs L0, Investigator | 32 | 29 | 29 |
+| L1 vs L0, MrJack | 32 | 28 | 28 |
+| L2 vs L0, Investigator | 32 | 31 | 31 |
+| L2 vs L0, MrJack | 32 | 31 | 31 |
+| L3 vs L0, Investigator | 32 | 32 | 32 |
+| L3 vs L0, MrJack | 32 | 30 | 30 |
+| L4 vs L0, Investigator | 32 | 32 | 32 |
+| L4 vs L0, MrJack | 32 | 32 | 32 |
+| L1 mirror, Investigator seat | 32 | 16 | 16 |
+| L1 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 mirror, Investigator seat | 32 | 16 | 16 |
+| L2 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 vs L1, Investigator | 32 | 25 | 25 |
+| L2 vs L1, MrJack | 32 | 23 | 23 |
+| L3 vs L1, Investigator | 32 | 27 | 27 |
+| L3 vs L1, MrJack | 32 | 27 | 27 |
+| L3 vs L2, Investigator | 32 | 20 | 20 |
+| L3 vs L2, MrJack | 32 | 22 | 22 |
+| L4 vs L1, Investigator | 16 | 13 | 13 |
+| L4 vs L1, MrJack | 16 | 13 | 13 |
+| L5 vs L1, Investigator | 8 | 7 | 7 |
+| L5 vs L1, MrJack | 8 | 7 | 7 |
+| NN vs L0, Investigator | 32 | 26 | 26 |
+| NN vs L0, MrJack | 32 | 13 | 15 |
+| NN vs L4, Investigator | 32 | 0 | 0 |
+| NN vs L4, MrJack | 32 | 1 | 1 |
+| NN mirror, Investigator/Jack wins | 32 | 19/13 | 21/11 |
+
+**Reading:** all non-NN cells are unchanged. The two NN changes coincide
+with the high-bit feature correction; these 32-game smoke cells are not
+strength evidence and no thresholds were changed.
+
+**Verification:** `tests/run.sh` passed 3,703 default checks, 3,600
+candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
+nn_data smoke tests and all matrix thresholds. Shipping `make all`: 22,482 B
+flash / 855 B global RAM; CAND: 23,898 B / 855 B; NN-enabled: 30,082 B /
+1,089 B. `avr-nm` reports `gameState` = 21 B and host `sizeof(GameState)` =
+24 B: the logical 9→4-bit reduction does not reduce the struct size.
+Physical-device timing was not measured; CAND hostview validation remains open.
