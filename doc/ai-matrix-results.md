@@ -1437,3 +1437,72 @@ candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
 nn_data smoke tests and all matrix thresholds. Final default `make all`:
 22,374 B flash / 858 B global RAM. The fixed-seed CAND debug build was
 25,932 B / 1,323 B. No physical-device timing was measured.
+
+## 2026-12-26 — GameState scalar packing (size/stack only)
+
+**Code:** `13f4f62a7dc226ed2c7ae5808d95de5a1a20587a` versus
+`73aab5e1ecbedd15f20e147044f6cf04cdd79611`. Six scalar fields became
+4-bit bitfields; board/deck arrays and the existing mask group are unchanged.
+No rules, move enumeration, evaluation, or no-peek logic changed.
+
+**Run:** `cd tests && ./run.sh`; 27 matrix invocations with the fixed seed
+bases in `run.sh`, zero timeouts. The complete observed-vs-previous table is:
+
+| Cell (AI seat) | Games | Previous | Packed |
+|----------------|------:|---------:|-------:|
+| L1 vs L0, Investigator | 32 | 29 | 29 |
+| L1 vs L0, MrJack | 32 | 28 | 28 |
+| L2 vs L0, Investigator | 32 | 31 | 31 |
+| L2 vs L0, MrJack | 32 | 31 | 31 |
+| L3 vs L0, Investigator | 32 | 32 | 32 |
+| L3 vs L0, MrJack | 32 | 30 | 30 |
+| L4 vs L0, Investigator | 32 | 32 | 32 |
+| L4 vs L0, MrJack | 32 | 32 | 32 |
+| L1 mirror, Investigator seat | 32 | 16 | 16 |
+| L1 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 mirror, Investigator seat | 32 | 16 | 16 |
+| L2 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 vs L1, Investigator | 32 | 25 | 25 |
+| L2 vs L1, MrJack | 32 | 23 | 23 |
+| L3 vs L1, Investigator | 32 | 27 | 27 |
+| L3 vs L1, MrJack | 32 | 27 | 27 |
+| L3 vs L2, Investigator | 32 | 20 | 20 |
+| L3 vs L2, MrJack | 32 | 22 | 22 |
+| L4 vs L1, Investigator | 16 | 13 | 13 |
+| L4 vs L1, MrJack | 16 | 13 | 13 |
+| L5 vs L1, Investigator | 8 | 7 | 7 |
+| L5 vs L1, MrJack | 8 | 7 | 7 |
+| NN vs L0, Investigator | 32 | 26 | 26 |
+| NN vs L0, MrJack | 32 | 13 | 13 |
+| NN vs L4, Investigator | 32 | 0 | 0 |
+| NN vs L4, MrJack | 32 | 1 | 1 |
+| NN mirror, Investigator/Jack wins | 32 | 19/13 | 19/13 |
+
+**Identity:** host per-move/per-appeal traces were byte-identical for L1v0
+both seats, L2v1, L3v2, L4v1 both seats, and L4 mirror (8 games/cell, seeds
+1000 onward), plus CAND L8v4 at seed bases 1000 and 5000 (2 games each).
+Thus no strength A/B is claimed; the threshold matrix stayed unchanged.
+
+**Hostview A/B:** GBUC libretro `tests/hostview`, 4096 frames, fixed seed,
+`AIBATTLE=1 FAST=1 SP=1 SERIAL=1 LEVEL=4 SEED=1`. Both trees completed 51
+picks/5 games with identical AI-pick sequences:
+
+| Metric | Previous | Packed |
+|--------|---------:|-------:|
+| Minimum stack headroom | 185 B | 200 B |
+| Mean stack headroom | 295 B | 306 B |
+| Impossible frame deltas | 0 | 0 |
+| Replay step mismatches | 0 | 0 |
+
+The 200 B minimum is still below the 300 B target. CAND (`LEVEL=8 CAND=1`)
+is **not a pass**: previous had 12 impossible frame deltas/4 B minimum;
+packed had 11/12 B. Their pick counts and timings are not comparable while
+frame corruption persists.
+
+**Verification:** `tests/run.sh` passed 3,887 default checks, 3,595
+candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
+nn_data smoke tests and all matrix thresholds. Final shipping `make all`:
+22,566 B flash / 855 B global RAM; `avr-nm` reports `gameState` = 30 B and
+host `sizeof(GameState)` = 32 B (previous shipping: 22,374 B / 858 B).
+Physical-device timing was not measured; CAND stack/timing validation remains
+open.
