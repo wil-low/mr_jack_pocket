@@ -1339,3 +1339,44 @@ in the 32-game identity checks. Host timing at seed 9000 was 3.79 s for the
 adaptive variant versus 16.25 s for the original full rollout per 500 games
 (baseline level 4: 1.96 s). Device/sim timing and stack headroom were not
 measured; the CAND device build is supplied separately.
+
+## 2026-12-26 — Performance gate: candidate rollout only below four suspects
+
+**Code:** previous adaptive `fc06f6e95288b58ca97b28a84baa77b61bc74eb2`
+versus performance-gated `d2edc3493699e738a9a88c2994498ff47c35f7ce`.
+The new gate uses ordinary depth-4 search with four or more suspects and
+runs the candidate rollout only below four, with a 32-root late shortlist.
+The ordinary baseline for the strength comparison is `2d2ddf67b4ef1c471193c6dd179a28d2263d1d85`.
+`core.cpp`, `core.h`, and `progmem.h` are unchanged.
+
+**Run:** `tests/ai_matrix.cpp`, host `-O2`, baseline `4 4` versus gated
+`8 4` (`MJP_CANDIDATE_ROLLOUT`), 500 games per batch at seed bases 1000,
+5000, 9000, 20000, 30000, and 40000: 3,000 games per tree, one Investigator
+ladder cell, zero timeouts.
+
+| Seed base | ordinary L4 Inv wins | gated L8 Inv wins | Δ | z |
+|-----------|--------------------:|------------------:|----:|---:|
+| 1000 | 138 | 131 | −7 | −0.50 |
+| 5000 | 136 | 131 | −5 | −0.36 |
+| 9000 | 127 | 122 | −5 | −0.37 |
+| 20000 | 137 | 122 | −15 | −1.08 |
+| 30000 | 139 | 133 | −6 | −0.43 |
+| 40000 | 121 | 116 | −5 | −0.37 |
+| **pooled** | **798/3000** | **755/3000** | **−43** | **−1.27** |
+
+**Reading:** the opening rollout is removed, addressing the reported
+20-second first move. The gated variant is slightly below baseline but
+within noise; no strength gain is claimed. A 12-root late shortlist was
+rejected because it gave 598 versus 798 wins over the same 3,000 games
+(z ≈ −6.13). The 32-root late setting is the performance/strength compromise.
+
+**Opening probe:** at nine suspects, seeds 1000–1004, the previous adaptive
+rollout took up to 4.7 ms on the host; the gated path took about 0.1–1.2 ms
+and returned the same moves as ordinary depth 4 on those seeds. This is a
+host measurement, not a device timing measurement.
+
+**Verification:** `tests/run.sh` passed 3,881 default checks, 3,589
+candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
+nn_data smoke tests and all matrix thresholds. Default `make all`: 22,344 B
+flash / 858 B RAM. `CAND=1 SP=1 SERIAL=1 AIBATTLE=1 FAST=1`: 25,944 B /
+1,323 B. Device/sim timing and stack headroom were not measured.
