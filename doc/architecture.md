@@ -53,7 +53,9 @@ decision log is `progress.txt` (gitignored, never committed).
   via `edgeOpen`), `isJackVisible`, `appealForWitnesses` (flips, scores the
   turn token, resets bookkeeping, advances turn, re-throws/flips tokens).
 - Win: `gameFinished`, `winner` (one suspect left, six hourglasses, §8
-  continuation, unseen-until-turn-8).
+  continuation, unseen-until-turn-8). `gameFinishedWithCount` and
+  `winnerWithCount` are the AI hot-path variants; the original functions
+  remain wrappers that compute the public face-up count.
 - AI: `aiChooseMove(state, config, out)` — one action per pick.
 
 ## AI (`ai.cpp`)
@@ -71,8 +73,11 @@ decision log is `progress.txt` (gitignored, never committed).
   count, detective ring-distance to a position seeing Jack's tile.
   **No-peek rule:** only Mr Jack's own search reads `jackIdentity`; the
   Investigator's tree evaluates `aiEvaluateExpected`, the mean over every
-  still face-up suspect as Jack (probe copies). Ties broken by `nextRandom`
-  → reproducible.
+  still face-up suspect as Jack (probe copies). The public face-up count is
+  computed once per search node/leaf and passed explicitly through terminal
+  checks and evaluation; `GameState` remains POD with no cached field.
+  `appealForWitnesses` counts remaining face-up tiles during its flip loop.
+  Ties broken by `nextRandom` → reproducible.
 - Stack budget: each `aiSearch` frame carries `Move[76]` scratch (~152 B);
   depths kept low on AVR (see step-23 notes in `progress.txt`).
 

@@ -1380,3 +1380,60 @@ candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
 nn_data smoke tests and all matrix thresholds. Default `make all`: 22,344 B
 flash / 858 B RAM. `CAND=1 SP=1 SERIAL=1 AIBATTLE=1 FAST=1`: 25,944 B /
 1,323 B. Device/sim timing and stack headroom were not measured.
+
+## 2026-12-26 — Explicit face-up count reuse (speed only)
+
+**Code:** baseline `ebc1dd12bc340dd1ff2786090914ca749d0805a1` versus
+`13f4f62a7dc226ed2c7ae5808d95de5a1a20587a`. `GameState` remains a plain
+POD snapshot; no cached count field was added. `aiSearch` and
+`aiLeafBranchScore` compute the public face-up count once per node/leaf and
+pass it to `gameFinishedWithCount`, `winnerWithCount`, and evaluation. The
+original `gameFinished`/`winner` APIs remain wrappers. The appeal now counts
+remaining face-up tiles during its flip loop instead of rescanning.
+
+**Identity runs:** a scratch per-move/per-appeal trace harness, host `-O2`,
+compared complete outputs against the baseline. These cells were
+byte-identical: `1 0` both seats, `2 1`, `3 2`, `4 1` both seats, and `4 4`
+(default levels; 8 games per cell except 4 mirror games, seeds 1000 onward).
+CAND `8 4` traces at seed bases 1000 and 5000 (2 games each) were also
+byte-identical. Thus no strength A/B is claimed; the threshold matrix stayed
+unchanged.
+
+**Scan profile:** host `-O2 -fno-inline -pg`, 100 L4 mirror games, seeds
+1000–1099. `-fno-inline` makes core-internal scans visible in the call count;
+both trees used the same flags.
+
+| `countUpSuspects()` calls | baseline | new |
+|------------------------:|---------:|----:|
+| 100-game profile | 7,611,298 | 4,357,530 (**42.7% fewer**) |
+
+**Hostview A/B:** GBUC libretro `tests/hostview`, 4096 frames, fixed seed
+(`AIBATTLE=1 FAST=1 SP=1 SERIAL=1 LEVEL=4 SEED=1`). The first 50 AI move
+lines were identical; the new binary completed one additional pick in the
+same frame budget. Matched-pick measurements:
+
+| Metric | baseline | new |
+|-------|---------:|----:|
+| Mean search time, matched 50 picks | 535.12 ms | 528.20 ms |
+| Maximum search time | 3941 ms | 3894 ms |
+| Minimum stack headroom | 185 B | 185 B |
+| Impossible frame deltas | 0 | 0 |
+| Replay step mismatches | 0 | 0 |
+
+The matched mean search time decreased by about 1.3%; headroom did not
+regress. The 185 B minimum remains below the 300 B target, so this is not a
+new stack-target pass.
+
+**CAND hostview warning:** the same 4096-frame fixed-seed probe with
+`CAND=1 AIBATTLE=1 FAST=1 SP=1 SERIAL=1 SEED=1` was **not a valid pass**.
+Baseline showed 3 picks, 63 B minimum headroom, and 1 impossible frame
+delta; the new build showed 36 picks, 4 B minimum headroom, and 11
+impossible frame deltas. Both have `gb.frameCount` corruption, so their pick
+counts and times are not comparable performance measurements. CAND stack
+headroom and timing remain open and need a separate safe harness/build.
+
+**Verification:** `tests/run.sh` passed 3,881 default checks, 3,589
+candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
+nn_data smoke tests and all matrix thresholds. Final default `make all`:
+22,374 B flash / 858 B global RAM. The fixed-seed CAND debug build was
+25,932 B / 1,323 B. No physical-device timing was measured.
