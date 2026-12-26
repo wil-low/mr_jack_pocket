@@ -90,7 +90,7 @@ void initGame(GameState *state, uint32_t seed) {
 
     // Per-turn bookkeeping starts empty.
     state->tokensUsed = 0;
-    state->rotatedTiles = 0;
+    state->rotatedSlot = NO_ROTATED_SLOT;
     state->jackSeen = 0;
     state->continuing = 0;
 }
@@ -463,7 +463,7 @@ static bool isLegalMoveDecoded(const GameState &state, uint8_t action,
                                uint8_t *slotOut) {
     // The action must match some unconsumed token's up-face. Two Rotation
     // slots are interchangeable — either suffices here; the same-tile
-    // prohibition is enforced per-move via rotatedTiles below.
+    // prohibition is enforced per-move via rotatedSlot below.
     uint8_t slot = 0xFF;
     for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
         if ((state.tokensUsed >> t) & 1u)
@@ -486,7 +486,7 @@ static bool isLegalMoveDecoded(const GameState &state, uint8_t action,
     case ActionRotation:
         // Not already rotated this turn (the two Rotation tokens may
         // not share a tile — rules §5.3).
-        if ((state.rotatedTiles & (uint16_t)(1u << targetA)) != 0)
+        if (state.rotatedSlot == targetA)
             return false;
         break;
     default:
@@ -552,7 +552,8 @@ bool applyMove(GameState *state, const Move &move) {
         // (rules §5.3).
         state->board[targetA].wallDir =
             (uint8_t)((state->board[targetA].wallDir + targetB) & 3);
-        state->rotatedTiles |= (uint16_t)(1u << targetA);
+        if (state->rotatedSlot == NO_ROTATED_SLOT)
+            state->rotatedSlot = targetA;
         break;
     case ActionExchange:
         // Swap the two tiles whole — wallDir is absolute, so each
@@ -561,6 +562,10 @@ bool applyMove(GameState *state, const Move &move) {
             Tile tmp = state->board[targetA];
             state->board[targetA] = state->board[targetB];
             state->board[targetB] = tmp;
+            if (state->rotatedSlot == targetA)
+                state->rotatedSlot = targetB;
+            else if (state->rotatedSlot == targetB)
+                state->rotatedSlot = targetA;
         }
         break;
     case ActionAlibi: {
@@ -729,7 +734,7 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
 
     // Per-turn bookkeeping resets, turn advances (rules §4).
     state->tokensUsed = 0;
-    state->rotatedTiles = 0;
+    state->rotatedSlot = NO_ROTATED_SLOT;
     state->turn++;
 
     // Start of the new turn (rules §5.1/§5.2): odd turns the Investigator

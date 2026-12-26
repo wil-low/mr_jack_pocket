@@ -13,6 +13,7 @@
 
 const uint8_t BOARD_SIZE = 3; // the District is a 3x3 grid of area tiles
 const uint8_t TILE_COUNT = 9; // BOARD_SIZE * BOARD_SIZE area tiles
+const uint8_t NO_ROTATED_SLOT = 0xF; // rotatedSlot sentinel; slots are 0..8
 const uint8_t MAX_TURNS = 8;  // the game lasts at most 8 turns
 const uint8_t JACK_GOAL_HOURLASSES = 6; // Mr Jack's hourglass victory total
 const uint8_t RING_POSITIONS = 12; // detective ring around the district border
@@ -119,15 +120,15 @@ struct GameState {
     uint8_t tokenUp : 4;       // bit i: side of token i currently up
                                // (0=A, 1=B): random throw on odd turns,
                                // flipped on even (rules §5)
-    // Per-turn bookkeeping — both masks reset at the start of every turn
+    // Per-turn bookkeeping — both fields reset at the start of every turn
     // (initGame step 4; appealForWitnesses step 9). Packed into one 16-bit
-    // unit to keep GameState compact (4+9 bits fit in one uint16_t).
+    // unit. Only the first Rotation needs to be remembered: after the
+    // second Rotation no Rotation token remains (rules §5.3).
     uint16_t tokensUsed : 4;   // bit i: token slot i already acted
                                // this turn (rules §5.1/§5.2 pick
                                // order: 1, then 2, then the last)
-    uint16_t rotatedTiles : 9; // bit s: board slot s already rotated
-                               // this turn — the two Rotation
-                               // actions may not hit the same tile
+    uint8_t rotatedSlot : 4;   // slot of the first rotated tile this turn,
+                               // or NO_ROTATED_SLOT; Exchange updates it
                                // (rules §5.3)
     // Win-detection bookkeeping (plan step 10, rules §8) — set by
     // appealForWitnesses, still one 16-bit storage unit (15 of 16 bits

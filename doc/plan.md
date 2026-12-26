@@ -29,9 +29,11 @@ the AVR budget (currently 677 of 2048 bytes RAM used).
 3. Add the small per-turn bookkeeping `GameState` needs (extend the struct
    in `core.h`, keeping it packed): a bitmask of which of the 4 token slots
    have been consumed this turn (rules §5.1/§5.2: one pick, then two, then
-   the last), and a 9-bit mask of tile slots already rotated this turn (two
-   Rotation actions may not hit the same tile, rules §5.3). Both reset at
-   the start of each turn; nothing else in `GameState` changes shape.
+   the last), and a 4-bit `rotatedSlot` (with `NO_ROTATED_SLOT` sentinel)
+   recording the first rotated slot this turn; two Rotation actions may not
+   hit the same tile (rules §5.3), and Exchange updates the recorded slot.
+   Both reset at the start of each turn; nothing else in `GameState` changes
+   shape.
 
 4. Implement `initGame(GameState *state, uint32_t seed)`: place the 9 tile
    kinds and random rotations on the 9 board slots (all suspect side up),

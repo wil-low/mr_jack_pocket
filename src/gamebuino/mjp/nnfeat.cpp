@@ -9,7 +9,8 @@
 // Slot layout and no-peek rule: nnfeat.h.
 
 // Write `value` as `width` explicit 0/1 slots at out[base], little-endian.
-static void putBits(uint8_t *out, uint8_t base, uint8_t value, uint8_t width) {
+static void putBits(uint8_t *out, uint8_t base, uint16_t value,
+                    uint8_t width) {
     for (uint8_t i = 0; i < width; i++) {
         out[base + i] = (uint8_t)((value >> i) & 1u);
     }
@@ -41,7 +42,10 @@ void mjpNnEncode(const GameState &state, Player seat, uint8_t *out) {
     // Tokens and per-turn bookkeeping.
     putBits(out, MJP_NNF_TOKEN_UP, state.tokenUp, 4);
     putBits(out, MJP_NNF_TOKENS_USED, state.tokensUsed, 4);
-    putBits(out, MJP_NNF_ROTATED, state.rotatedTiles, 9);
+    uint16_t rotated = 0;
+    if (state.rotatedSlot != NO_ROTATED_SLOT)
+        rotated = (uint16_t)(1u << state.rotatedSlot);
+    putBits(out, MJP_NNF_ROTATED, rotated, 9);
 
     // Hourglass fields. hourglassesSeen is public; Jack's total is secret
     // (zeroed for the Investigator seat) and saturated at 7 so the >= 6

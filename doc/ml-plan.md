@@ -34,8 +34,9 @@ green before moving on; commit each completed step; append decisions to
    and the host tests, like `core.h`/`ai.cpp`): `GameState` + seat flag →
    128-byte input vector in the compact bit encoding from
    `doc/strategy.md` § Policy-network design estimate (tiles 9×7 bits,
-   detectives 3×4, turn/picker, tokenUp/tokensUsed/rotatedTiles,
-   hourglass fields, suspects-up count, LOS mask, flags, jackIdentity).
+   detectives 3×4, turn/picker, tokenUp/tokensUsed/rotatedSlot (encoded
+   as a one-hot 9-bit mask), hourglass fields, suspects-up count, LOS mask,
+   flags, jackIdentity).
    For the Investigator seat the encoder zeroes the secret block itself
    (`jackIdentity`, `hourglasses`) — the single place no-peek is enforced
    on the input side. Unit tests in `tests/test_core.cpp` (or a new

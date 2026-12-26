@@ -46,9 +46,9 @@ static void test_isLegalMove() {
     CHECK(!isLegalMove(s, mv(ActionRotation, 4, 0)));
     CHECK(!isLegalMove(s, mv(ActionRotation, 4, 4)));
     CHECK(!isLegalMove(s, mv(ActionRotation, 9, 1))); // off board
-    s.rotatedTiles = (uint16_t)(1u << 4);
+    s.rotatedSlot = 4;
     CHECK(!isLegalMove(s, mv(ActionRotation, 4, 1))); // same tile twice
-    s.rotatedTiles = 0;
+    s.rotatedSlot = NO_ROTATED_SLOT;
 
     // Joker pass belongs to Mr. Jack only (§5.3). Pick order: starter,
     // other, other, starter (§5.1 odd / §5.2 even).
@@ -97,7 +97,7 @@ static bool sameState(const GameState &a, const GameState &b) {
     if (a.turn != b.turn || a.hourglasses != b.hourglasses ||
         a.deckPos != b.deckPos || a.jackIdentity != b.jackIdentity ||
         a.tokenUp != b.tokenUp || a.tokensUsed != b.tokensUsed ||
-        a.rotatedTiles != b.rotatedTiles || a.rng != b.rng ||
+        a.rotatedSlot != b.rotatedSlot || a.rng != b.rng ||
         a.jackSeen != b.jackSeen || a.continuing != b.continuing) {
         return false;
     }
@@ -164,12 +164,12 @@ static void test_applyMove() {
     uint8_t oldWall = s.board[5].wallDir;
     CHECK(applyMove(&s, mv(ActionRotation, 5, 2)));
     CHECK(s.board[5].wallDir == (uint8_t)((oldWall + 2) & 3));
-    CHECK(s.rotatedTiles == (uint16_t)(1u << 5));
+    CHECK(s.rotatedSlot == 5);
     CHECK(s.tokensUsed == 0b0100);
     // Same tile again is illegal, another slot is fine.
     CHECK(!applyMove(&s, mv(ActionRotation, 5, 1)));
     CHECK(s.board[5].wallDir == (uint8_t)((oldWall + 2) & 3));
-    s.rotatedTiles = 0;
+    s.rotatedSlot = NO_ROTATED_SLOT;
 
     // Exchange: tiles swap whole, each keeps its own orientation.
     s.tokenUp = 0b0100; // slot 2 = Exchange
@@ -400,7 +400,7 @@ static void test_appealForWitnesses() {
     uint16_t los = (uint16_t)(BIT(0) | BIT(1) | BIT(2) | BIT(8));
     s.tokenUp = 0;
     s.tokensUsed = 0xF;
-    s.rotatedTiles = (uint16_t)((1u << 8) | (1u << 5) | (1u << 2));
+    s.rotatedSlot = 8;
     s.hourglasses = 3;
     CHECK(s.turn == 1);
 
@@ -417,7 +417,7 @@ static void test_appealForWitnesses() {
     CHECK(s.hourglasses == 3 + TURN_TOKEN_HOURLASSES);
     CHECK(s.hourglassesSeen == TURN_TOKEN_HOURLASSES); // public part tracks
     CHECK(s.tokensUsed == 0);
-    CHECK(s.rotatedTiles == 0);
+    CHECK(s.rotatedSlot == NO_ROTATED_SLOT);
     // Even turn: tokens flipped, not re-thrown (§5.2).
     CHECK(s.tokenUp == 0xF);
 
@@ -447,7 +447,7 @@ static void test_appealForWitnesses() {
     // (tokenUp itself may coincidentally equal the old value — the
     // re-throw is random, so only the RNG advance is checkable here)
     // After the re-throw nothing is legal-locked: bookkeeping reset.
-    CHECK(s.tokensUsed == 0 && s.rotatedTiles == 0);
+    CHECK(s.tokensUsed == 0 && s.rotatedSlot == NO_ROTATED_SLOT);
 
     // Already-flipped tiles are left alone (flip is only applied to
     // suspectUp != 0); wall orientation untouched.
@@ -727,12 +727,13 @@ static void test_rotationPair() {
     s.tokensUsed = 0;
     CHECK(applyMove(&s, mv(ActionRotation, 1, 1))); // first token, slot 1
     CHECK(s.tokensUsed == 0b0100);                  // slot 2 consumed
-    CHECK(s.rotatedTiles == (uint16_t)(1u << 1));
+    CHECK(s.rotatedSlot == 1);
+    CHECK(!isLegalMove(s, mv(ActionRotation, 1, 2))); // same tile banned
     // Second Rotation token still available for a DIFFERENT tile.
     CHECK(isLegalMove(s, mv(ActionRotation, 3, 2)));
     CHECK(applyMove(&s, mv(ActionRotation, 3, 2)));
     CHECK(s.tokensUsed == 0b1100);
-    CHECK(s.rotatedTiles == (uint16_t)((1u << 1) | (1u << 3)));
+    CHECK(s.rotatedSlot == 1); // no Rotation remains after both tokens
     // Both Rotation tokens spent: no Rotation legal any more.
     CHECK(!isLegalMove(s, mv(ActionRotation, 5, 1)));
 
@@ -746,6 +747,16 @@ static void test_rotationPair() {
     CHECK(applyMove(&o, mv(ActionRotation, 0, 1)));
     CHECK(o.tokensUsed == 0b1000); // slot 3 consumed
     CHECK(!isLegalMove(o, mv(ActionRotation, 1, 1)));
+
+    // Exchange moves the remembered rotated tile to its new slot.
+    GameState x;
+    initGame(&x, 42);
+    x.tokenUp = 0b0100; // slot 2 = Exchange, slot 3 = Rotation
+    x.tokensUsed = 0;
+    CHECK(applyMove(&x, mv(ActionRotation, 1, 1)));
+    CHECK(x.rotatedSlot == 1);
+    CHECK(applyMove(&x, mv(ActionExchange, 1, 3)));
+    CHECK(x.rotatedSlot == 3);
 }
 
 // §5.3 Joker: move ANY detective exactly one space clockwise, or (Mr. Jack
@@ -963,7 +974,7 @@ static void test_appealFullyFlipped() {
         CHECK(s.board[i].suspectUp == 0);
         CHECK(s.board[i].wallDir == 0);
     }
-    CHECK(s.tokensUsed == 0 && s.rotatedTiles == 0);
+    CHECK(s.tokensUsed == 0 && s.rotatedSlot == NO_ROTATED_SLOT);
 }
 
 // --- Step 14: end-to-end game tests (plan step 14) -------------------------
@@ -1413,7 +1424,7 @@ static void test_candidateRolloutNoPeek() {
             s.turn = 1;
             s.tokenUp = 0;
             s.tokensUsed = 0;
-            s.rotatedTiles = 0;
+            s.rotatedSlot = NO_ROTATED_SLOT;
             s.continuing = 0;
             s.hourglasses = s.hourglassesSeen;
             Move first = MJP_MOVE_INVALID;

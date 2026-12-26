@@ -419,7 +419,8 @@ byte boundaries; the sizes below assume one slot per bit.
 
 - *Compact bit encoding (~128 inputs)*: 9 tiles × 7 bits (suspect 4 +
   wallDir 2 + suspectUp 1) = 63; detectives 3 × ring pos 4 = 12; turn 4 +
-  picker 1; tokenUp 4 + tokensUsed 4 + rotatedTiles 9; hourglassesSeen 4 +
+  picker 1; tokenUp 4 + tokensUsed 4 + rotated one-hot 9 (from rotatedSlot 4);
+  hourglassesSeen 4 +
   Jack hourglasses 3; suspects-up count 4 + LOS mask 9; jackSeen +
   continuing; jackIdentity 4 (Jack seat only). Totals ~123 slots, pad to
   128 input elements.

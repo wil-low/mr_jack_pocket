@@ -461,7 +461,7 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
         for (uint8_t slot = 0; slot < TILE_COUNT && !anyOther; slot++) {
             if (mjpIsCrossing(state.board[slot]))
                 continue;
-            if ((state.rotatedTiles & (uint16_t)(1u << slot)) != 0)
+            if (state.rotatedSlot == slot)
                 continue;
             anyOther = true;
         }

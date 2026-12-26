@@ -21,7 +21,7 @@
 //   79       picker: 1 = Mr Jack picks next, 0 = Investigator
 //   80..83   tokenUp bits 0..3
 //   84..87   tokensUsed bits 0..3
-//   88..96   rotatedTiles bits 0..8
+//   88..96   one-hot rotated slot (derived from rotatedSlot)
 //   97..100  hourglassesSeen (4 bits, public turn-token count)
 //   101..103 Jack hourglasses (3 bits, SATURATED at 7) — SECRET
 //   104..107 suspects-up count (4 bits)

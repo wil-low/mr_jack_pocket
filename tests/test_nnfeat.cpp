@@ -22,10 +22,10 @@ static int checks = 0;
     } while (0)
 
 // Decode `width` little-endian 0/1 slots at out[base] back to a value.
-static uint8_t getBits(const uint8_t *out, uint8_t base, uint8_t width) {
-    uint8_t v = 0;
+static uint16_t getBits(const uint8_t *out, uint8_t base, uint8_t width) {
+    uint16_t v = 0;
     for (uint8_t i = 0; i < width; i++) {
-        v |= (uint8_t)(out[base + i] << i);
+        v |= (uint16_t)(out[base + i] << i);
     }
     return v;
 }
@@ -41,7 +41,7 @@ static GameState fixture(uint32_t seed) {
     s.hourglasses = 5;
     s.board[4].suspectUp = 0;
     s.board[4].wallDir = 2;
-    s.rotatedTiles = (uint16_t)(1u << 4);
+    s.rotatedSlot = 8;
     s.tokensUsed = 0b0101;
     return s;
 }
@@ -77,7 +77,10 @@ static void test_roundTrip() {
     CHECK(v[MJP_NNF_PICKER] == (currentPicker(s) == MrJack ? 1 : 0));
     CHECK(getBits(v, MJP_NNF_TOKEN_UP, 4) == s.tokenUp);
     CHECK(getBits(v, MJP_NNF_TOKENS_USED, 4) == s.tokensUsed);
-    CHECK(getBits(v, MJP_NNF_ROTATED, 9) == s.rotatedTiles);
+    CHECK(getBits(v, MJP_NNF_ROTATED, 9) ==
+          (s.rotatedSlot == NO_ROTATED_SLOT
+               ? 0
+               : (uint16_t)(1u << s.rotatedSlot)));
     CHECK(getBits(v, MJP_NNF_HG_SEEN, 4) == s.hourglassesSeen);
     CHECK(getBits(v, MJP_NNF_JACK_HG, 3) == s.hourglasses);
     CHECK(getBits(v, MJP_NNF_SUSPECTS_UP, 4) == countUpSuspects(s));

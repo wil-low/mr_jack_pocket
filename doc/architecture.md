@@ -31,8 +31,9 @@ decision log is `progress.txt` (gitignored, never committed).
   `targetB==0` and Mr Jack only).
 - `GameState` — omniscient, **POD (21 B on AVR; 24 B on host)** so AI search
   snapshots with plain struct assignment. Six scalar fields are packed as
-  4-bit bitfields; masks are `tokensUsed:4`, `rotatedTiles:9`, `jackSeen:1`,
-  `continuing:1` (rules §8 continuation mode). `alibiDeck` is a separate
+  4-bit bitfields; per-turn fields are `tokensUsed:4`, `rotatedSlot:4`
+  (with `NO_ROTATED_SLOT`), and win flags `jackSeen:1`, `continuing:1`
+  (rules §8 continuation mode). `alibiDeck` is a separate
   global 9 B array for the single active game: `initGame` shuffles it, and
   AI branches share it read-only while changing only their `deckPos`.
   Carries the
@@ -194,6 +195,14 @@ hostview A/B improved minimum headroom 200→236 B (mean 306→332 B), with no
 corruption and identical matched moves. This assumes one active game and no
 `initGame` during search. CAND remains unresolved: its global-deck hostview
 died inside the first search.
+
+Rotation slot packing (2026-12-26): `rotatedTiles:9` became `rotatedSlot:4`
+with a `NO_ROTATED_SLOT` sentinel; only the first Rotation needs remembering,
+and Exchange updates its current slot. This preserves the rules but does
+not reduce `sizeof(GameState)`: it remains 21 B AVR / 24 B host because the
+bitfield storage still occupies five bytes. The NN encoder retains the
+existing 9-bit one-hot rotation feature and now uses 16-bit bit writers so
+slot 8 and the high LOS bit are not truncated.
 
 In-recursion yield (2026-12-18, user: "yield more often"): `aiSearchBranch`
 now also calls the published `AIHooks.yieldFn` every `AI_YIELD_NODES` (64)
