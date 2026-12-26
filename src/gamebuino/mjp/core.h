@@ -249,7 +249,11 @@ bool isJackVisible(const GameState &state);
 // Win-detection bookkeeping (step 10) is updated here: jackSeen records
 // the visibility claim, and the §8 continuation bit tracks "both goals
 // achieved before turn 8" (resolved when a later appeal has Jack visible).
-void appealForWitnesses(GameState *state, bool jackVisible);
+void appealForWitnesses(GameState *state, bool jackVisible,
+                        bool searchOnly = false);
+// searchOnly is for terminal AI leaf snapshots: odd-turn token throws are
+// skipped because post-appeal leaf scoring never reads tokenUp or rng.
+// Live game/UI calls use the default false and retain the random throw.
 
 // Plan step 10 — win detection (rules §7/§8), evaluated after the appeal
 // for witnesses (the only point where hourglasses change and tiles flip).

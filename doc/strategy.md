@@ -41,7 +41,10 @@ Depth = `config.depth` (or `config.level` when depth is 0), capped at
 
 At the root (`aiChooseMove`) all moves are scored with a full window, exact
 ties are collected, and the winner is picked via `nextRandom` — games stay
-reproducible from the seed.
+reproducible from the seed. Speculative leaf appeals use `searchOnly=true`,
+skipping odd-turn token throws: post-appeal scoring does not read `tokenUp`
+or `rng`, so this removes discarded-branch RNG work without changing scores
+or the live seed sequence.
 
 ## Evaluation
 

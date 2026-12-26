@@ -706,7 +706,7 @@ uint8_t countUpSuspects(const GameState &state) {
 // Then the turn token is awarded, the per-turn bookkeeping resets and the
 // turn advances, with the new turn's tokens thrown (odd) or flipped
 // (even) per rules §5.1/§5.2. Game-over detection is step 10.
-void appealForWitnesses(GameState *state, bool jackVisible) {
+void appealForWitnesses(GameState *state, bool jackVisible, bool searchOnly) {
     uint16_t los = visibleSuspects(*state);
     uint8_t n = 0; // face-up suspects remaining after this appeal
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
@@ -741,12 +741,14 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     // throws the tokens (random side per token), even turns Mr Jack flips
     // them all over. initGame already threw turn 1's tokens.
     if (state->turn & 1) {
-        uint8_t up = 0;
-        for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
-            if (nextRandom(state) & 1)
-                up |= (uint8_t)(1u << t);
+        if (!searchOnly) {
+            uint8_t up = 0;
+            for (uint8_t t = 0; t < TOKEN_COUNT; t++) {
+                if (nextRandom(state) & 1)
+                    up |= (uint8_t)(1u << t);
+            }
+            state->tokenUp = up;
         }
-        state->tokenUp = up;
     } else {
         state->tokenUp = (uint8_t)(state->tokenUp ^ 0xFu);
     }

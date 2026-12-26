@@ -472,6 +472,28 @@ static void test_appealForWitnesses() {
     CHECK(e.turn == MAX_TURNS + 1);
 }
 
+static void test_searchAppealSkipsThrow() {
+    GameState s;
+    initGame(&s, 42);
+    s.turn = 2; // appeal enters odd turn 3
+    s.tokensUsed = 0xF;
+    uint32_t rng = s.rng;
+    uint8_t tokenUp = s.tokenUp;
+    appealForWitnesses(&s, false, true);
+    CHECK(s.turn == 3);
+    CHECK(s.rng == rng);
+    CHECK(s.tokenUp == tokenUp);
+
+    GameState live;
+    initGame(&live, 42);
+    live.turn = 2;
+    live.tokensUsed = 0xF;
+    rng = live.rng;
+    appealForWitnesses(&live, false); // default: live random throw
+    CHECK(live.turn == 3);
+    CHECK(live.rng != rng);
+}
+
 // --- Step 10: gameFinished / winner (rules §7/§8) -------------------------
 
 // Controlled LOS fixture: LOS = {0,1,2} exactly. N-walled board except
@@ -1729,6 +1751,7 @@ int main() {
     test_visibleSuspects();
     test_isJackVisible();
     test_appealForWitnesses();
+    test_searchAppealSkipsThrow();
     test_winDetection();
     test_pickOrder();
     test_evenTurnFaces();

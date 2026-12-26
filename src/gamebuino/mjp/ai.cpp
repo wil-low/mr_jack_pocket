@@ -578,11 +578,11 @@ static __attribute__((noinline)) int aiLeafAppealExpected(GameState *state,
     }
     GameState branch = *state;
     // Visible branch: Jack in LOS -> flip the complement.
-    appealForWitnesses(&branch, true);
+    appealForWitnesses(&branch, true, true);
     int visible = aiLeafBranchScore(branch, ply, false);
     // Not-visible branch: Jack out of LOS -> flip the LOS set, token to Jack.
     branch = *state;
-    appealForWitnesses(&branch, false);
+    appealForWitnesses(&branch, false, true);
     int hidden = aiLeafBranchScore(branch, ply, false);
     if (n == 0)
         return (visible + hidden) / 2;
@@ -618,7 +618,7 @@ static __attribute__((noinline)) int aiLeafScore(GameState &state, uint8_t ply,
 #endif
     if (state.tokensUsed == 0xF) { // all 4 tokens consumed
         if (peek) {
-            appealForWitnesses(&state, isJackVisible(state));
+            appealForWitnesses(&state, isJackVisible(state), true);
         } else {
             return aiLeafAppealExpected(&state, ply);
         }
@@ -1052,7 +1052,7 @@ static int aiCandidateRolloutScore(GameState *state, const AIHooks *hooks) {
     GameState s = *state;
     for (uint8_t step = 0; step < 8; step++) {
         if (s.tokensUsed == 0xF) {
-            appealForWitnesses(&s, isJackVisible(s));
+            appealForWitnesses(&s, isJackVisible(s), true);
             break;
         }
         // A dual-goal mid-turn state must still reach the appeal. Single-goal

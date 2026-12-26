@@ -57,6 +57,8 @@ decision log is `progress.txt` (gitignored, never committed).
 - Appeal: `visibleSuspects` (LOS union; near-side entry, street continuation
   via `edgeOpen`), `isJackVisible`, `appealForWitnesses` (flips, scores the
   turn token, resets bookkeeping, advances turn, re-throws/flips tokens).
+  Its `searchOnly` mode skips odd-turn throws in terminal AI leaf snapshots;
+  live calls retain the random throw.
 - Win: `gameFinished`, `winner` (one suspect left, six hourglasses, §8
   continuation, unseen-until-turn-8). `gameFinishedWithCount` and
   `winnerWithCount` are the AI hot-path variants; the original functions
