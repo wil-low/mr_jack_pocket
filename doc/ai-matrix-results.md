@@ -1506,3 +1506,75 @@ nn_data smoke tests and all matrix thresholds. Final shipping `make all`:
 host `sizeof(GameState)` = 32 B (previous shipping: 22,374 B / 858 B).
 Physical-device timing was not measured; CAND stack/timing validation remains
 open.
+
+## 2026-12-26 — Global alibiDeck (single-active-game layout)
+
+**Code:** `73aab5e1ecbedd15f20e147044f6cf04cdd79611` versus
+`cf8221f3349f512293785f935ecc658baa32304e`. The 9 B `deck` array was removed
+from `GameState` and replaced by global `alibiDeck[DECK_SIZE]`. `initGame`
+shuffles `alibiDeck`; AI branches share it read-only and change only their
+own `deckPos`. This is a single-active-game design: do not call `initGame`
+for another game while branches are being searched. Deck-mutation no-peek
+tests were removed as requested; the no-peek AI logic itself is unchanged.
+
+**Run:** `cd tests && ./run.sh`; the same 27 matrix invocations and fixed
+seed bases as the preceding entry, with zero timeouts. Full observed table
+(previous packed → global):
+
+| Cell (AI seat) | Games | Previous | Global |
+|----------------|------:|---------:|-------:|
+| L1 vs L0, Investigator | 32 | 29 | 29 |
+| L1 vs L0, MrJack | 32 | 28 | 28 |
+| L2 vs L0, Investigator | 32 | 31 | 31 |
+| L2 vs L0, MrJack | 32 | 31 | 31 |
+| L3 vs L0, Investigator | 32 | 32 | 32 |
+| L3 vs L0, MrJack | 32 | 30 | 30 |
+| L4 vs L0, Investigator | 32 | 32 | 32 |
+| L4 vs L0, MrJack | 32 | 32 | 32 |
+| L1 mirror, Investigator seat | 32 | 16 | 16 |
+| L1 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 mirror, Investigator seat | 32 | 16 | 16 |
+| L2 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 vs L1, Investigator | 32 | 25 | 25 |
+| L2 vs L1, MrJack | 32 | 23 | 23 |
+| L3 vs L1, Investigator | 32 | 27 | 27 |
+| L3 vs L1, MrJack | 32 | 27 | 27 |
+| L3 vs L2, Investigator | 32 | 20 | 20 |
+| L3 vs L2, MrJack | 32 | 22 | 22 |
+| L4 vs L1, Investigator | 16 | 13 | 13 |
+| L4 vs L1, MrJack | 16 | 13 | 13 |
+| L5 vs L1, Investigator | 8 | 7 | 7 |
+| L5 vs L1, MrJack | 8 | 7 | 7 |
+| NN vs L0, Investigator | 32 | 26 | 26 |
+| NN vs L0, MrJack | 32 | 13 | 13 |
+| NN vs L4, Investigator | 32 | 0 | 0 |
+| NN vs L4, MrJack | 32 | 1 | 1 |
+| NN mirror, Investigator/Jack wins | 32 | 19/13 | 19/13 |
+
+**Identity:** host per-move/per-appeal traces were byte-identical for L1v0
+both seats, L2v1, L3v2, L4v1 both seats, L4 mirror, and CAND L8v4 at seed
+bases 1000 and 5000. This verifies the single-game host behavior, not CAND
+device safety.
+
+**Hostview A/B:** GBUC libretro `tests/hostview`, 4096 frames, fixed seed,
+`AIBATTLE=1 FAST=1 SP=1 SERIAL=1 LEVEL=4 SEED=1`. The first 51 AI-pick lines
+were identical; global completed one additional pick in the frame budget.
+
+| Metric | Previous packed | Global alibiDeck |
+|--------|----------------:|-----------------:|
+| Minimum stack headroom | 200 B | 236 B |
+| Mean stack headroom | 306 B | 332 B |
+| Impossible frame deltas | 0 | 0 |
+| Replay step mismatches | 0 | 0 |
+
+CAND (`LEVEL=8 CAND=1`) is **not a pass**: previous packed had 11 impossible
+frame deltas and 12 B minimum headroom; global died inside the first search
+with no completed search. CAND timing/stack validation remains open.
+
+**Verification:** `tests/run.sh` passed 3,698 default checks, 3,595
+candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
+nn_data smoke tests and all matrix thresholds. Final shipping `make all`:
+22,572 B flash / 855 B global RAM; `avr-nm` reports `gameState` = 21 B and
+`alibiDeck` = 9 B. Host `sizeof(GameState)` = 24 B. Total global RAM is
+unchanged because the 9 B deck moved from each state to one global array.
+Physical-device timing was not measured.
