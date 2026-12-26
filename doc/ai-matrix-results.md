@@ -1238,3 +1238,58 @@ Jack-side loss (`isJackVisible ? n−k : k`, legal only in Jack's tree).
 was not committed, so no sketch rebuild or matrix rerun was needed.
 `core.cpp`/`core.h`/`progmem.h` byte-identical between trees proves the
 comparison isolates the eval change. Not measured: device/sim timing.
+
+## 2026-12-26 — Exposure term shape: quadratic k(n−k) — safe, gain NOT proven, not shipped
+
+**Code:** baseline `9af5b79` vs two uncommitted variant patches (same
+`ai_matrix.cpp`, `-O2` host builds; `core.cpp`/`core.h`/`progmem.h`
+byte-identical between trees). Both replace `aiExposureTerm`'s
+`−19 × min(k, n−k)` with `−W × k(n−k)` — proportional to the expected
+truthful-appeal shield loss `2k(n−k)/n` (no division). Variant `kn6`
+W=6 (peak 54 ≈ shipped peak 57) and variant `kn12` W=12 (peak 108,
+≈ 2× shipped). Unlike the linear-k variant rejected above, both
+extremes `k = 0` and `k = n` stay penalty-free, so neither tree's
+steering fights the exact appeal resolution at the leaves; `n == 1` is
+still dead and `aiContinuingTerm` is untouched.
+
+**Run:** 10 ladder cells (4v0, 4v1, 4v2, 4v3, 3v2 × both seats).
+kn6: 6 seed batches (1000+, 5000+, 9000+, 20000+, 30000+, 40000+; 2×1000
++ 4×5000 games) = 22,000 games/cell/side. kn12: the first 4 batches =
+12,000 games/cell/side. Baseline re-measured on every batch and matched
+its deterministic earlier numbers. Mirrors 2v2/4v4 (Inv-seat reading,
+seeds 30000+): 546 → 548 and 269 → 270 — termination fine, balance
+unchanged. Timeouts: 0 everywhere.
+
+| Cell (AI seat) | old wins | kn6 wins | Δ kn6 | z kn6 | kn12 wins | Δ kn12 | z kn12 |
+|--------------|---------:|---------:|------:|------:|----------:|-------:|-------:|
+| 4v0-Inv | 21481 | 21474 | −7 | −0.1 | 11708 (of 92446†) | −12 | −0.5 |
+| 4v1-Inv | 17502 | 17436 | −66 | −0.6 | 9455† | −84 | −1.3 |
+| 4v2-Inv | 13693 | 13748 | +55 | +0.6 | 7614† | +80 | +1.1 |
+| 4v3-Inv | 9675 | 9725 | +50 | +0.6 | 5397† | +49 | +0.6 |
+| 3v2-Inv | 14497 | 14447 | −50 | −0.5 | 7864† | −51 | −0.7 |
+| 4v0-Jack | 21703 | 21696 | −7 | −0.1 | 11843† | +1 | +0.1 |
+| 4v1-Jack | 20609 | 20629 | +20 | +0.2 | 1894 (of 12000)† | +11 | +0.8 |
+| 4v2-Jack | 17948 | 18121 | +173 | +1.7 | 9824† | +83 | +1.4 |
+| 4v3-Jack | 17080 | 17261 | +181 | +1.8 | 9309† | −7 | −0.1 |
+| 3v2-Jack | 15194 | 15245 | +51 | +0.5 | 8354† | +119 | +1.7 |
+
+†kn12 columns: 4 batches (12,000 games/cell/side); old totals for those
+cells over the same 4 batches; per-cell Δ/z computed on that subset.
+
+**Reading:** neither variant regresses — in stark contrast to the
+linear-k shape (−242/20,000, z = −3.1): kn6 pooled **+400 / 220,000
+games (+0.18%), z = +1.26**; kn12 pooled +186 / 192,000-ish (4-batch
+subset), z = +0.98. The kn6 signal is seat-asymmetric: Jack ladder cells
+all positive (4v2 +173, 4v3 +181), Investigator cells flat (−18/110,000).
+4v2-Jack reached +2.3σ on the first 4 batches; fresh-seed retest (30000+,
+40000+) gave +34/10,000 (z = +0.63) — pooled down to +1.7σ, so no
+persisting outlier. **Not shipped:** the pooled gain is below the
+adopt-if-z ≥ 3 bar used for the weight re-tune, and the Jack-seat
+concentration suggests shape-interaction rather than a proven +0.2%.
+The quadratic shape is the strongest exposure-term candidate so far:
+directionally consistent with the appeal math, measurably harmless.
+
+**Verification:** host A/B only; variant trees in scratch dirs, not
+committed — no sketch rebuild, no matrix rerun needed. Not measured:
+device/sim timing. If this is ever reconsidered, run the full threshold
+matrix and `make all` before shipping.
