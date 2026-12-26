@@ -699,13 +699,17 @@ uint8_t countUpSuspects(const GameState &state) {
 // (even) per rules §5.1/§5.2. Game-over detection is step 10.
 void appealForWitnesses(GameState *state, bool jackVisible) {
     uint16_t los = visibleSuspects(*state);
+    uint8_t n = 0; // face-up suspects remaining after this appeal
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         bool inLos = (los & (uint16_t)(1u << s)) != 0;
         // Visible claim: tiles outside the LOS cannot be Mr Jack.
         // Not-visible claim: the tiles he WAS seen in cannot be him.
         bool flip = jackVisible ? !inLos : inLos;
-        if (flip && state->board[s].suspectUp != 0) {
-            state->board[s].suspectUp = 0;
+        if (state->board[s].suspectUp != 0) {
+            if (flip)
+                state->board[s].suspectUp = 0;
+            else
+                n++; // count once while flipping, not with a second scan
         }
     }
 
@@ -746,7 +750,7 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
     // own visibility does not count ("a subsequent turn", rules §8).
     state->jackSeen = jackVisible ? 1 : 0;
     bool bothGoals = state->hourglasses >= JACK_GOAL_HOURLASSES &&
-                     countUpSuspects(*state) <= 1;
+                     n <= 1;
     if (state->turn <= MAX_TURNS && bothGoals) {
         if (state->continuing) {
             if (jackVisible)
@@ -766,14 +770,18 @@ void appealForWitnesses(GameState *state, bool jackVisible) {
 // immediately (§3), EXCEPT the §8 special case: both goals in the same
 // turn before turn 8 keeps the game going (the `continuing` bit, set by
 // appealForWitnesses) until a later appeal sees Mr Jack or turn 8 ends.
-bool gameFinished(const GameState &state) {
+bool gameFinishedWithCount(const GameState &state, uint8_t n) {
     if (state.turn > MAX_TURNS)
         return true; // turn 8 is over
     bool h6 = state.hourglasses >= JACK_GOAL_HOURLASSES;
-    bool s1 = countUpSuspects(state) <= 1;
+    bool s1 = n <= 1;
     if (s1 && h6)
         return !state.continuing; // §8: pending? then not over
     return s1 || h6;
+}
+
+bool gameFinished(const GameState &state) {
+    return gameFinishedWithCount(state, countUpSuspects(state));
 }
 
 // The winner, meaningful once gameFinished() is true (rules §7/§8):
@@ -783,8 +791,8 @@ bool gameFinished(const GameState &state) {
 // - both goals at the end of turn 8 -> the visibility of the final appeal
 //   decides (jackSeen): seen -> Investigator, unseen -> Mr Jack (§8);
 // - Mr Jack unseen until the end of turn 8 -> Mr Jack wins (§8).
-Player winner(const GameState &state) {
-    bool s1 = countUpSuspects(state) <= 1;
+Player winnerWithCount(const GameState &state, uint8_t n) {
+    bool s1 = n <= 1;
     if (state.turn > MAX_TURNS) {
         if (s1) {
             // One suspect left at the end: with six hourglasses too, both
@@ -801,6 +809,10 @@ Player winner(const GameState &state) {
     if (s1)
         return Investigator;
     return MrJack;
+}
+
+Player winner(const GameState &state) {
+    return winnerWithCount(state, countUpSuspects(state));
 }
 
 #ifdef MJP_EVAL_TESTS

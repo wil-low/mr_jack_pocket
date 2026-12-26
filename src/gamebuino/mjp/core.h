@@ -272,6 +272,14 @@ bool gameFinished(const GameState &state);
 // - Mr Jack unseen until the end of turn 8 → Mr Jack wins (§8).
 Player winner(const GameState &state);
 
+// Count-aware variants for the AI hot path. n must equal
+// countUpSuspects(state); the original functions above remain the
+// general API and compute it themselves. This avoids rescanning the
+// nine board slots during terminal checks and leaf evaluation while
+// keeping GameState a plain POD snapshot (no cached field).
+bool gameFinishedWithCount(const GameState &state, uint8_t n);
+Player winnerWithCount(const GameState &state, uint8_t n);
+
 // Plan step 19 — which player performs the next pick of the current turn
 // (rules §5.1/§5.2 pick order: starter, other, other, starter; odd turns
 // start with the Investigator, even turns with Mr Jack). Exposed so the

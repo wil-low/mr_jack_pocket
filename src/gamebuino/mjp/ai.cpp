@@ -272,17 +272,18 @@ static int aiContinuingTerm(const GameState &state, uint16_t los, uint8_t n) {
 // the evaluation chain into aiSearch/aiSearchBranch — a fat leaf frame
 // merged into the recursion would be paid per level. The chain is separate
 // symbols today; the attribute pins that against future LTO decisions.
-static __attribute__((noinline)) int aiEvaluateCore(const GameState &state) {
+static __attribute__((noinline)) int aiEvaluateCore(const GameState &state,
+                                                     uint8_t n) {
     uint16_t los = visibleSuspects(state);
-    uint8_t n = countUpSuspects(state);
     return aiShieldTerm(n) + aiDistTerm(state) + aiExposureTerm(state, los, n) +
            aiGroupTerm(state) + aiContinuingTerm(state, los, n);
 }
 
 // Mr Jack's own evaluation: his tree may use his true hourglass total.
 // noinline: see aiEvaluateCore.
-static __attribute__((noinline)) int aiEvaluate(const GameState &state) {
-    return aiEvaluateCore(state) + hourglassTerm(state, state.hourglasses);
+static __attribute__((noinline)) int aiEvaluate(const GameState &state,
+                                                 uint8_t n) {
+    return aiEvaluateCore(state, n) + hourglassTerm(state, state.hourglasses);
 }
 
 // Expected-case evaluation for the Investigator's search: the mean of
@@ -295,19 +296,18 @@ static __attribute__((noinline)) int aiEvaluate(const GameState &state) {
 // for him. noinline: see aiEvaluateCore — the probe GameState copy must
 // stay out of the recursion's frame.
 static __attribute__((noinline)) int
-aiEvaluateExpected(const GameState &state) {
+aiEvaluateExpected(const GameState &state, uint8_t n) {
     int total = 0;
     GameState probe = state;
     // Shield, exposure and grouping never read jackIdentity — hoist them
     // out of the per-suspect loop (plan step 2). Integer sum is
     // order/associativity invariant, so the leaf scores stay identical;
     // only the per-probe work drops to aiDistTermSlot (with the slot
-    // passed in — see below). Los and count are
-    // computed once here too (plan step 3) and shared with aiShieldTerm;
+    // passed in — see below). Los is computed here; the caller supplies
+    // the count once per node/leaf (plan step 3), shared with aiShieldTerm.
     // n doubles as the probe count (countUpSuspects counts exactly the
     // suspectUp != 0 tiles the loop iterates).
     uint16_t los = visibleSuspects(state);
-    uint8_t n = countUpSuspects(state);
     int shared = aiShieldTerm(n) + aiExposureTerm(state, los, n) +
                  aiGroupTerm(state) + aiContinuingTerm(state, los, n);
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
@@ -348,7 +348,8 @@ struct MjpEvalTerms mjpTestEvalTerms(const GameState *state, bool jackSeat) {
 }
 
 int mjpTestEval(const GameState *state, bool jackSeat) {
-    return jackSeat ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+    uint8_t n = countUpSuspects(*state);
+    return jackSeat ? aiEvaluate(*state, n) : aiEvaluateExpected(*state, n);
 }
 #endif // MJP_EVAL_TESTS
 
@@ -513,10 +514,10 @@ static void forEachLegalAction(const GameState &state, MoveVisitor visit,
 // do (they are incomplete-turn children), so tokensUsed distinguishes
 // them. Single-goal mid-turn states stay terminal: the appeal cannot
 // unflip a suspect or un-take hourglasses.
-static bool aiTerminalState(const GameState &state) {
-    if (!gameFinished(state))
+static bool aiTerminalState(const GameState &state, uint8_t n) {
+    if (!gameFinishedWithCount(state, n))
         return false;
-    if (state.tokensUsed != 0 && countUpSuspects(state) <= 1 &&
+    if (state.tokensUsed != 0 && n <= 1 &&
         state.hourglasses >= JACK_GOAL_HOURLASSES)
         return false;
     return true;
@@ -527,12 +528,13 @@ static bool aiTerminalState(const GameState &state) {
 // The Investigator's branches score through the expected-case evaluation
 // (no-peek); Mr Jack's own tree scores through the leaf's shared tail.
 static int aiLeafBranchScore(GameState &branch, uint8_t ply, bool peek) {
-    if (aiTerminalState(branch)) {
-        if (winner(branch) == MrJack)
+    uint8_t n = countUpSuspects(branch);
+    if (aiTerminalState(branch, n)) {
+        if (winnerWithCount(branch, n) == MrJack)
             return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);
     }
-    return peek ? aiEvaluate(branch) : aiEvaluateExpected(branch);
+    return peek ? aiEvaluate(branch, n) : aiEvaluateExpected(branch, n);
 }
 
 // The forced truthful appeal (V2) resolved under no-peek (V2.1).
@@ -751,13 +753,14 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth, int alpha,
 #ifdef MJP_SP_PROBE
     mjpProbeSp();
 #endif
-    if (aiTerminalState(*state)) {
-        if (winner(*state) == MrJack)
+    uint8_t n = countUpSuspects(*state);
+    if (aiTerminalState(*state, n)) {
+        if (winnerWithCount(*state, n) == MrJack)
             return AI_WIN_SCORE - (int)ply;
         return -(AI_WIN_SCORE - (int)ply);
     }
     if (ply >= depth) {
-        return peek ? aiEvaluate(*state) : aiEvaluateExpected(*state);
+        return peek ? aiEvaluate(*state, n) : aiEvaluateExpected(*state, n);
     }
     // Move loop via the visitor — one move at a time, no scratch array in
     // this frame (handoff W1). alpha/beta are folded in place by the
@@ -1054,7 +1057,8 @@ static int aiCandidateRolloutScore(GameState *state, const AIHooks *hooks) {
         }
         // A dual-goal mid-turn state must still reach the appeal. Single-goal
         // terminal states can stop here, as in aiTerminalState.
-        if (aiTerminalState(s))
+        uint8_t n = countUpSuspects(s);
+        if (aiTerminalState(s, n))
             break;
         AIConfig cfg;
         cfg.level = currentPicker(s) == MrJack ? AI_CANDIDATE_JACK_DEPTH
@@ -1065,12 +1069,13 @@ static int aiCandidateRolloutScore(GameState *state, const AIHooks *hooks) {
         if (m == MJP_MOVE_INVALID || !applySearchMove(&s, m))
             break;
     }
-    if (aiTerminalState(s)) {
-        if (winner(s) == MrJack)
+    uint8_t n = countUpSuspects(s);
+    if (aiTerminalState(s, n)) {
+        if (winnerWithCount(s, n) == MrJack)
             return AI_WIN_SCORE;
         return -AI_WIN_SCORE;
     }
-    return aiEvaluate(s);
+    return aiEvaluate(s, n);
 }
 
 static void aiChooseMoveCandidate(GameState *state, const AIConfig &config,
