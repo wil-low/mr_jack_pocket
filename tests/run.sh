@@ -20,6 +20,16 @@ $CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -DMJP_NN_DATA -DMJP_NN \
     -o /tmp/mjp_tests
 /tmp/mjp_tests
 
+# Opt-in adaptive candidate rollout (CAND=1): exercise both Jack-depth
+# regimes and verify that hidden identity and secret hourglasses cannot
+# affect the Investigator's root choice. This is separate from the default
+# test binary and matrix, so the shipped level-4 path stays unchanged.
+$CXX -O2 -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS \
+    -DMJP_CANDIDATE_ROLLOUT -I ../src/gamebuino/mjp \
+    test_core.cpp ../src/gamebuino/mjp/core.cpp \
+    ../src/gamebuino/mjp/ai.cpp -o /tmp/mjp_candidate_tests
+/tmp/mjp_candidate_tests
+
 # NN input encoder (ml-plan step 1): tests/test_nnfeat.cpp.
 $CXX -std=c++17 -Wall -Wextra -DMJP_NN -I ../src/gamebuino/mjp \
     test_nnfeat.cpp ../src/gamebuino/mjp/core.cpp ../src/gamebuino/mjp/nnfeat.cpp \

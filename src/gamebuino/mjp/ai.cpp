@@ -775,11 +775,12 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth, int alpha,
     return ctx.maximizing ? alpha : beta;
 }
 
-// Root move ordering (ai-performance plan step 6): one static child
-// score per root move, best-first for the seat to move, stable sort so
-// equal scores keep enumeration order. Search-efficiency only — the
-// alpha-beta result and the nextRandom tie-break are untouched (equal
-// scores still tie in the root loop and break through nextRandom).
+// Root move ordering (ai-performance plan step 6): one child score per
+// root move, best-first for the seat to move, stable sort so equal scores
+// keep enumeration order. depth=1 is the shipped static ordering; the
+// CAND prototype uses depth=2 for its public shortlist. Search-efficiency
+// only — the alpha-beta result and the nextRandom tie-break are untouched
+// (equal scores still tie in the root loop and break through nextRandom).
 //
 // noinline is a STACK requirement, not LTO insurance: the score array
 // (2 x AI_MAX_MOVES bytes) plus the child snapshot must not live in
@@ -790,7 +791,8 @@ static int aiSearch(GameState *state, uint8_t ply, uint8_t depth, int alpha,
 static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
                                                        uint8_t count,
                                                        const GameState *state,
-                                                       bool peek) {
+                                                       bool peek,
+                                                       uint8_t depth) {
 #ifdef MJP_SP_PROBE
     mjpProbeSp(); // same pattern as aiLeafScore/aiSearch (handoff W1)
 #endif
@@ -803,7 +805,12 @@ static __attribute__((noinline)) void aiOrderRootMoves(Move *moves,
             scores[i] = peek ? (int16_t)-AI_INF : (int16_t)AI_INF;
             continue;
         }
-        int s = aiLeafScore(child, 1, peek);
+        int s;
+        if (depth <= 1 || child.tokensUsed == 0xF) {
+            s = aiLeafScore(child, 1, peek);
+        } else {
+            s = aiSearch(&child, 1, depth, -AI_INF, AI_INF, peek);
+        }
         if (s > AI_INF)
             s = AI_INF;
         if (s < -AI_INF)
@@ -887,6 +894,19 @@ static void aiChooseMoveNN(GameState *state, Move *out) {
 #ifndef AI_CANDIDATE_INV_DEPTH
 #define AI_CANDIDATE_INV_DEPTH 1
 #endif
+// Adaptive rollout budget: use a shallower Jack policy while many
+// suspects remain, and the deeper policy in the final three-suspect
+// endgame. The root shortlist is ranked by a depth-2 public expected-case
+// search (peek=false), so neither ranking nor rollout reads jackIdentity
+// or the secret hourglass total. Set the limit to AI_MAX_MOVES to retain
+// every root move.
+#ifndef AI_CANDIDATE_EARLY_JACK_DEPTH
+#define AI_CANDIDATE_EARLY_JACK_DEPTH 2
+#endif
+#ifndef AI_CANDIDATE_ROOT_LIMIT
+#define AI_CANDIDATE_ROOT_LIMIT 12
+#endif
+#define AI_CANDIDATE_LATE_SUSPECTS 4
 static void aiChooseMoveCandidate(GameState *state, const AIConfig &config,
                                   Move *out, const AIHooks *hooks);
 #endif
@@ -945,7 +965,7 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
         // (ai-performance plan step 6). Skipped at depth 1: no tree to
         // prune — the loop below scores every child regardless, and the
         // ordering would only add a duplicate scoring pass.
-        aiOrderRootMoves(moves, count, state, peek);
+        aiOrderRootMoves(moves, count, state, peek, 1);
     }
     int best = maximizing ? -AI_INF : AI_INF;
     uint8_t bestCount = 0;
@@ -1029,7 +1049,10 @@ static int aiCandidateRolloutScore(GameState *state, const AIHooks *hooks) {
         if (aiTerminalState(s))
             break;
         AIConfig cfg;
-        cfg.level = currentPicker(s) == MrJack ? AI_CANDIDATE_JACK_DEPTH
+        uint8_t jackDepth = countUpSuspects(s) < AI_CANDIDATE_LATE_SUSPECTS
+                                ? AI_CANDIDATE_JACK_DEPTH
+                                : AI_CANDIDATE_EARLY_JACK_DEPTH;
+        cfg.level = currentPicker(s) == MrJack ? jackDepth
                                                : AI_CANDIDATE_INV_DEPTH;
         cfg.depth = 0;
         Move m;
@@ -1059,6 +1082,18 @@ static void aiChooseMoveCandidate(GameState *state, const AIConfig &config,
         *out = MJP_MOVE_INVALID;
         return;
     }
+    uint8_t rootCount = count;
+    if (rootCount > AI_CANDIDATE_ROOT_LIMIT) {
+        // Best-first for the Investigator (ascending Jack-perspective
+        // score). This is only a screening heuristic: the expensive
+        // candidate rollout decides among the retained moves. Use a
+        // public probe so terminal checks cannot observe the secret total.
+        GameState publicState = *state;
+        publicState.hourglasses = publicState.hourglassesSeen;
+        publicState.jackIdentity = 0;
+        aiOrderRootMoves(moves, count, &publicState, false, 2);
+        rootCount = AI_CANDIDATE_ROOT_LIMIT;
+    }
     uint8_t candidates[TILE_COUNT];
     uint8_t candidateCount = 0;
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
@@ -1066,14 +1101,14 @@ static void aiChooseMoveCandidate(GameState *state, const AIConfig &config,
             candidates[candidateCount++] = s;
     }
     if (candidateCount == 0) {
-        *out = moves[nextRandom(state) % count];
+        *out = moves[nextRandom(state) % rootCount];
         return;
     }
 
     int32_t best = (int32_t)AI_INF;
     uint8_t bestIdx[AI_MAX_MOVES];
     uint8_t bestCount = 0;
-    for (uint8_t i = 0; i < count; i++) {
+    for (uint8_t i = 0; i < rootCount; i++) {
         if (hooks && hooks->yieldFn && i != 0)
             hooks->yieldFn(hooks->ctx);
         int32_t total = 0;

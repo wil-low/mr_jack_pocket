@@ -40,6 +40,11 @@ struct AIConfig {
 // Experimental Investigator opponent model. It is dispatched
 // only when MJP_CANDIDATE_ROLLOUT is defined; otherwise level 8 falls
 // through to the ordinary depth-capped search. It is not a shipped level.
+// The CAND implementation uses a depth-2 public ranking to retain 12 root
+// moves, then rolls out each face-up suspect as a possible Jack. Nested
+// Jack search is depth 2 with four or more suspects and depth 3 below four;
+// the Investigator nested policy stays at depth 1. All probes use public
+// candidate identities and hourglassesSeen, never the actual secrets.
 #define AI_LEVEL_CANDIDATE 8
 
 // Plan step 15 — AI move choice (rules §5.1/§5.2). Chooses ONE action for

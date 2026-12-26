@@ -1371,35 +1371,57 @@ static void test_noPeekAppeal() {
 }
 
 #ifdef MJP_CANDIDATE_ROLLOUT
-// The experimental Investigator rollout must also be independent of the
-// actual hidden identity and secret hourglass total. Every candidate world
-// is simulated separately, but the root choice may use only public data.
+// The adaptive Investigator rollout must be independent of the actual
+// hidden identity and secret hourglass total. Every candidate world is
+// simulated separately, but the root choice may use only public data.
+// Cover both regimes: nine suspects uses the early Jack depth, while two
+// and three suspects exercise the deeper late-game rollout.
 static void test_candidateRolloutNoPeek() {
     AIConfig cfg;
     cfg.level = AI_LEVEL_CANDIDATE;
     cfg.depth = 0;
-    for (uint32_t seed = 1; seed <= 4; seed++) {
-        GameState s;
-        initGame(&s, seed);
-        Move first = MJP_MOVE_INVALID;
-        bool differ = false;
-        for (uint8_t t = 0; t < TILE_COUNT; t++) {
-            if (s.board[t].suspectUp == 0)
-                continue;
-            GameState v = s;
-            v.jackIdentity = v.board[t].suspect;
-            v.hourglasses = (uint8_t)(v.hourglassesSeen + (t % 3));
-            v.rng = 4242;
-            Move m;
-            aiChooseMove(&v, cfg, &m);
-            CHECK(m != MJP_MOVE_INVALID);
-            CHECK(isLegalMove(v, m));
-            if (first == MJP_MOVE_INVALID)
-                first = m;
-            else if (m != first)
-                differ = true;
+    const uint8_t activeCounts[3] = {9, 3, 2};
+    for (uint8_t pass = 0; pass < 3; pass++) {
+        for (uint32_t seed = 1; seed <= 4; seed++) {
+            GameState s;
+            initGame(&s, seed);
+            uint8_t up = 0;
+            for (uint8_t t = 0; t < TILE_COUNT; t++) {
+                if (up < activeCounts[pass]) {
+                    s.board[t].suspectUp = 1;
+                    up++;
+                } else {
+                    s.board[t].suspectUp = 0;
+                }
+            }
+            // Keep the fixture mid-game and give the Investigator a legal
+            // opening pick; only the public board determines the regime.
+            s.turn = 1;
+            s.tokenUp = 0;
+            s.tokensUsed = 0;
+            s.rotatedTiles = 0;
+            s.continuing = 0;
+            s.hourglasses = s.hourglassesSeen;
+            Move first = MJP_MOVE_INVALID;
+            bool differ = false;
+            for (uint8_t t = 0; t < TILE_COUNT; t++) {
+                if (s.board[t].suspectUp == 0)
+                    continue;
+                GameState v = s;
+                v.jackIdentity = v.board[t].suspect;
+                v.hourglasses = (uint8_t)(v.hourglassesSeen + (t % 3));
+                v.rng = 4242;
+                Move m;
+                aiChooseMove(&v, cfg, &m);
+                CHECK(m != MJP_MOVE_INVALID);
+                CHECK(isLegalMove(v, m));
+                if (first == MJP_MOVE_INVALID)
+                    first = m;
+                else if (m != first)
+                    differ = true;
+            }
+            CHECK(!differ);
         }
-        CHECK(!differ);
     }
 }
 #endif // MJP_CANDIDATE_ROLLOUT
