@@ -1293,3 +1293,49 @@ directionally consistent with the appeal math, measurably harmless.
 committed — no sketch rebuild, no matrix rerun needed. Not measured:
 device/sim timing. If this is ever reconsidered, run the full threshold
 matrix and `make all` before shipping.
+
+## 2026-12-26 — Adaptive candidate rollout: public depth-2 shortlist
+
+**Code:** baseline `2d2ddf67b4ef1c471193c6dd179a28d2263d1d85` versus
+`fc06f6e95288b58ca97b28a84baa77b61bc74eb2`. The variant ranks roots with
+a depth-2 public expected-case search, retains 12, and uses nested Jack
+depth 2 with four or more suspects / depth 3 below four. The ranking and
+candidate probes use public hourglass information; `core.cpp`, `core.h`,
+and `progmem.h` are byte-identical between the trees. `ai.h` has only a
+comment update. The exact `<4`-suspect activation gate was also tested and
+is not adopted.
+
+**Run:** `tests/ai_matrix.cpp`, host `-O2`, one Investigator ladder cell:
+baseline `4 4` versus adaptive `8 4` (`MJP_CANDIDATE_ROLLOUT`), 500 games
+per batch at seed bases 1000, 5000, 9000, 20000, 30000, and 40000. That is
+3,000 games per tree, with zero timeouts. Commands were the same matrix
+invocation with `[swap]=0` and the indicated seed base.
+
+| Seed base | baseline L4 Inv wins | adaptive L8 Inv wins | Δ | z |
+|-----------|---------------------:|--------------------:|----:|---:|
+| 1000 | 138 | 185 | +47 | +3.19 |
+| 5000 | 136 | 179 | +43 | +2.94 |
+| 9000 | 127 | 145 | +18 | +1.28 |
+| 20000 | 137 | 180 | +43 | +2.93 |
+| 30000 | 139 | 180 | +41 | +2.79 |
+| 40000 | 121 | 160 | +39 | +2.75 |
+| **pooled** | **798/3000** | **1029/3000** | **+231** | **+6.50** |
+
+**Reading:** the pooled independent-proportion σ is 35.52, so the gain is
+z ≈ +6.50. Every batch is positive; the two fresh batches (30000 and
+40000) confirm the first four batches rather than relying on one seed
+range. The exact `<4` gate gave 502 versus 538 baseline wins with ordinary
+depth 4 early (z ≈ −1.30), and 577 versus 538 with depth 2 early (z ≈
++1.38), so neither gate version has a proven strength gain. The adaptive
+all-game variant is retained only as an opt-in `CAND=1` experiment; the
+default level-4 AI is unchanged.
+
+**Verification:** default `make all`: 22,344 B flash / 858 B RAM. The
+`CAND=1 SP=1 SERIAL=1 AIBATTLE=1 FAST=1` build: 25,950 B / 1,323 B.
+`tests/run.sh` passed 3,881 default checks, 3,589 candidate-rollout checks,
+307 nnfeat checks, and 6,660 NN checks, plus both nn_data smoke tests and
+all matrix thresholds. Ordinary level-1–4 mirror outputs were bit-identical
+in the 32-game identity checks. Host timing at seed 9000 was 3.79 s for the
+adaptive variant versus 16.25 s for the original full rollout per 500 games
+(baseline level 4: 1.96 s). Device/sim timing and stack headroom were not
+measured; the CAND device build is supplied separately.
