@@ -333,8 +333,8 @@ opening time fell from up to 4.7 ms to about 1.1 ms. Its six-batch A/B gave
 755 Investigator wins versus 798 baseline wins over 3,000 games (z ≈ −1.27,
 within noise), with zero timeouts. This is a performance trade-off, not a
 claimed strength improvement. Physical-device timing remains unmeasured;
-CAND hostview stack validation is still unresolved because frame corruption
-persists. The default level-4 AI
+CAND hostview stack validation remains unresolved; the global-deck probe
+died inside its first search. The default level-4 AI
 remains the shipped behavior. The UI yield hook is passed through the
 experimental rollout for device testing.
 

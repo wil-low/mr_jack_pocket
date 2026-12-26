@@ -97,6 +97,12 @@ typedef uint8_t Move;
 uint8_t mjpMoveEncode(uint8_t action, uint8_t a, uint8_t b);
 void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b);
 
+// Alibi draw order for the single active game. initGame() shuffles this
+// global array; AI search branches share it read-only and change only
+// their own deckPos. Do not initialize a second game while branches are
+// being searched.
+extern uint8_t alibiDeck[DECK_SIZE];
+
 // Full game state. Omniscient: it knows Mr Jack's secret identity and
 // hourglass total; the UI layer must mask them from the Investigator.
 struct GameState {
@@ -133,7 +139,6 @@ struct GameState {
                              // otherwise turn 8 ends
     Tile board[TILE_COUNT];              // 9 slots; Exchange swaps contents
     uint8_t detectives[DETECTIVE_COUNT]; // ring position 0..RING_POSITIONS-1
-    uint8_t deck[DECK_SIZE];             // shuffled alibi card order
     uint32_t rng;                        // seedable PRNG state (xorshift32)
 };
 
@@ -145,7 +150,7 @@ uint32_t nextRandom(GameState *state);
 // Set up a fresh game (plan step 4, rules §2): shuffle the 9 suspects onto
 // the 9 slots with random wall orientations (suspect side up), apply the
 // setup rotations so a wall faces each detective's start position, place
-// the detectives (RING_SETUP), shuffle deck[], draw Mr Jack's card into
+// the detectives (RING_SETUP), shuffle alibiDeck[], draw Mr Jack's card into
 // jackIdentity (its hourglasses do not count, rules §3), throw turn 1's
 // tokens via tokenUp (rules §5.1) and reset per-turn bookkeeping.
 // A seed of 0 is normalised to a non-zero default (xorshift32 stalls at 0).

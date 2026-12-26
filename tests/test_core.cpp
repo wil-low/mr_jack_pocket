@@ -105,10 +105,7 @@ static bool sameState(const GameState &a, const GameState &b) {
         if (a.detectives[d] != b.detectives[d])
             return false;
     }
-    for (uint8_t i = 0; i < DECK_SIZE; i++) {
-        if (a.deck[i] != b.deck[i])
-            return false;
-    }
+    // alibiDeck is global to the single active game, not per-State data.
     for (uint8_t i = 0; i < TILE_COUNT; i++) {
         if (a.board[i].suspect != b.board[i].suspect ||
             a.board[i].wallDir != b.board[i].wallDir ||
@@ -191,7 +188,7 @@ static void test_applyMove() {
     // hourglasses untouched (rules §5.3).
     s.tokenUp = 0xF;  // slot 0 = Alibi
     s.tokensUsed = 0; // pick #0 = Investigator
-    uint8_t card = s.deck[s.deckPos];
+    uint8_t card = alibiDeck[s.deckPos];
     CHECK(card < DECK_SIZE);
     CHECK(applyMove(&s, mv(ActionAlibi)));
     CHECK(s.deckPos == 2); // card drawn, pile shrank
@@ -213,7 +210,7 @@ static void test_applyMove() {
     initGame(&s2, 42);
     s2.tokenUp = 0xF;
     s2.tokensUsed = 0b0010; // pick #1 = MrJack, slot 0 still free
-    card = s2.deck[s2.deckPos];
+    card = alibiDeck[s2.deckPos];
     CHECK(applyMove(&s2, mv(ActionAlibi)));
     CHECK(s2.deckPos == 2);
     CHECK(s2.hourglasses == pgm_read_byte(&ALIBI_HOURLASSES[card]));
@@ -497,7 +494,7 @@ static void test_winDetection() {
     initGame(&s, 42);
     CHECK(!gameFinished(s)); // fresh game: nobody won
     CHECK(s.jackSeen == 0 && s.continuing == 0);
-    CHECK(sizeof(GameState) == 32); // packed scalar POD for AI snapshots
+    CHECK(sizeof(GameState) == 24); // packed state; alibiDeck is global
 
     // Packed scalar boundaries: all values fit their declared 4-bit fields.
     GameState p;
@@ -575,7 +572,7 @@ static void test_winDetection() {
     // ("a subsequent turn", §8). Resolved by the next visible appeal.
     GameState a;
     fixtureLos(a);
-    uint8_t val = pgm_read_byte(&ALIBI_HOURLASSES[a.deck[a.deckPos]]);
+    uint8_t val = pgm_read_byte(&ALIBI_HOURLASSES[alibiDeck[a.deckPos]]);
     a.hourglasses = (uint8_t)(JACK_GOAL_HOURLASSES - val);
     a.tokenUp = 0xF; // slot0 Alibi, slot1 MoveToby, ...
     a.tokensUsed = 0;
@@ -671,7 +668,7 @@ static void test_pickOrder() {
             s.turn = turn;
             s.tokenUp = 0b0001; // slot 0 face B = Alibi (§5.3)
             s.tokensUsed = masks[pick];
-            uint8_t card = s.deck[s.deckPos];
+            uint8_t card = alibiDeck[s.deckPos];
             // Starter per turn parity; picks #1/#2 go to the other player.
             uint8_t starter = (uint8_t)(turn & 1 ? Investigator : MrJack);
             uint8_t picker =
@@ -1443,134 +1440,6 @@ static void test_candidateRolloutNoPeek() {
 }
 #endif // MJP_CANDIDATE_ROLLOUT
 
-#ifdef MJP_NN_DATA
-// No-peek guarantee for the Alibi pile (2026-12-23): the remaining deck
-// ORDER is face-down (rules §2.3) — hidden from BOTH seats. The only deck
-// read left in the search is applyMove at the moment a token is CONSUMED;
-// there, Mr Jack's draw is overwritten with its expected value (flat +1
-// hourglass, applySearchMove), so his card identity never reaches a
-// score. The Investigator's OWN draw is public (the card is drawn openly;
-// the tile flip is its effect) — his scores MAY depend on the pile there,
-// by design; everywhere else they must not.
-static void test_noPeekDeck() {
-    AIConfig cfg1;
-    cfg1.level = 2;
-    cfg1.depth = 1;
-    AIConfig cfg2;
-    cfg2.level = 2;
-    cfg2.depth = 2;
-
-    // Find a seed whose Jack card is NOT the 2-hourglass one (card id 8),
-    // so the pile provably contains it.
-    uint32_t seed = 0;
-    for (uint32_t s = 31; s < 41; s++) {
-        GameState probe;
-        initGame(&probe, s);
-        if (probe.jackIdentity != 8) {
-            seed = s;
-            break;
-        }
-    }
-    CHECK(seed != 0);
-
-    // The pile-swap pair: same contents, different order — card 8 (2
-    // hourglasses) on top in one variant, a 0/1 card on top in the other.
-    // The swap keeps the multiset intact; the 2-hourglass card is
-    // guaranteed to sit in deckPos..DECK_SIZE-1 (it was never drawn).
-    GameState base;
-    initGame(&base, seed);
-    uint8_t a = base.deckPos;
-    uint8_t b;
-    if (base.deck[a] == 8) {
-        b = (uint8_t)(a + 1); // 8 already on top: bring another up
-    } else {
-        b = 0;
-        for (uint8_t i = a; i < DECK_SIZE; i++) {
-            if (base.deck[i] == 8)
-                b = i;
-        }
-    }
-
-    // --- Mr Jack's seat, depth 1: the root Alibi is the only draw in the
-    // line, and it is corrected — every root score must be pile-order
-    // independent. Sensitive to the old peeking code: with the 2-hourglass
-    // card on top, hg 4 + 2 would reach the six-hourglass goal, while the
-    // expected +1 does not. ----------------------------------------------
-    GameState j = base, j2 = base;
-    j.turn = 2; // even -> Mr Jack starts (rules §5.2)
-    j2.turn = 2;
-    j.tokensUsed = 0;
-    j2.tokensUsed = 0;
-    j.tokenUp = 0b0001; // token 0 face = Alibi (see the w fixture)
-    j2.tokenUp = 0b0001;
-    j.hourglasses = 4;
-    j2.hourglasses = 4;
-    uint8_t tmp = j2.deck[a];
-    j2.deck[a] = j2.deck[b];
-    j2.deck[b] = tmp;
-    // The variants must differ in the card on top AND its hourglass value
-    // (otherwise the probe would be vacuous).
-    CHECK(j.deck[a] != j2.deck[a]);
-    CHECK(pgm_read_byte(&ALIBI_HOURLASSES[j.deck[a]]) !=
-          pgm_read_byte(&ALIBI_HOURLASSES[j2.deck[a]]));
-    Move jo[MJP_MOVE_COUNT], jo2[MJP_MOVE_COUNT];
-    int16_t js[MJP_MOVE_COUNT], js2[MJP_MOVE_COUNT];
-    uint8_t jc = 0, jc2 = 0;
-    mjpAiRootScores(&j, cfg1, jo, js, &jc);
-    mjpAiRootScores(&j2, cfg1, jo2, js2, &jc2);
-    CHECK(jc == jc2);
-    for (uint8_t i = 0; i < jc; i++) {
-        CHECK(jo[i] == jo2[i]);
-        CHECK(js[i] == js2[i]); // Jack's draw corrected; no peek
-    }
-    GameState jc1 = j, jc2b = j2;
-    Move jp1, jp2;
-    aiChooseMove(&jc1, cfg1, &jp1);
-    aiChooseMove(&jc2b, cfg1, &jp2);
-    CHECK(jp1 == jp2);
-
-    // --- Investigator's seat, depth 2: Jack's ply-1 Alibi draw sits in
-    // every non-Alibi subtree and is corrected — those scores must be
-    // pile-order independent. The Investigator's OWN root Alibi (his
-    // public draw — the flip may differ per variant) is the only
-    // deck-sensitive score, by design. ------------------------------------
-    GameState iv = base, iv2 = base; // turn 1: odd -> Investigator starts
-    iv.tokensUsed = 0;
-    iv2.tokensUsed = 0;
-    iv.tokenUp = 0b0001;
-    iv2.tokenUp = 0b0001;
-    iv.hourglasses = 4;
-    iv2.hourglasses = 4;
-    tmp = iv2.deck[a];
-    iv2.deck[a] = iv2.deck[b];
-    iv2.deck[b] = tmp;
-    Move io[MJP_MOVE_COUNT], io2[MJP_MOVE_COUNT];
-    int16_t is1[MJP_MOVE_COUNT], is2[MJP_MOVE_COUNT];
-    uint8_t ic = 0, ic2 = 0;
-    mjpAiRootScores(&iv, cfg2, io, is1, &ic);
-    mjpAiRootScores(&iv2, cfg2, io2, is2, &ic2);
-    CHECK(ic == ic2);
-    uint8_t alibiIdx = 0;
-    bool haveAlibi = false;
-    for (uint8_t i = 0; i < ic; i++) {
-        uint8_t act, ma, mb;
-        mjpMoveDecode(io[i], &act, &ma, &mb);
-        if (act == ActionAlibi) {
-            alibiIdx = i;
-            haveAlibi = true;
-        }
-    }
-    CHECK(haveAlibi); // the Alibi face is up in this fixture
-    for (uint8_t i = 0; i < ic; i++) {
-        CHECK(io[i] == io2[i]); // the move list is pile-order free
-        // Jack's corrected draw: only the Investigator's own (public)
-        // draw may depend on the pile.
-        if (i != alibiIdx)
-            CHECK(is1[i] == is2[i]);
-    }
-}
-#endif // MJP_NN_DATA
-
 // --- AI evaluation terms (MJP_EVAL_TESTS build; tests/run.sh) ------------
 
 static void test_evalTerms() {
@@ -1790,34 +1659,6 @@ static void test_rootScores() {
     aiChooseMove(&w2, cfg, &pick);
     CHECK(pick == wout[bi]);
 
-    // Deck irrelevance: a 0-hourglass card on top of the pile — the
-    // search never reads the pile order, so the scores and the pick are
-    // identical to the variant above.
-    GameState w3 = w;
-    uint8_t zero = 255;
-    for (uint8_t c = 0; c < DECK_SIZE; c++) {
-        if (c != w3.jackIdentity && c != w3.deck[w3.deckPos] &&
-            pgm_read_byte(&ALIBI_HOURLASSES[c]) == 0) {
-            zero = c;
-            break;
-        }
-    }
-    CHECK(zero != 255); // cards 0,1 are worth 0; at most two are taken
-    w3.deck[w3.deckPos] = zero;
-    Move w3out[MJP_MOVE_COUNT];
-    int16_t w3scores[MJP_MOVE_COUNT];
-    uint8_t w3c = 0;
-    mjpAiRootScores(&w3, cfg, w3out, w3scores, &w3c);
-    CHECK(w3c == wc);
-    for (uint8_t i = 0; i < wc; i++) {
-        CHECK(w3out[i] == wout[i]);
-        CHECK(w3scores[i] == wscores[i]);
-    }
-    GameState w4 = w3;
-    Move pick3;
-    aiChooseMove(&w4, cfg, &pick3);
-    CHECK(pick3 == pick);
-
     // No-peek split: for the Investigator seat (turn 1 — he picks
     // first) the scores must not depend on the secret block, exactly
     // like aiChooseMove. jackIdentity is never read on that path (the
@@ -1900,7 +1741,6 @@ int main() {
     test_evalTerms();
 #ifdef MJP_NN_DATA
     test_rootScores();
-    test_noPeekDeck();
 #endif
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

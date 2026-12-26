@@ -2,6 +2,10 @@
 
 #include "progmem.h" // TOKEN_PAIRING, RING_SETUP (PROGMEM; host-safe)
 
+// Single-active-game alibi order. initGame() shuffles it; AI search branches
+// share it read-only and advance only their own deckPos.
+uint8_t alibiDeck[DECK_SIZE];
+
 // Pure game logic implementation (rules, move engine) — see doc/rules.md
 // and doc/plan.md. The AI lives in ai.cpp. No Arduino dependencies;
 // compiled into the sketch and the host-side tests.
@@ -62,14 +66,14 @@ void initGame(GameState *state, uint32_t seed) {
     // Its hourglasses do not count (rules §3); the rest stays as the draw
     // pile, deckPos one past the drawn card (rules §2.3).
     for (uint8_t i = 0; i < DECK_SIZE; i++)
-        state->deck[i] = i;
+        alibiDeck[i] = i;
     for (uint8_t i = DECK_SIZE; i > 1; i--) {
         uint8_t j = nextRandom(state) % i;
-        uint8_t t = state->deck[i - 1];
-        state->deck[i - 1] = state->deck[j];
-        state->deck[j] = t;
+        uint8_t t = alibiDeck[i - 1];
+        alibiDeck[i - 1] = alibiDeck[j];
+        alibiDeck[j] = t;
     }
-    state->jackIdentity = state->deck[0];
+    state->jackIdentity = alibiDeck[0];
     state->deckPos = 1;
 
     state->hourglasses = 0; // initial card's hourglasses excluded (rules §3)
@@ -566,7 +570,7 @@ bool applyMove(GameState *state, const Move &move) {
         // defensive only.
         if (state->deckPos >= DECK_SIZE)
             break;
-        uint8_t card = state->deck[state->deckPos];
+        uint8_t card = alibiDeck[state->deckPos];
         state->deckPos++;
         if (currentPicker(*state) == Investigator) {
             // Flip the drawn suspect's tile to its Empty side if it is

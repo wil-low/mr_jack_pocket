@@ -29,10 +29,13 @@ decision log is `progress.txt` (gitignored, never committed).
 - `Move` — packed 4+4+4 bits; per-action target semantics documented in the
   header (detective+steps, rotation turns, exchange pair, Joker pass =
   `targetB==0` and Mr Jack only).
-- `GameState` — omniscient, **POD (30 B on AVR; 32 B on host)** so AI search
+- `GameState` — omniscient, **POD (21 B on AVR; 24 B on host)** so AI search
   snapshots with plain struct assignment. Six scalar fields are packed as
   4-bit bitfields; masks are `tokensUsed:4`, `rotatedTiles:9`, `jackSeen:1`,
-  `continuing:1` (rules §8 continuation mode). Carries the
+  `continuing:1` (rules §8 continuation mode). `alibiDeck` is a separate
+  global 9 B array for the single active game: `initGame` shuffles it, and
+  AI branches share it read-only while changing only their `deckPos`.
+  Carries the
   secrets `jackIdentity` and `hourglasses` (total); `hourglassesSeen` is the
   public part only. `rng` = xorshift32 state; all shuffles and AI
   tie-breaks go through `nextRandom`, so games are reproducible per seed
@@ -127,7 +130,8 @@ draw paths; the policy block at the top of `mjp.ino` is the checklist.
 
 ## Memory & PROGMEM rules
 
-- No floats. `GameState` stays POD — snapshot with struct assignment.
+- No floats. `GameState` stays POD — snapshot its fields with struct
+  assignment; the single active game's `alibiDeck` is shared read-only.
 - Read-only tables/sprites/strings → PROGMEM (`progmem.h`, generated
   `bitmap.h`); read with `pgm_read_*`.
 - Flash/RAM budgets tracked in `progress.txt` per step; the AVR stack
@@ -154,7 +158,7 @@ globals (`gb` first — see `doc/ai-turn-stalls-handoff.md` F4):
 
 Measured frame sizes (avr-objdump prologue scan, post-Move-ID): `main`
 (absorbs `aiChooseMove`) ≈ 177 B, `aiSearch` ≈ 49 B, `aiSearchBranch` ≈ 40 B
-(holds the 30 B `GameState` child), `aiLeafScore` ≈ 4 B. Worst-case chain
+(holds the 21 B `GameState` child), `aiLeafScore` ≈ 4 B. Worst-case chain
 (LEVEL=2): `main` → `aiSearch` → `aiSearchBranch` → `aiLeafScore`/
 `aiEvaluate(Expected)`. Pre-Move-ID (W1 verification, 2-byte moves):
 `tools/mjp_serial_analyze.py --min-headroom=300` over 10 bot games gave
@@ -182,6 +186,14 @@ had identical AI picks and no frame corruption; minimum headroom improved
 185→200 B (mean 295→306 B). The shipping build traded 192 B more flash for
 3 B less global RAM. CAND remains unsafe: its hostview still reports frame
 corruption and only 12 B minimum headroom.
+
+Global `alibiDeck` (2026-12-26): removing the 9 B deck array from
+`GameState` reduced AVR 30→21 B and host 32→24 B. The deck is moved to a
+single global array, so total global RAM is unchanged. Fixed-seed LEVEL=4
+hostview A/B improved minimum headroom 200→236 B (mean 306→332 B), with no
+corruption and identical matched moves. This assumes one active game and no
+`initGame` during search. CAND remains unresolved: its global-deck hostview
+died inside the first search.
 
 In-recursion yield (2026-12-18, user: "yield more often"): `aiSearchBranch`
 now also calls the published `AIHooks.yieldFn` every `AI_YIELD_NODES` (64)
