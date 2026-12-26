@@ -894,17 +894,15 @@ static void aiChooseMoveNN(GameState *state, Move *out) {
 #ifndef AI_CANDIDATE_INV_DEPTH
 #define AI_CANDIDATE_INV_DEPTH 1
 #endif
-// Adaptive rollout budget: use a shallower Jack policy while many
-// suspects remain, and the deeper policy in the final three-suspect
-// endgame. The root shortlist is ranked by a depth-2 public expected-case
-// search (peek=false), so neither ranking nor rollout reads jackIdentity
-// or the secret hourglass total. Set the limit to AI_MAX_MOVES to retain
-// every root move.
-#ifndef AI_CANDIDATE_EARLY_JACK_DEPTH
-#define AI_CANDIDATE_EARLY_JACK_DEPTH 2
-#endif
+// The expensive rollout is late-game only. Its root shortlist is ranked
+// by a depth-2 public expected-case search (peek=false), so neither ranking
+// nor rollout reads jackIdentity or the secret hourglass total. Set the
+// limit to AI_MAX_MOVES to retain every root move.
 #ifndef AI_CANDIDATE_ROOT_LIMIT
-#define AI_CANDIDATE_ROOT_LIMIT 12
+#define AI_CANDIDATE_ROOT_LIMIT 32
+#endif
+#ifndef AI_CANDIDATE_OPENING_DEPTH
+#define AI_CANDIDATE_OPENING_DEPTH 4
 #endif
 #define AI_CANDIDATE_LATE_SUSPECTS 4
 static void aiChooseMoveCandidate(GameState *state, const AIConfig &config,
@@ -932,7 +930,17 @@ void aiChooseMove(GameState *state, const AIConfig &config, Move *out,
 #ifdef MJP_CANDIDATE_ROLLOUT
     if (config.level == AI_LEVEL_CANDIDATE &&
         currentPicker(*state) == Investigator) {
-        aiChooseMoveCandidate(state, config, out, hooks);
+        if (countUpSuspects(*state) < AI_CANDIDATE_LATE_SUSPECTS) {
+            aiChooseMoveCandidate(state, config, out, hooks);
+        } else {
+            // The candidate rollout is expensive at the opening. Keep the
+            // ordinary depth-4 search until the late-game regime; the
+            // recursive call uses a normal level and cannot re-enter it.
+            AIConfig opening = config;
+            opening.level = AI_CANDIDATE_OPENING_DEPTH;
+            opening.depth = AI_CANDIDATE_OPENING_DEPTH;
+            aiChooseMove(state, opening, out, hooks);
+        }
         return;
     }
 #endif
@@ -1049,10 +1057,7 @@ static int aiCandidateRolloutScore(GameState *state, const AIHooks *hooks) {
         if (aiTerminalState(s))
             break;
         AIConfig cfg;
-        uint8_t jackDepth = countUpSuspects(s) < AI_CANDIDATE_LATE_SUSPECTS
-                                ? AI_CANDIDATE_JACK_DEPTH
-                                : AI_CANDIDATE_EARLY_JACK_DEPTH;
-        cfg.level = currentPicker(s) == MrJack ? jackDepth
+        cfg.level = currentPicker(s) == MrJack ? AI_CANDIDATE_JACK_DEPTH
                                                : AI_CANDIDATE_INV_DEPTH;
         cfg.depth = 0;
         Move m;

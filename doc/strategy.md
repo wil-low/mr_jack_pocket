@@ -303,7 +303,7 @@ the reference AI/human sample behind the quote. If balance ever becomes a
 goal, the two forces the 52% sits between are the blind-mirror structural
 Inspector bias (~79%) and Jack's claim-knowledge advantage (~+44 pts).
 
-## Experimental per-candidate Investigator rollout (2026-12-25; adaptive update 2026-12-26)
+## Experimental per-candidate Investigator rollout (2026-12-25; performance gate 2026-12-26)
 
 `AI_LEVEL_CANDIDATE = 8` is an opt-in prototype, compiled only with
 `MJP_CANDIDATE_ROLLOUT`. Build it for device testing with:
@@ -313,34 +313,28 @@ cd src/gamebuino && make all CAND=1 SP=1 SERIAL=1 AIBATTLE=1 FAST=1
 ```
 
 Use AI battle for an automated test, or choose Mr Jack as the human side so
-the AI Investigator uses level 8. The adaptive implementation first ranks
-root moves with a depth-2 expected-case search (`peek=false`) and retains
-12. For each retained move and each face-up suspect, it applies the move to
-a separate probe, sets that suspect as the hypothetical Jack, and uses
-`hourglassesSeen` as the probe's hourglass total. The rest of the current
-turn is rolled out with Investigator depth 1 and Jack depth 2 while four or
-more suspects remain, increasing to Jack depth 3 below four. Jack's
-truthful appeal is applied in each candidate world, and the Investigator
-minimizes the uniformly averaged Jack score. The ranking also uses a public
-probe, so terminal checks cannot observe the secret total. Public-belief
-updates and future-turn rollouts are not implemented.
+the AI Investigator uses level 8. **With four or more suspects, level 8 uses
+the ordinary depth-4 search; the expensive candidate rollout is not run at
+the opening.** Below four suspects, it ranks root moves with a depth-2
+public expected-case search (`peek=false`) and retains 32. For each retained
+move and each face-up suspect, it applies the move to a separate probe, sets
+that suspect as the hypothetical Jack, and uses `hourglassesSeen` as the
+probe's hourglass total. The rest of the current turn is rolled out with
+Investigator depth 1 and Jack depth 3. Jack's truthful appeal is applied in
+each candidate world, and the Investigator minimizes the uniformly averaged
+Jack score. The ranking also uses a public probe, so terminal checks cannot
+observe the secret total. Public-belief updates and future-turn rollouts are
+not implemented.
 
-The original all-root, fixed-depth-3 rollout gave 907 Investigator wins
-versus 538 baseline wins over 2,000 games, but was about 9× slower on the
-host and is not shipped. The adaptive variant gave 689 versus 538 over the
-same four batches; two fresh batches confirmed the direction (1,029 versus
-798 over 3,000 games total, zero timeouts). Host timing at seed 9000 was
-3.79 s versus 16.25 s for the full rollout per 500 games (baseline level 4:
-1.96 s). These are host measurements, not device timing.
-
-**Decision (user, 2026-12-26):** keep the adaptive variant as an opt-in
-`CAND=1` experiment; the default level-4 AI remains the shipped behavior.
-The exact proposal to enable rollout only below four suspects did not show
-a strength gain: with ordinary depth 4 early it gave 502 versus 538 baseline
-wins over 2,000 games (z ≈ −1.3), and with depth 2 early it gave 577 versus
-538 (z ≈ +1.4, within noise). Device-safe bounding and device timing are
-still required before any shipment. The UI yield hook is passed through the
-experimental rollout for device testing.
+The earlier all-game adaptive rollout was stronger in host A/B but caused
+the reported 20-second opening on device. The performance-gated version uses
+the same opening moves as ordinary depth 4 in the probe seeds; its host
+opening time fell from up to 4.7 ms to about 1.1 ms. Its six-batch A/B gave
+755 Investigator wins versus 798 baseline wins over 3,000 games (z ≈ −1.27,
+within noise), with zero timeouts. This is a performance trade-off, not a
+claimed strength improvement. Device timing and stack headroom remain
+unmeasured; the default level-4 AI remains the shipped behavior. The UI yield
+hook is passed through the experimental rollout for device testing.
 
 ## ML feasibility: 8-bit NN strategy (assessment; track 1 done)
 

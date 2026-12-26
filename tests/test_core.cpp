@@ -1374,8 +1374,9 @@ static void test_noPeekAppeal() {
 // The adaptive Investigator rollout must be independent of the actual
 // hidden identity and secret hourglass total. Every candidate world is
 // simulated separately, but the root choice may use only public data.
-// Cover both regimes: nine suspects uses the early Jack depth, while two
-// and three suspects exercise the deeper late-game rollout.
+// Cover both regimes: the nine-suspect fixture exercises the ordinary
+// opening-search fallback, while two and three suspects exercise the late
+// candidate rollout.
 static void test_candidateRolloutNoPeek() {
     AIConfig cfg;
     cfg.level = AI_LEVEL_CANDIDATE;
