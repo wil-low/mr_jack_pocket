@@ -45,11 +45,11 @@ the AVR budget (currently 677 of 2048 bytes RAM used).
    the drawn card, and fill `tokens[]` from the pairing table from step 1.
    The human's chosen side is a UI concern; the core state is side-agnostic.
 
-5. Implement the street geometry helpers as pure functions over `GameState`
-   plus the mask table: rotate a 4-bit mask by a tile's rotation, test
-   whether an edge between two adjacent slots is open (both sides' masks
-   must show an opening), enumerate the neighbours of a slot, and find walls.
-   These underpin line-of-sight and are cheap to unit-test on the host.
+5. Implement the street geometry needed by line-of-sight as pure functions
+   over `GameState` plus the mask table: derive each tile's open-side mask
+   and test adjacent edges using internal `neighbourSlot`/`edgeOpenDir`
+   helpers. No public rotation, neighbour-enumeration, or wall-query API is
+   required; LOS remains computed on demand.
 
 6. Implement `isLegalMove(const GameState &state, const Move &move)`: the
    action must be one of the token faces shown this turn (parity-derived:

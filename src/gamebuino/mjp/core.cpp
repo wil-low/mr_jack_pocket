@@ -108,16 +108,6 @@ uint8_t tileStreetMask(const Tile &tile) {
     return (uint8_t)(0xFu ^ (1u << tile.wallDir));
 }
 
-// Rotate a 4-bit mask clockwise by turns (1..3; 0 is a no-op). Direction
-// 0=N,1=E,2=S,3=W with bit0..bit3 matching, so one clockwise step is a
-// one-bit left rotation with wraparound.
-uint8_t rotateMask(uint8_t mask, uint8_t turns) {
-    uint8_t t = turns & 3;
-    if (t == 0)
-        return mask & 0xF;
-    return (uint8_t)(((mask << t) | (mask >> (4 - t))) & 0xF);
-}
-
 // Neighbour slot of `slot` in direction `dir` (0=N,1=E,2=S,3=W), or 0xFF
 // when that side leaves the board.
 static uint8_t neighbourSlot(uint8_t slot, uint8_t dir) {
@@ -145,9 +135,6 @@ static uint8_t neighbourSlot(uint8_t slot, uint8_t dir) {
 
 // Edge between two orthogonally adjacent slots is open iff BOTH tiles show
 // an opening on the facing sides — a street continues only while both sides
-// agree (rules §6). Out-of-range slots or non-adjacent slots -> closed.
-// Edge between two orthogonally adjacent slots is open iff BOTH tiles show
-// an opening on the facing sides — a street continues only while both sides
 // agree (rules §6). dir is the direction from slotA to slotB; the caller
 // guarantees adjacency and in-range slots.
 static inline bool edgeOpenDir(const GameState &state, uint8_t slotA,
@@ -157,56 +144,6 @@ static inline bool edgeOpenDir(const GameState &state, uint8_t slotA,
     uint8_t bitAB = (uint8_t)(1u << dir);
     uint8_t bitBA = (uint8_t)(1u << (dir ^ 2)); // opposite side
     return (maskA & bitAB) != 0 && (maskB & bitBA) != 0;
-}
-
-// Edge between two orthogonally adjacent slots is open iff BOTH tiles show
-// an opening on the facing sides — a street continues only while both sides
-// agree (rules §6). Out-of-range slots or non-adjacent slots -> closed.
-bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB) {
-    if (slotA >= TILE_COUNT || slotB >= TILE_COUNT)
-        return false;
-    // Direction A->B by 3x3 grid arithmetic instead of probing the four
-    // sides with neighbourSlot (the board geometry is fixed; see the
-    // neighbourSlot mapping: dir 0=N up a row, 2=S down, 1=E +1 col,
-    // 3=W -1 col). Non-adjacent (incl. diagonal) -> false, as before.
-    uint8_t rowA = slotA / BOARD_SIZE, colA = slotA % BOARD_SIZE;
-    uint8_t rowB = slotB / BOARD_SIZE, colB = slotB % BOARD_SIZE;
-    uint8_t dir;
-    if (colA != colB) {
-        if (rowA != rowB)
-            return false; // diagonal: not adjacent
-        dir = (colA + 1 == colB) ? 1 : ((colB + 1 == colA) ? 3 : 0xFF);
-        if (dir == 0xFF)
-            return false; // same row, >1 column apart
-    } else {
-        if (rowA + 1 == rowB)
-            dir = 2;
-        else if (rowB + 1 == rowA)
-            dir = 0;
-        else
-            return false; // same slot or >1 row apart
-    }
-    return edgeOpenDir(state, slotA, slotB, dir);
-}
-
-// Write the orthogonal neighbours of `slot` into out[] (order N,E,S,W,
-// skipping sides that leave the board); return how many were written.
-uint8_t neighbours(uint8_t slot, uint8_t *out) {
-    uint8_t count = 0;
-    for (uint8_t d = 0; d < 4; d++) {
-        uint8_t n = neighbourSlot(slot, d);
-        if (n != 0xFF)
-            out[count++] = n;
-    }
-    return count;
-}
-
-// A wall (building) faces direction `dir` of this slot's tile iff the
-// tile's open-side mask has no opening there.
-bool isWall(const GameState &state, uint8_t slot, uint8_t dir) {
-    if (slot >= TILE_COUNT || dir >= 4)
-        return false;
-    return (tileStreetMask(state.board[slot]) & (uint8_t)(1u << dir)) == 0;
 }
 
 // --- Plan step 6: move legality (rules §5.1–§5.3) --------------------------
@@ -673,10 +610,13 @@ uint16_t visibleSuspects(const GameState &state) {
 // card to its board slot and test that bit in visibleSuspects(). The tile
 // is always on the board — flipping a tile never removes its suspect id.
 bool isJackVisible(const GameState &state) {
-    uint16_t mask = visibleSuspects(state);
+    return isJackVisibleWithLos(state, visibleSuspects(state));
+}
+
+bool isJackVisibleWithLos(const GameState &state, uint16_t los) {
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         if (state.board[s].suspect == state.jackIdentity) {
-            return (mask & (uint16_t)(1u << s)) != 0;
+            return (los & (uint16_t)(1u << s)) != 0;
         }
     }
     return false; // unreachable: jackIdentity is always on the board
@@ -707,7 +647,12 @@ uint8_t countUpSuspects(const GameState &state) {
 // turn advances, with the new turn's tokens thrown (odd) or flipped
 // (even) per rules §5.1/§5.2. Game-over detection is step 10.
 void appealForWitnesses(GameState *state, bool jackVisible, bool searchOnly) {
-    uint16_t los = visibleSuspects(*state);
+    appealForWitnessesWithLos(state, jackVisible, visibleSuspects(*state),
+                              searchOnly);
+}
+
+void appealForWitnessesWithLos(GameState *state, bool jackVisible,
+                               uint16_t los, bool searchOnly) {
     uint8_t n = 0; // face-up suspects remaining after this appeal
     for (uint8_t s = 0; s < TILE_COUNT; s++) {
         bool inLos = (los & (uint16_t)(1u << s)) != 0;

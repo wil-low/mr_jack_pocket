@@ -47,18 +47,21 @@ decision log is `progress.txt` (gitignored, never committed).
 ## Core API (grouped)
 
 - Setup: `initGame`, `nextRandom`.
-- Geometry: `tileStreetMask`, `rotateMask`, `edgeOpen`, `neighbours`,
-  `isWall`, `CROSSING_SUSPECT`.
+- Geometry: `tileStreetMask` and `CROSSING_SUSPECT`; internal LOS helpers
+  `neighbourSlot` and `edgeOpenDir` are not public API.
 - Rules: `isLegalMove` (single legality gate — token face from
   `tokenUp`+`TOKEN_PAIRING`, unconsumed slot, pick order, per-action
   targets), `applyMove` (validates via `isLegalMove`, never advances turn),
   `currentPicker` (starter = Investigator on odd turns; pick order
   starter/other/other/starter from `tokensUsed` popcount), `tokenFace`.
 - Appeal: `visibleSuspects` (LOS union; near-side entry, street continuation
-  via `edgeOpen`), `isJackVisible`, `appealForWitnesses` (flips, scores the
-  turn token, resets bookkeeping, advances turn, re-throws/flips tokens).
-  Its `searchOnly` mode skips odd-turn throws in terminal AI leaf snapshots;
-  live calls retain the random throw.
+  via internal `edgeOpenDir`), `isJackVisible`/`isJackVisibleWithLos`, and
+  `appealForWitnesses`/`appealForWitnessesWithLos` (flips, scores the turn
+  token, resets bookkeeping, advances turn, re-throws/flips tokens). AI
+  completed-turn leaves compute the pre-appeal mask once and pass it to both
+  claim branches; post-appeal evaluation recomputes LOS because flips can
+  change crossing-tile geometry. `searchOnly` skips odd-turn throws in
+  terminal AI leaf snapshots; live calls retain the random throw.
 - Win: `gameFinished`, `winner` (one suspect left, six hourglasses, §8
   continuation, unseen-until-turn-8). `gameFinishedWithCount` and
   `winnerWithCount` are the AI hot-path variants; the original functions

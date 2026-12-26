@@ -1697,3 +1697,61 @@ flash / 855 B global RAM; CAND: 23,920 B / 855 B; NN-enabled: 30,102 B /
 1,089 B. `avr-nm` reports `gameState` = 21 B and host `sizeof(GameState)` =
 24 B. Physical-device timing was not measured; CAND hostview validation
 remains open.
+
+## 2026-12-26 — LOS-mask reuse in appeal paths
+
+**Code:** `49b48e125c44d7def55d0237ab605a04f3a3ca93` (pre-change) versus
+the uncommitted working tree based on that commit. `isJackVisibleWithLos`
+and `appealForWitnessesWithLos` accept a precomputed mask; the existing APIs
+remain wrappers. AI completed-turn leaves and candidate rollout reuse the
+mask for both claim branches. Evaluation and no-peek semantics are unchanged.
+
+**Run:** `cd tests && ./run.sh`; the same 27 matrix invocations and fixed
+seed bases as the preceding entry, with zero timeouts. Full observed table
+(previous search-only appeal RNG → LOS-mask reuse):
+
+| Cell (AI seat) | Games | Previous | Current |
+|----------------|------:|---------:|--------:|
+| L1 vs L0, Investigator | 32 | 29 | 29 |
+| L1 vs L0, MrJack | 32 | 28 | 28 |
+| L2 vs L0, Investigator | 32 | 31 | 31 |
+| L2 vs L0, MrJack | 32 | 31 | 31 |
+| L3 vs L0, Investigator | 32 | 32 | 32 |
+| L3 vs L0, MrJack | 32 | 30 | 30 |
+| L4 vs L0, Investigator | 32 | 32 | 32 |
+| L4 vs L0, MrJack | 32 | 32 | 32 |
+| L1 mirror, Investigator seat | 32 | 16 | 16 |
+| L1 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 mirror, Investigator seat | 32 | 16 | 16 |
+| L2 mirror, MrJack seat | 32 | 16 | 16 |
+| L2 vs L1, Investigator | 32 | 25 | 25 |
+| L2 vs L1, MrJack | 32 | 23 | 23 |
+| L3 vs L1, Investigator | 32 | 27 | 27 |
+| L3 vs L1, MrJack | 32 | 27 | 27 |
+| L3 vs L2, Investigator | 32 | 20 | 20 |
+| L3 vs L2, MrJack | 32 | 22 | 22 |
+| L4 vs L1, Investigator | 16 | 13 | 13 |
+| L4 vs L1, MrJack | 16 | 13 | 13 |
+| L5 vs L1, Investigator | 8 | 7 | 7 |
+| L5 vs L1, MrJack | 8 | 7 | 7 |
+| NN vs L0, Investigator | 32 | 26 | 26 |
+| NN vs L0, MrJack | 32 | 15 | 15 |
+| NN vs L4, Investigator | 32 | 0 | 0 |
+| NN vs L4, MrJack | 32 | 1 | 1 |
+| NN mirror, Investigator/Jack wins | 32 | 21/11 | 21/11 |
+
+**Identity/performance:** baseline/current per-move/per-appeal traces were
+byte-identical for 12 matchup/seat cells at seed bases 1000 and 5000 (24
+runs), including candidate rollout. Host gprof `visibleSuspects` calls fell
+from 93,113,342 to 53,477,836 in the level-4 mirror (1,500 games), and from
+75,434,287 to 67,666,807 in the level-2 mirror (20,000 games).
+
+**Reading:** every matrix cell is unchanged. This is a work-reduction
+optimization, not a strength-improvement claim.
+
+**Verification:** `tests/run.sh` passed 3,713 default checks, 3,610
+candidate-rollout checks, 307 nnfeat checks, and 6,660 NN checks, plus both
+nn_data smoke tests and all matrix thresholds. Final builds: default CAND
+23,972 B flash / 855 B global RAM; CAND=0 22,558 B / 855 B; NN-enabled
+31,630 B / 1,089 B. Device/sim timing and stack headroom were not measured;
+CAND hostview validation and the default level-4 headroom target remain open.

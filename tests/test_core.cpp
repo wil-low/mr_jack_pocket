@@ -5,6 +5,7 @@
 #include "progmem.h"
 
 #include <cstdio>
+#include <cstring>
 
 static int failures = 0;
 static int checks = 0;
@@ -388,6 +389,31 @@ static void test_isJackVisible() {
 }
 
 // --- Step 9: appealForWitnesses (rules §6) ---------------------------------
+
+static void test_losMaskVariants() {
+    GameState base;
+    fixture(base, 0);
+    base.detectives[Holmes] = 0;
+    base.detectives[Watson] = 3;
+    base.detectives[Toby] = 6;
+    base.turn = 2; // the appeal enters odd turn 3
+    base.tokensUsed = 0xF;
+    uint16_t los = visibleSuspects(base);
+    CHECK(isJackVisibleWithLos(base, los) == isJackVisible(base));
+
+    // The precomputed-mask API must be exactly equivalent to the public
+    // wrapper, including live/search-only token throws and all bookkeeping.
+    for (uint8_t visible = 0; visible < 2; visible++) {
+        for (uint8_t searchOnly = 0; searchOnly < 2; searchOnly++) {
+            GameState normal = base;
+            GameState reused = base;
+            appealForWitnesses(&normal, visible != 0, searchOnly != 0);
+            appealForWitnessesWithLos(&reused, visible != 0, los,
+                                      searchOnly != 0);
+            CHECK(memcmp(&normal, &reused, sizeof(GameState)) == 0);
+        }
+    }
+}
 
 static void test_appealForWitnesses() {
     GameState s;
@@ -1750,6 +1776,7 @@ int main() {
     test_ringLookTable();
     test_visibleSuspects();
     test_isJackVisible();
+    test_losMaskVariants();
     test_appealForWitnesses();
     test_searchAppealSkipsThrow();
     test_winDetection();

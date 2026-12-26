@@ -16,7 +16,7 @@ Level-2 mirror, 20,000 games, 48.4s wall / 32.0s sampled:
 |---|---|---|---|
 | `aiEvaluateCore` | 67.7% | 363M | the eval chain itself |
 | `visibleSuspects` | 12.5% | 364M | called once per `aiEvaluateCore` via `aiExposureTerm` |
-| `edgeOpen` | 10.0% | 860M | called by `detectiveLos` inside `visibleSuspects` |
+| `edgeOpen` | 10.0% | 860M | historical profile; current hot path uses inline `edgeOpenDir` |
 | `aiEvaluateExpected` | 1.8% self | 60M | 79% of total time flows through it (calls core per face-up suspect) |
 | `isLegalMove` | 1.3% | 241M | re-check inside `forEachLegalAction`'s `TRY_MOVE` |
 | `applyMove` | 1.1% | 119M | one POD snapshot per branch |
@@ -31,9 +31,12 @@ Key structural facts:
   recomputed per suspect.
 - `visibleSuspects` depends only on board tiles + detective rings — it is
   identical across all probes of one expected-case eval, and across the
-  two appeal-claim children of one appeal node.
-- `edgeOpen` probes four `neighbourSlot` calls to find the direction
-  between two slots, though the board is a fixed 3×3 grid.
+  two appeal-claim children of one appeal node. Completed-turn AI leaves
+  now pass that pre-appeal mask through `isJackVisibleWithLos` and
+  `appealForWitnessesWithLos`; post-appeal evaluation must recompute it.
+- The public `edgeOpen` wrapper has been removed. The LOS hot path uses
+  inline `edgeOpenDir` directly; `detectiveLos` already knows the walk
+  direction, so no direction-probing wrapper is needed.
 - `aiDistTerm` scans all 12 ring positions per detective via `ringLook`.
 
 ## Constraints
@@ -87,15 +90,12 @@ Key structural facts:
    per leaf. Verify: `run.sh` green; matrix mirror bit-identical; gprof
    shows `visibleSuspects` calls ≈ leaf count, not ≈ core count × probes.
 
-4. **Make `edgeOpen`/`detectiveLos` cheap.** Replace the four-iteration
-   `neighbourSlot` direction probe in `edgeOpen` with arithmetic on the
-   fixed 3×3 grid (slot → row/col; direction = difference of row/col,
-   validated against the existing `neighbourSlot` mapping), or a
-   precomputed 9×4 direction table in `progmem.h`. Keep the public
-   signature and the out-of-range/non-adjacent → false behavior. Verify:
-   existing edge/LOS unit tests in `test_core.cpp` pass unmodified;
-   gprof `edgeOpen` self time drops (target: under ~3%); matrix
-   bit-identical.
+4. **Make `edgeOpenDir`/`detectiveLos` cheap.** The LOS walk already knows
+   `dir`; avoid any direction-probing wrapper and consider a precomputed
+   neighbour/direction table in `progmem.h` if measurements justify it.
+   Keep `edgeOpenDir` semantics unchanged. Verify existing LOS unit tests
+   pass unmodified; gprof `detectiveLos`/`visibleSuspects` self time drops;
+   matrix bit-identical.
 
 5. **Cut the `aiDistTerm` ring scan.** Replace the per-detective scan of
    all 12 ring positions with a direct slot→ring-position mapping: a

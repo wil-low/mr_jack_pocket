@@ -170,21 +170,6 @@ const uint8_t CROSSING_SUSPECT = 2;
 // 0xF ^ (1 << wallDir); crossing: 0xF).
 uint8_t tileStreetMask(const Tile &tile);
 
-// Rotate a 4-bit street mask clockwise by turns (0..3, reduced mod 4).
-uint8_t rotateMask(uint8_t mask, uint8_t turns);
-
-// True if the edge between two adjacent board slots is open — both tiles
-// must show an opening facing each other. False when either slot is out
-// of range or the slots are not orthogonally adjacent.
-bool edgeOpen(const GameState &state, uint8_t slotA, uint8_t slotB);
-
-// Enumerate the orthogonal neighbours of a board slot into out[] (order
-// N,E,S,W); returns the count (2 at corners, 3 at edges, 4 inside).
-uint8_t neighbours(uint8_t slot, uint8_t *out);
-
-// True if a wall (building, closed side) faces `dir` on this slot's tile.
-bool isWall(const GameState &state, uint8_t slot, uint8_t dir);
-
 // Plan step 6 — move legality (rules §5.1–§5.3). A move is legal iff its
 // action is the up-face of an unconsumed token slot (face =
 // TOKEN_PAIRING[2*slot + bit of tokenUp]; the two Rotation slots are
@@ -219,8 +204,8 @@ bool applyMove(GameState *state, const Move &move);
 // everything), and the street continues to the next areas while the
 // streets keep going in the same direction (both tiles' masks agree on the
 // facing edges) — up to three areas per detective (rules §6). Suspect #2's
-// crossing tile is never blocking when its Empty side is up (edgeOpen
-// handles it).
+// crossing tile is never blocking when its Empty side is up (the street-mask
+// logic handles it).
 //
 // The mask covers all nine slots regardless of which side is face-up (a
 // flipped tile still "occupies" its slot; the appeal — step 9 — only acts
@@ -230,6 +215,10 @@ uint16_t visibleSuspects(const GameState &state);
 // True iff Mr Jack's tile (board slot of jackIdentity) is in the current
 // line of sight, i.e. bit jackIdentity's slot set in visibleSuspects().
 bool isJackVisible(const GameState &state);
+
+// Variant for callers that already computed the LOS mask. The AI uses this
+// in completed-turn leaves so visibility and the appeal share one mask.
+bool isJackVisibleWithLos(const GameState &state, uint16_t los);
 
 // Plan step 9 — the Appeal for Witnesses (rules §6). Mr Jack tells the
 // Investigator whether his Character is in the Detectives' line of sight
@@ -251,6 +240,11 @@ bool isJackVisible(const GameState &state);
 // achieved before turn 8" (resolved when a later appeal has Jack visible).
 void appealForWitnesses(GameState *state, bool jackVisible,
                         bool searchOnly = false);
+
+// Variant with a precomputed LOS mask, for AI branches that have already
+// computed it for visibility weighting or Mr Jack's truthful claim.
+void appealForWitnessesWithLos(GameState *state, bool jackVisible,
+                               uint16_t los, bool searchOnly = false);
 // searchOnly is for terminal AI leaf snapshots: odd-turn token throws are
 // skipped because post-appeal leaf scoring never reads tokenUp or rng.
 // Live game/UI calls use the default false and retain the random throw.
