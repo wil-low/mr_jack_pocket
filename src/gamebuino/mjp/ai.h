@@ -37,9 +37,9 @@ struct AIConfig {
 // falls through to the search path (depth-capped).
 #define AI_LEVEL_NN 7
 
-// Experimental Investigator opponent model. It is dispatched
-// only when MJP_CANDIDATE_ROLLOUT is defined; otherwise level 8 falls
-// through to the ordinary depth-capped search. It is not a shipped level.
+// Investigator opponent model. The default sketch build defines
+// MJP_CANDIDATE_ROLLOUT; CAND=0 disables it, and then level 8 falls
+// through to the ordinary depth-capped search.
 // The CAND implementation uses ordinary depth-4 search with four or more
 // suspects, avoiding the expensive opening rollout. Below four suspects it
 // uses a depth-2 public ranking to retain 32 root moves, then rolls out each

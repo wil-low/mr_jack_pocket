@@ -93,7 +93,8 @@ decision log is `progress.txt` (gitignored, never committed).
 - **Phase machine** {Title, Setup, Playing, GameOver, Help} — `gb.menu`-
   driven blocking screens (top_cap pattern); the loop draws per phase.
   `humanSide` picks the human seat; the AI takes the other
-  (`AI_INVESTIGATOR`/`AI_JACK`, both {2,2}).
+  (`AI_INVESTIGATOR` uses the default level-8 candidate policy, or level 4
+  with CAND=0; `AI_JACK` uses LEVEL, default 4).
 - **Pick flow**: `UiStage` {PickToken → PickSteps/PickJoker/PickTile/
   PickTurns/Tile2}, B cancels sub-picks. One key source: `nextKey()`
   returns a queued AI key when due, else a real press; `handlePick` is

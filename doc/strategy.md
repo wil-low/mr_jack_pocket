@@ -10,9 +10,9 @@ the layer split is `doc/architecture.md`; the decision log is
 `aiChooseMove(state, config, out)` returns **exactly one action for the
 current pick** — picks alternate mid-turn (starter / other / other /
 starter, `currentPicker`), so a call never owns a whole turn; the UI calls
-it per pick and replays the result as key presses. In game both seats run
-`{level 4, depth 4}` (`AI_INVESTIGATOR` / `AI_JACK`): the AI takes whichever
-seat the human didn't pick.
+it per pick and replays the result as key presses. In the default sketch,
+the Investigator uses the level-8 candidate policy and Mr Jack uses
+`{LEVEL, LEVEL}` (default 4); `CAND=0` restores level 4 for both.
 
 ## Move generation
 
@@ -306,13 +306,16 @@ the reference AI/human sample behind the quote. If balance ever becomes a
 goal, the two forces the 52% sits between are the blind-mirror structural
 Inspector bias (~79%) and Jack's claim-knowledge advantage (~+44 pts).
 
-## Experimental per-candidate Investigator rollout (2026-12-25; performance gate 2026-12-26)
+## Per-candidate Investigator rollout (default; 2026-12-25, performance gate 2026-12-26)
 
-`AI_LEVEL_CANDIDATE = 8` is an opt-in prototype, compiled only with
-`MJP_CANDIDATE_ROLLOUT`. Build it for device testing with:
+`AI_LEVEL_CANDIDATE = 8` is the default Investigator policy in the sketch
+build. The Makefile enables `MJP_CANDIDATE_ROLLOUT` unless `CAND=0` is given.
+Build and test it with:
 
 ```sh
-cd src/gamebuino && make all CAND=1 SP=1 SERIAL=1 AIBATTLE=1 FAST=1
+cd src/gamebuino && make all SP=1 SERIAL=1 AIBATTLE=1 FAST=1
+# Previous depth-4 Investigator behavior:
+cd src/gamebuino && make all CAND=0 SP=1 SERIAL=1 AIBATTLE=1 FAST=1
 ```
 
 Use AI battle for an automated test, or choose Mr Jack as the human side so
@@ -337,9 +340,9 @@ opening time fell from up to 4.7 ms to about 1.1 ms. Its six-batch A/B gave
 within noise), with zero timeouts. This is a performance trade-off, not a
 claimed strength improvement. Physical-device timing remains unmeasured;
 CAND hostview stack validation remains unresolved; the global-deck probe
-died inside its first search. The default level-4 AI
-remains the shipped behavior. The UI yield hook is passed through the
-experimental rollout for device testing.
+died inside its first search. `CAND=0` restores the ordinary level-4 AI;
+the default candidate rollout remains subject to the same hostview stack
+validation caveat. The UI yield hook is passed through the rollout.
 
 ## ML feasibility: 8-bit NN strategy (assessment; track 1 done)
 

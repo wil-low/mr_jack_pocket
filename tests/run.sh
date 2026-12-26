@@ -20,10 +20,10 @@ $CXX -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS -DMJP_NN_DATA -DMJP_NN \
     -o /tmp/mjp_tests
 /tmp/mjp_tests
 
-# Opt-in adaptive candidate rollout (CAND=1): exercise both Jack-depth
+# Default-mode adaptive candidate rollout: exercise both Jack-depth
 # regimes and verify that hidden identity and secret hourglasses cannot
-# affect the Investigator's root choice. This is separate from the default
-# test binary and matrix, so the shipped level-4 path stays unchanged.
+# affect the Investigator's root choice. CAND=0 restores the ordinary
+# level-4 path; this separate host binary keeps that comparison available.
 $CXX -O2 -std=c++17 -Wall -Wextra -DMJP_EVAL_TESTS \
     -DMJP_CANDIDATE_ROLLOUT -I ../src/gamebuino/mjp \
     test_core.cpp ../src/gamebuino/mjp/core.cpp \

@@ -570,8 +570,9 @@ static void drawHud() {
 #endif
 static const AIConfig AI_JACK = {AI_LEVEL, AI_LEVEL};
 #ifdef MJP_CANDIDATE_ROLLOUT
-// CAND=1 experimental build: only the AI Investigator uses the
-// per-candidate rollout. Jack retains the normal search level.
+// Default build: only the AI Investigator uses the per-candidate
+// rollout. Jack retains the normal search level. CAND=0 restores the
+// ordinary depth-4 Investigator policy.
 static const AIConfig AI_INVESTIGATOR = {AI_LEVEL_CANDIDATE, 0};
 #else
 static const AIConfig AI_INVESTIGATOR = {AI_LEVEL, AI_LEVEL};

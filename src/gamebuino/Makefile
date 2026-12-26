@@ -24,14 +24,15 @@ ASSETS=$(wildcard ../../assets/*.png)
 #                              the game — OFF by default, so the shipped
 #                              sketch carries no net weights/inference
 #                              (use with LEVEL=7 to actually play it)
-#   CAND=1   -DMJP_CANDIDATE_ROLLOUT
-#                              experimental per-candidate Investigator
-#                              rollout (level 8); Jack stays at LEVEL
+#   CAND=1   -DMJP_CANDIDATE_ROLLOUT (default; CAND=0 disables it)
+#                              per-candidate Investigator rollout (level 8);
+#                              Jack stays at LEVEL
 # -mrelax -mcall-prologues: flash trims (measured in another project,
 # doc/ChatGPT-flash1.md there). Must reach compile AND link — the AVR
 # core builds with -flto, so the link step re-emits code; EXTRA_FLAGS is
 # therefore passed to the c/cpp/elf properties as well. (-maccumulate-args
 # was measured here: no effect on this sketch.)
+CAND ?= 1
 EXTRA_FLAGS=-mrelax -mcall-prologues
 ifeq ($(FAST),1)
 EXTRA_FLAGS += -DMJP_FAST_SIM
