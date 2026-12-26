@@ -100,20 +100,19 @@ void mjpMoveDecode(Move move, uint8_t *action, uint8_t *a, uint8_t *b);
 // Full game state. Omniscient: it knows Mr Jack's secret identity and
 // hourglass total; the UI layer must mask them from the Investigator.
 struct GameState {
-    Tile board[TILE_COUNT];              // 9 slots; Exchange swaps contents
-    uint8_t detectives[DETECTIVE_COUNT]; // ring position 0..RING_POSITIONS-1
-    uint8_t turn;                        // 1..MAX_TURNS; starter = odd/even
-    uint8_t hourglasses;     // Mr Jack's total (initial card excluded)
-    uint8_t hourglassesSeen; // public part: turn-token hourglasses only
-                             // (rules §6 places the tokens he takes in
-                             // front of him hourglass side up); the
-                             // secret Alibi draws are NOT in here
-    uint8_t deck[DECK_SIZE]; // shuffled alibi card order
-    uint8_t deckPos;         // index of the next card to draw
-    uint8_t jackIdentity;    // Mr Jack's alibi card (secret)
-    uint8_t tokenUp;         // bit i: side of token i currently up
-                             // (0=A, 1=B): random throw on odd
-                             // turns, flipped on even (rules §5)
+    // Pack the scalar fields first. Each has a proven 4-bit range:
+    // turn is 1..9 (9 after the final appeal), hourglasses <= 13,
+    // hourglassesSeen <= 8, deckPos <= 9, jackIdentity <= 8, and
+    // tokenUp is a four-bit mask. This keeps snapshots small without
+    // changing field names or the plain-struct assignment contract.
+    uint8_t turn : 4;          // 1..MAX_TURNS, or MAX_TURNS+1 after appeal
+    uint8_t hourglasses : 4;   // Mr Jack's total; initial card excluded
+    uint8_t hourglassesSeen : 4; // public Turn-token part only
+    uint8_t deckPos : 4;       // index of the next card to draw
+    uint8_t jackIdentity : 4;  // Mr Jack's alibi card (secret)
+    uint8_t tokenUp : 4;       // bit i: side of token i currently up
+                               // (0=A, 1=B): random throw on odd turns,
+                               // flipped on even (rules §5)
     // Per-turn bookkeeping — both masks reset at the start of every turn
     // (initGame step 4; appealForWitnesses step 9). Packed into one 16-bit
     // unit to keep GameState compact (4+9 bits fit in one uint16_t).
@@ -127,15 +126,15 @@ struct GameState {
     // Win-detection bookkeeping (plan step 10, rules §8) — set by
     // appealForWitnesses, still one 16-bit storage unit (15 of 16 bits
     // used). Zeroed by initGame.
-    uint16_t jackSeen : 1;   // Mr Jack was visible at the most
-                             // recent appeal
-    uint16_t continuing : 1; // §8 continuation mode: both goals
-                             // were achieved before turn 8; the
-                             // game only ends when a later
-                             // appeal has him visible (the bit
-                             // then clears, Investigator wins)
-                             // or turn 8 ends
-    uint32_t rng;            // seedable PRNG state (xorshift32)
+    uint16_t jackSeen : 1;   // Mr Jack was visible at the most recent appeal
+    uint16_t continuing : 1; // §8 continuation mode: both goals were
+                             // achieved before turn 8; a later visible
+                             // appeal resolves it for the Investigator,
+                             // otherwise turn 8 ends
+    Tile board[TILE_COUNT];              // 9 slots; Exchange swaps contents
+    uint8_t detectives[DETECTIVE_COUNT]; // ring position 0..RING_POSITIONS-1
+    uint8_t deck[DECK_SIZE];             // shuffled alibi card order
+    uint32_t rng;                        // seedable PRNG state (xorshift32)
 };
 
 // Seedable PRNG (xorshift32): advances and returns state->rng. All shuffles

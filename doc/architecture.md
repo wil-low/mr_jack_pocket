@@ -29,9 +29,10 @@ decision log is `progress.txt` (gitignored, never committed).
 - `Move` — packed 4+4+4 bits; per-action target semantics documented in the
   header (detective+steps, rotation turns, exchange pair, Joker pass =
   `targetB==0` and Mr Jack only).
-- `GameState` — omniscient, **POD (33 B on AVR)** so AI search snapshots with plain
-  struct assignment. Packed bitfields: `tokensUsed:4`, `rotatedTiles:9`,
-  `jackSeen:1`, `continuing:1` (rules §8 continuation mode). Carries the
+- `GameState` — omniscient, **POD (30 B on AVR; 32 B on host)** so AI search
+  snapshots with plain struct assignment. Six scalar fields are packed as
+  4-bit bitfields; masks are `tokensUsed:4`, `rotatedTiles:9`, `jackSeen:1`,
+  `continuing:1` (rules §8 continuation mode). Carries the
   secrets `jackIdentity` and `hourglasses` (total); `hourglassesSeen` is the
   public part only. `rng` = xorshift32 state; all shuffles and AI
   tie-breaks go through `nextRandom`, so games are reproducible per seed
@@ -153,7 +154,7 @@ globals (`gb` first — see `doc/ai-turn-stalls-handoff.md` F4):
 
 Measured frame sizes (avr-objdump prologue scan, post-Move-ID): `main`
 (absorbs `aiChooseMove`) ≈ 177 B, `aiSearch` ≈ 49 B, `aiSearchBranch` ≈ 40 B
-(holds the 33 B `GameState` child), `aiLeafScore` ≈ 4 B. Worst-case chain
+(holds the 30 B `GameState` child), `aiLeafScore` ≈ 4 B. Worst-case chain
 (LEVEL=2): `main` → `aiSearch` → `aiSearchBranch` → `aiLeafScore`/
 `aiEvaluate(Expected)`. Pre-Move-ID (W1 verification, 2-byte moves):
 `tools/mjp_serial_analyze.py --min-headroom=300` over 10 bot games gave
@@ -174,6 +175,13 @@ accessors), and the eight ms/frame deadline variables shrank
 uint32→uint16 — every comparison was already a wrap-safe diff. Globals
 880→856 B: +24 B of headroom. Probe run after the change (`AIBATTLE=1
 SP=1 SERIAL=1`, 4096 frames, libretro harness): min headroom **255 B**.
+
+Packed `GameState` scalars (2026-12-26): six 4-bit scalar fields reduce
+AVR `GameState` 33→30 B and host 36→32 B. Fixed-seed LEVEL=4 hostview A/B
+had identical AI picks and no frame corruption; minimum headroom improved
+185→200 B (mean 295→306 B). The shipping build traded 192 B more flash for
+3 B less global RAM. CAND remains unsafe: its hostview still reports frame
+corruption and only 12 B minimum headroom.
 
 In-recursion yield (2026-12-18, user: "yield more often"): `aiSearchBranch`
 now also calls the published `AIHooks.yieldFn` every `AI_YIELD_NODES` (64)

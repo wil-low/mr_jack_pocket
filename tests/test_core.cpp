@@ -497,7 +497,23 @@ static void test_winDetection() {
     initGame(&s, 42);
     CHECK(!gameFinished(s)); // fresh game: nobody won
     CHECK(s.jackSeen == 0 && s.continuing == 0);
-    CHECK(sizeof(GameState) == 36); // compact POD for AI snapshots
+    CHECK(sizeof(GameState) == 32); // packed scalar POD for AI snapshots
+
+    // Packed scalar boundaries: all values fit their declared 4-bit fields.
+    GameState p;
+    initGame(&p, 42);
+    p.turn = MAX_TURNS + 1;
+    p.hourglasses = 13;
+    p.hourglassesSeen = 8;
+    p.deckPos = DECK_SIZE;
+    p.jackIdentity = DECK_SIZE - 1;
+    p.tokenUp = 0xF;
+    CHECK(p.turn == MAX_TURNS + 1);
+    CHECK(p.hourglasses == 13);
+    CHECK(p.hourglassesSeen == 8);
+    CHECK(p.deckPos == DECK_SIZE);
+    CHECK(p.jackIdentity == DECK_SIZE - 1);
+    CHECK(p.tokenUp == 0xF);
 
     // Six hourglasses while suspects remain -> Mr. Jack (§7).
     GameState j;
